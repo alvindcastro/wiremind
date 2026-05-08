@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -13,6 +14,7 @@ import (
 	"github.com/google/uuid"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/codes"
+	"gorm.io/gorm"
 	"wiremind/config"
 	"wiremind/docs"
 	"wiremind/internal/models"
@@ -78,6 +80,9 @@ func (s *Server) routes() http.Handler {
 	mux.HandleFunc("GET /api/v1/jobs", s.instrument("list_jobs", s.handleListJobs))
 	mux.HandleFunc("POST /api/v1/jobs", s.instrument("submit_job", s.handleSubmitJob))
 	mux.HandleFunc("GET /api/v1/jobs/{id}", s.instrument("get_job", s.handleGetJob))
+	mux.HandleFunc("GET /api/v1/jobs/{id}/delivery", s.instrument("get_job_delivery", s.handleGetJobDelivery))
+	mux.HandleFunc("PATCH /api/v1/jobs/{id}/delivery", s.instrument("update_job_delivery", s.handleUpdateJobDelivery))
+	mux.HandleFunc("POST /api/v1/jobs/{id}/delivery/attempts", s.instrument("record_delivery_attempt", s.handleRecordDeliveryAttempt))
 	mux.HandleFunc("GET /api/v1/jobs/{id}/stream", s.handleJobStream)
 	mux.HandleFunc("GET /api/v1/dns", s.instrument("dns", s.handleDNS))
 	mux.HandleFunc("GET /api/v1/tls", s.instrument("tls", s.handleTLS))
@@ -371,6 +376,174 @@ func (s *Server) handleGetJob(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.writeJSON(w, job)
+}
+
+func (s *Server) handleGetJobDelivery(w http.ResponseWriter, r *http.Request) {
+	if s.store == nil {
+		http.Error(w, "persistence disabled", http.StatusNotImplemented)
+		return
+	}
+
+	id := r.PathValue("id")
+	if id == "" {
+		http.Error(w, "missing job id", http.StatusBadRequest)
+		return
+	}
+	if _, err := s.store.GetJob(id); err != nil {
+		http.Error(w, "job not found", http.StatusNotFound)
+		return
+	}
+
+	var state *models.DeliveryState
+	state, err := s.store.GetDeliveryState(id)
+	if err != nil {
+		if !errors.Is(err, gorm.ErrRecordNotFound) {
+			http.Error(w, "database error", http.StatusInternalServerError)
+			return
+		}
+		state = nil
+	}
+
+	attempts, err := s.store.GetDeliveryAttempts(id, 50)
+	if err != nil {
+		http.Error(w, "database error", http.StatusInternalServerError)
+		return
+	}
+
+	s.refreshDeliveryHITLPendingMetric()
+	s.writeJSON(w, models.DeliverySummary{
+		JobID:    id,
+		State:    state,
+		Attempts: attempts,
+	})
+}
+
+func (s *Server) handleUpdateJobDelivery(w http.ResponseWriter, r *http.Request) {
+	if s.store == nil {
+		http.Error(w, "persistence disabled", http.StatusNotImplemented)
+		return
+	}
+
+	id := r.PathValue("id")
+	if id == "" {
+		http.Error(w, "missing job id", http.StatusBadRequest)
+		return
+	}
+	if _, err := s.store.GetJob(id); err != nil {
+		http.Error(w, "job not found", http.StatusNotFound)
+		return
+	}
+
+	var req struct {
+		Status        models.DeliveryStatus `json:"status"`
+		WorkflowRunID string                `json:"workflow_run_id"`
+		RetryCount    int                   `json:"retry_count"`
+		LastError     string                `json:"last_error"`
+		ArtifactPaths []string              `json:"artifact_paths"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		http.Error(w, "invalid request body", http.StatusBadRequest)
+		return
+	}
+	if !validDeliveryStatus(req.Status) {
+		http.Error(w, "invalid delivery status", http.StatusBadRequest)
+		return
+	}
+
+	state, err := s.store.GetDeliveryState(id)
+	if err != nil {
+		if !errors.Is(err, gorm.ErrRecordNotFound) {
+			http.Error(w, "database error", http.StatusInternalServerError)
+			return
+		}
+		state = &models.DeliveryState{JobID: id}
+	}
+	state.Status = req.Status
+	state.WorkflowRunID = req.WorkflowRunID
+	state.RetryCount = req.RetryCount
+	state.LastError = req.LastError
+	if req.ArtifactPaths != nil {
+		state.ArtifactPaths = req.ArtifactPaths
+	}
+
+	if err := s.store.SaveDeliveryState(state); err != nil {
+		http.Error(w, "database error", http.StatusInternalServerError)
+		return
+	}
+	if req.Status == models.DeliveryStatusApproved || req.Status == models.DeliveryStatusRejected {
+		s.metrics.RecordDeliveryHITLDecision(string(req.Status))
+	}
+	s.refreshDeliveryHITLPendingMetric()
+	slog.Info("delivery state updated",
+		"job_id", id,
+		"workflow_run_id", req.WorkflowRunID,
+		"delivery_status", req.Status,
+		"stage", "delivery",
+		"error_class", deliveryErrorClass(req.LastError),
+	)
+	s.writeJSON(w, state)
+}
+
+func (s *Server) handleRecordDeliveryAttempt(w http.ResponseWriter, r *http.Request) {
+	if s.store == nil {
+		http.Error(w, "persistence disabled", http.StatusNotImplemented)
+		return
+	}
+
+	id := r.PathValue("id")
+	if id == "" {
+		http.Error(w, "missing job id", http.StatusBadRequest)
+		return
+	}
+	if _, err := s.store.GetJob(id); err != nil {
+		http.Error(w, "job not found", http.StatusNotFound)
+		return
+	}
+
+	var attempt models.DeliveryAttempt
+	if err := json.NewDecoder(r.Body).Decode(&attempt); err != nil {
+		http.Error(w, "invalid request body", http.StatusBadRequest)
+		return
+	}
+	if !validDeliveryChannel(attempt.Channel) {
+		http.Error(w, "invalid delivery channel", http.StatusBadRequest)
+		return
+	}
+	if !validDeliveryAttemptStatus(attempt.Status) {
+		http.Error(w, "invalid delivery attempt status", http.StatusBadRequest)
+		return
+	}
+	attempt.ID = 0
+	attempt.JobID = id
+
+	if err := s.store.SaveDeliveryAttempt(&attempt); err != nil {
+		http.Error(w, "database error", http.StatusInternalServerError)
+		return
+	}
+	s.metrics.RecordDeliveryAttempt(string(attempt.Channel), string(attempt.Status), time.Duration(attempt.DurationMS)*time.Millisecond)
+	if attempt.Status == models.DeliveryAttemptFailure {
+		s.metrics.RecordDeliveryFailure(string(attempt.Channel), deliveryErrorClass(attempt.Error))
+	}
+	slog.Info("delivery attempt recorded",
+		"job_id", id,
+		"workflow_run_id", attempt.WorkflowRunID,
+		"delivery_channel", attempt.Channel,
+		"delivery_status", attempt.Status,
+		"stage", "delivery",
+		"error_class", deliveryErrorClass(attempt.Error),
+	)
+	s.writeJSON(w, attempt)
+}
+
+func (s *Server) refreshDeliveryHITLPendingMetric() {
+	if s.store == nil {
+		return
+	}
+	count, err := s.store.CountDeliveryStatesByStatus(models.DeliveryStatusPendingHITL)
+	if err != nil {
+		return
+	}
+	s.metrics.SetDeliveryHITLPending(count)
 }
 
 func (s *Server) handleJobStream(w http.ResponseWriter, r *http.Request) {
@@ -683,6 +856,57 @@ func (s *Server) writeJSON(w http.ResponseWriter, v any) {
 	w.Header().Set("Content-Type", "application/json")
 	if err := json.NewEncoder(w).Encode(v); err != nil {
 		slog.Error("api: encode error", "err", err)
+	}
+}
+
+func validDeliveryStatus(status models.DeliveryStatus) bool {
+	switch status {
+	case models.DeliveryStatusPending,
+		models.DeliveryStatusPendingHITL,
+		models.DeliveryStatusApproved,
+		models.DeliveryStatusRejected,
+		models.DeliveryStatusDelivering,
+		models.DeliveryStatusDelivered,
+		models.DeliveryStatusFailed:
+		return true
+	default:
+		return false
+	}
+}
+
+func validDeliveryChannel(channel models.DeliveryChannel) bool {
+	switch channel {
+	case models.DeliveryChannelSlack,
+		models.DeliveryChannelEmail,
+		models.DeliveryChannelJira,
+		models.DeliveryChannelS3,
+		models.DeliveryChannelConfluence:
+		return true
+	default:
+		return false
+	}
+}
+
+func validDeliveryAttemptStatus(status models.DeliveryAttemptStatus) bool {
+	switch status {
+	case models.DeliveryAttemptSuccess,
+		models.DeliveryAttemptFailure,
+		models.DeliveryAttemptRetryScheduled,
+		models.DeliveryAttemptDryRun:
+		return true
+	default:
+		return false
+	}
+}
+
+func deliveryErrorClass(errText string) string {
+	switch errText {
+	case "":
+		return "none"
+	case "missing_artifact", "connector_timeout", "connector_error", "auth_failed", "rate_limited", "timeout":
+		return errText
+	default:
+		return "unknown"
 	}
 }
 

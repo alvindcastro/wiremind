@@ -79,14 +79,16 @@ Prometheus/Grafana.
 
 ## Delivery Completion
 
-Target: delivery dashboards and SLO placeholders exist before n8n/HITL delivery
-state is implemented, so future O7 delivery telemetry has named panels and
-alert ownership.
+Target: delivery dashboards and SLO placeholders cover the O7 backend
+delivery/HITL state contract so future n8n workflow assets and real connectors
+have named panels and alert ownership.
 
-Planned signals:
+Signals:
 - `wiremind_delivery_attempts_total`
 - `wiremind_delivery_duration_seconds`
 - `wiremind_delivery_hitl_pending`
+- `wiremind_delivery_failures_total`
+- `wiremind_delivery_hitl_decisions_total`
 
-Boundary: these panels may be empty until O7 adds delivery state, attempts, and
-HITL metrics.
+Boundary: these panels may be empty until a source-controlled n8n workflow and
+real delivery connectors call the O7 backend delivery API.

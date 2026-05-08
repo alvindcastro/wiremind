@@ -75,8 +75,8 @@ Goal: close the loop from analysis completion → analyst notification → archi
 - [ ] **Slack notification** — on completion, send message to `#forensics-alerts` with:
   - Severity, top finding, affected hosts, link to full report
   - Approve / Reject buttons for HITL checkpoint
-- [ ] **HITL gate** — n8n waits for analyst Slack response; on Approve → continue; on Reject → flag job as `analyst_rejected`
-  - Observability contract must resolve whether this is a job status or separate delivery/HITL state.
+- [x] **HITL observability contract** — Go API records approval/rejection as separate delivery state via `PATCH /api/v1/jobs/{id}/delivery`; parse `Job.status` remains limited to `pending`, `processing`, `completed`, and `failed`.
+- [ ] **HITL workflow gate** — n8n waits for analyst Slack response; on Approve → continue; on Reject → record `DeliveryState.status=rejected` through the delivery API.
 - [ ] **Email delivery** — send PDF/Markdown report as attachment to configured recipients
 - [ ] **Jira ticket creation** — create issue in configured project with findings summary and IOC list in description
 - [ ] **S3 archival** — upload PCAP + `findings.json` + `report.md` to `s3://wiremind-archive/{job_id}/`
@@ -166,7 +166,7 @@ AI observability details are tracked in [OBSERVABILITY_ROADMAP.md](OBSERVABILITY
 |-------|------|--------|
 | 9A | Security & Access Control | 🟡 In Progress (CORS done; JWT/auth pending) |
 | 9B | Performance & Reliability | ⬜ Not started |
-| 9C | n8n Delivery | ⬜ Not started |
+| 9C | n8n Delivery | 🟡 In Progress (O7 backend delivery observability contract done; workflow assets and real connectors pending) |
 | 10  | Extended Input Sources | ⬜ Not started |
 | 11  | Frontend Dashboard | 🟡 In Progress (U1/U2 done; see [UI_PLAN_WS.md](UI_PLAN_WS.md)) |
 | 12  | Advanced AI & Learning | ⬜ Not started |

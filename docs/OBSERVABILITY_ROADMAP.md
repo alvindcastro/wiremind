@@ -34,7 +34,7 @@ Known gaps to close before calling observability production-grade:
       scaffolding, fallback metadata, confidence calibration metrics, and AI
       Sentry context helpers. Live model-provider execution, durable API/UI run
       history, and Prometheus/Grafana AI cost panels remain future integration work.
-- [ ] n8n delivery needs workflow run IDs, delivery attempts, HITL state, and artifact observability.
+- [x] O7 adds the backend delivery observability contract n8n needs: workflow run IDs, delivery attempts, HITL state, artifact paths, API logs, metrics, and Grafana panels.
 
 ## O0 - Contract And Baseline
 
@@ -100,7 +100,7 @@ Goal: give operators measurable service, job, parser, queue, dependency, and del
 - [x] Add dependency metrics: DB latency, Redis latency, threat-intel latency, threat-intel error count, cache hit/miss.
 - [x] Add SSE metrics: active streams, stream duration, emitted events, disconnects, errors.
 - [ ] Add auth/rate metrics after auth exists: token requests, auth failures, RBAC denials, allowed/limited requests.
-- [ ] Add delivery metrics after delivery state exists: attempts, failures, latency, pending HITL, approvals, rejections.
+- [x] Add delivery metrics after delivery state exists: attempts, failures, latency, pending HITL, approvals, rejections.
 - [x] Add Grafana provisioning for Prometheus and Loki datasources.
 - [x] Add starter dashboards for API, jobs/workers, parser/enrichment, dependencies, AI agents, delivery, and logs.
 - [x] Add Prometheus alert rules for API down, dependency degradation, no active workers, queue backlog age, dead-letter growth, SSE failures, and high p95 latency. Auth/rate-limit and delivery alerts remain deferred until those runtime features exist.
@@ -380,24 +380,42 @@ docs/OBSERVABILITY_ROADMAP.md.
 
 Goal: make n8n, HITL, and report delivery measurable and diagnosable.
 
-- [ ] Define delivery state separately from parse job state, or explicitly extend `Job.status`.
-- [ ] Resolve the planned `analyst_rejected` mismatch: `PHASE9.md` treats it as a job status, but OpenAPI `Job.status` only allows `pending`, `processing`, `completed`, and `failed`. Prefer separate delivery/HITL state unless API contract tests intentionally extend `Job.status`.
-- [ ] Track delivery attempts for Slack, email, Jira, S3, and Confluence.
-- [ ] Store delivery status, retry count, last error, artifact paths, and workflow run ID.
-- [ ] Add n8n workflow run IDs to logs and audit records.
-- [ ] Add metrics for delivery attempts, failures, latency, pending HITL, approvals, and rejections.
-- [ ] Provide dry-run workflow tests before real credentials.
-- [ ] Add runbook failure drills for missing artifacts, rejected HITL, failed job, and connector failure.
+- [x] Define delivery state separately from parse job state.
+- [x] Resolve the planned `analyst_rejected` mismatch: `PHASE9.md` now keeps parse `Job.status` limited to `pending`, `processing`, `completed`, and `failed`; analyst rejection is `DeliveryState.status=rejected`.
+- [x] Track delivery attempts for Slack, email, Jira, S3, and Confluence.
+- [x] Store delivery status, retry count, last error, artifact paths, and workflow run ID.
+- [x] Add n8n workflow run IDs to logs and audit records.
+- [x] Add metrics for delivery attempts, failures, latency, pending HITL, approvals, and rejections.
+- [x] Provide dry-run workflow tests before real credentials.
+- [x] Add runbook failure drills for missing artifacts, rejected HITL, failed job, and connector failure.
 
 TDD gate:
 
-- [ ] API/store tests for delivery state and HITL recording.
-- [ ] Mocked workflow smoke for approve, reject, failed job, missing artifact, and retry paths.
+- [x] API/store tests for delivery state and HITL recording.
+- [x] Mocked workflow smoke for approve, reject, failed job, missing artifact, dry-run, and retry paths.
+
+Implemented O7 source files:
+
+- `internal/models/delivery.go`
+- `internal/store/postgres.go`
+- `internal/store/postgres_test.go`
+- `internal/api/server.go`
+- `internal/api/server_test.go`
+- `internal/observability/metrics.go`
+- `internal/observability/metrics_test.go`
+- `deploy/observability_config_test.go`
+- `deploy/grafana/dashboards/wiremind-delivery.json`
+- `docs/openapi.yaml`
+
+Remaining O7 boundaries:
+
+- The backend contract and dry-run API tests exist; source-controlled n8n workflow JSON and real Slack/email/Jira/S3/Confluence connector credentials remain Phase 9C delivery automation work.
+- O4 delivery handoff spans still need runtime n8n workflow execution to emit or forward trace context.
 
 Future prompt:
 
 ```text
-Use the Standard TDD Preamble. Design the minimal delivery/HITL observability contract n8n needs. Start with failing API/store tests for delivery attempts, artifact discovery, approval/rejection state, workflow run IDs, retry counts, last error, and delivery metrics. Resolve the analyst_rejected status mismatch in docs and OpenAPI. Then implement the smallest contract support. Run go test ./internal/api ./internal/store and update docs/openapi.yaml, docs/PHASE9.md, docs/API_PLAN.md, docs/RUNBOOK.md, and docs/OBSERVABILITY_ROADMAP.md.
+Use the Standard TDD Preamble. Regress or extend the O7 delivery/HITL observability contract n8n uses. Start with failing API/store/metrics tests for delivery attempts, artifact paths, approval/rejection state, workflow run IDs, retry counts, last error classes, dry-run/retry paths, and low-cardinality delivery metrics. Preserve the resolved analyst_rejected mismatch: rejection belongs in DeliveryState.status, not Job.status. Then implement the smallest contract support. Run go test ./internal/api ./internal/store ./internal/observability ./deploy and update docs/openapi.yaml, docs/PHASE9.md, docs/API_PLAN.md, docs/RUNBOOK.md, and docs/OBSERVABILITY_ROADMAP.md.
 ```
 
 ## O8 - Smoke, Operations, And Failure Drills

@@ -2,6 +2,53 @@
 
 ## Unreleased
 
+### 2026-05-08 - O7 Delivery And Workflow Observability
+
+What:
+- Added a separate delivery/HITL observability model so analyst approval/rejection no longer competes with parse `Job.status`.
+- Added delivery state and attempt persistence for n8n workflow run IDs, retry counts, last error classes, artifact paths, Slack/email/Jira/S3/Confluence channels, and dry-run/retry paths.
+- Added API endpoints for `GET/PATCH /api/v1/jobs/{id}/delivery` and `POST /api/v1/jobs/{id}/delivery/attempts`.
+- Added low-cardinality Prometheus delivery metrics for attempts, failures, duration, pending HITL count, and HITL decisions.
+- Added Grafana delivery panels for failures and HITL decisions.
+- Resolved the `analyst_rejected` mismatch by documenting rejection as `DeliveryState.status=rejected`, not a `Job.status`.
+
+Where:
+- `internal/models/delivery.go`
+- `internal/store/postgres.go`
+- `internal/store/postgres_test.go`
+- `internal/api/server.go`
+- `internal/api/server_test.go`
+- `internal/observability/metrics.go`
+- `internal/observability/metrics_test.go`
+- `deploy/observability_config_test.go`
+- `deploy/grafana/dashboards/wiremind-delivery.json`
+- `docs/openapi.yaml`
+- `docs/ARCHITECTURE.md`
+- `docs/RUNBOOK.md`
+- `docs/OBSERVABILITY_ROADMAP.md`
+- `docs/API_PLAN.md`
+- `docs/PHASE8.md`
+- `docs/PHASE9.md`
+- `docs/CODEX_AGENTS.md`
+- `docs/CODEX_PHASE_CHECKLISTS.md`
+- `docs/CODEX_TASK_PROMPTS.md`
+- `CHANGELOG.md`
+
+When:
+- 2026-05-08
+
+Why:
+- O7 required n8n, HITL, and report delivery to be measurable and diagnosable before real connector credentials are wired.
+- Operators needed workflow run IDs, artifact paths, retry/error state, approval/rejection history, and delivery metrics without creating high-cardinality Prometheus labels.
+- The previous Phase 9 wording implied `analyst_rejected` might be a parse job status, which conflicted with the existing OpenAPI and Go `Job.status` contract.
+
+How:
+- Ran parallel Codex explorer agents to inspect API/store contract seams and metrics/dashboard patterns.
+- Added failing store, API/OpenAPI, metrics, and dashboard tests before production changes.
+- Implemented `DeliveryState` and `DeliveryAttempt` models, migrated them through GORM, and added narrow store methods.
+- Added delivery API handlers that keep parse job status unchanged, record structured delivery logs, and update delivery metrics.
+- Reused existing Prometheus/Grafana conventions and added dashboard config assertions for the new O7 panels.
+
 ### 2026-05-08 - O6 Profiling And Resource Visibility
 
 What:

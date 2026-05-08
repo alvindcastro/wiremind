@@ -96,6 +96,12 @@ enabled, `forensics serve` exposes `/debug/pprof/*` on the API server with
 loopback or `X-Profiling-Token` gating, while `forensics worker` runs a separate
 loopback profiling listener so API and worker profiles stay distinct.
 
+O7 delivery observability adds a separate delivery/HITL contract under
+`/api/v1/jobs/{id}/delivery` and `/api/v1/jobs/{id}/delivery/attempts`.
+Delivery state records n8n workflow run ID, status, retry count, last error
+class, and artifact paths without mutating parse `Job.status`; analyst
+rejection is `DeliveryState.status=rejected`, not `analyst_rejected` on the job.
+
 Also hosts two documentation endpoints:
 - `GET /openapi.yaml` — serves the OpenAPI 3.0.3 spec embedded from `docs/openapi.yaml`
 - `GET /docs` — Swagger UI (interactive browser, Swagger UI v5 via CDN)
@@ -120,6 +126,12 @@ O4 queue payloads also include optional W3C `traceparent` and `tracestate`
 metadata. Redis publish and worker consume paths use this metadata for trace
 continuity without exposing job IDs in Prometheus labels.
 
+Delivery/HITL state lives in separate Postgres tables from parse jobs:
+`DeliveryState` for one current state per job and `DeliveryAttempt` for each
+Slack, email, Jira, S3, or Confluence attempt. These records store workflow run
+IDs and artifact paths for audit/API use; Prometheus metrics intentionally keep
+only low-cardinality delivery labels.
+
 ### `internal/observability`
 Prometheus collector definitions and helper methods for O2 runtime metrics. The package supports custom registries in tests and a default registry for runtime wiring, so tests can assert counters/gauges/histograms without duplicate global registration failures.
 
@@ -128,6 +140,12 @@ O3 adds shared JSON `slog` handler setup, correlation context helpers, redaction
 O4 adds OpenTelemetry setup helpers, in-memory exporter test support, W3C
 propagation helpers, and span error helpers. Runtime OTLP export targets Jaeger
 through HTTP (`http://jaeger:4318/v1/traces` in Compose).
+
+O7 adds delivery metrics for attempts, failures, duration, pending HITL count,
+and approval/rejection decisions. Labels are limited to delivery channel,
+attempt status, decision, and error class; job IDs, workflow run IDs, artifact
+paths, recipients, and connector object IDs stay in API payloads, logs, and
+traces instead of Prometheus labels.
 
 ### `cmd/forensics`
 Cobra CLI:

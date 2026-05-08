@@ -239,7 +239,7 @@ Use the Standard TDD Preamble. Regress O6 profiling gates and resource visibilit
 ### Observability O7 - Delivery Observability
 
 ```text
-Use the Standard TDD Preamble. Design the minimal delivery/HITL observability contract n8n needs. Start with failing API/store tests for delivery attempts, artifact discovery, approval/rejection state, workflow run IDs, retry counts, last error, and delivery metrics. Resolve the analyst_rejected status mismatch in docs and OpenAPI. Then implement the smallest contract support. Run go test ./internal/api ./internal/store and update docs/openapi.yaml, docs/PHASE9.md, docs/API_PLAN.md, docs/RUNBOOK.md, and docs/OBSERVABILITY_ROADMAP.md.
+Use the Standard TDD Preamble. Regress or extend the O7 delivery/HITL observability contract n8n uses. Start with failing API/store/metrics tests for delivery attempts, artifact paths, approval/rejection state, workflow run IDs, retry counts, last error classes, dry-run/retry paths, and low-cardinality delivery metrics. Preserve the resolved analyst_rejected mismatch: rejection belongs in DeliveryState.status, not Job.status. Then implement the smallest contract support. Run go test ./internal/api ./internal/store ./internal/observability ./deploy and update docs/openapi.yaml, docs/PHASE9.md, docs/API_PLAN.md, docs/RUNBOOK.md, and docs/OBSERVABILITY_ROADMAP.md.
 ```
 
 ### Observability O8 - Smoke And Failure Drills
@@ -429,9 +429,10 @@ path. Keep docs/UI_INTEGRATION_TESTING.md and docs/RUNBOOK.md synchronized.
 Use the Standard TDD Preamble. You are Agent 3 for contract design and Agent 4 for
 runtime automation. Implement the minimal delivery contract needed by n8n. Start
 with failing tests for report artifact discovery, agent/report run trigger or
-status, and HITL decision recording. Resolve the mismatch where docs mention
-analyst_rejected but Job.status does not. Update docs/openapi.yaml, generated Go
-types, API handlers, and docs/PHASE9.md. Run go test ./internal/api ./internal/store.
+status, and HITL decision recording. Preserve the resolved O7 contract:
+approval/rejection belongs in `DeliveryState.status`, not `Job.status`. Update
+docs/openapi.yaml, generated Go types if present, API handlers, and
+docs/PHASE9.md. Run go test ./internal/api ./internal/store.
 ```
 
 ### n8n Workflow Automation

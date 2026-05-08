@@ -12,7 +12,7 @@ checkboxes below are for future implementation passes.
 Owner profiles: Agent 3 API Contract and UI Integration, Agent 5 Documentation.
 
 - [ ] Add failing backend/OpenAPI tests proving `docs/openapi.yaml` matches implemented job, stream, stats, flow, threat, config, and capture routes.
-- [ ] Decide whether delivery/HITL state belongs in `Job.status` or a separate delivery model.
+- [x] Decide whether delivery/HITL state belongs in `Job.status` or a separate delivery model. O7 uses separate `DeliveryState`/`DeliveryAttempt` records.
 - [ ] Add a contract for agent/report execution if n8n must trigger LangGraph after parsing.
 - [ ] Add report artifact discovery contract for `findings.json`, `report.md`, PDF, and IOC export.
 - [ ] Add or explicitly defer `job_id` filtering for `/api/v1/threats`.
@@ -21,7 +21,7 @@ Owner profiles: Agent 3 API Contract and UI Integration, Agent 5 Documentation.
 Exit criteria:
 
 - [ ] OpenAPI, API tests, UI plan, and delivery docs describe the same contracts.
-- [ ] The `analyst_rejected` status mismatch is resolved or documented as future-only.
+- [x] The `analyst_rejected` status mismatch is resolved: analyst rejection is `DeliveryState.status=rejected`, not a parse job status.
 
 ## Phase 1 - API Security
 
@@ -144,7 +144,7 @@ Owner profiles: Agent 3 API Contract and UI Integration, Agent 4 Runtime and Obs
 - [ ] U5 graph transform, node coloring, side panel, malicious/beacon/job filters, large graph cap.
 - [ ] U6 IOC CRUD, pipeline editor, capture start/stop, validation and confirmation flows.
 - [ ] Docker UI smoke automation for load, `/api` proxy, deep links, no CORS failures, deterministic data.
-- [ ] Delivery contract for report artifacts, agent/report run trigger, and HITL state.
+- [x] Delivery observability contract for report artifacts and HITL state. Agent/report run trigger remains future workflow/API work.
 
 Required checks:
 
@@ -172,7 +172,7 @@ Owner profiles: Agent 4 Runtime and Observability, Agent 3 API Contract and UI I
 - [ ] API state records approval/rejection instead of keeping decision only in n8n.
 - [ ] Email, Jira, S3 archive, and Confluence delivery paths.
 - [ ] Dry-run or mocked-credential workflow tests before real integrations.
-- [ ] Delivery observability details are tracked in `docs/OBSERVABILITY_ROADMAP.md` phase O7.
+- [x] Delivery observability details are tracked in `docs/OBSERVABILITY_ROADMAP.md` phase O7.
 
 Required checks:
 
@@ -216,12 +216,12 @@ Owner profiles: Agent 4 Runtime and Observability, Agent 1 Go Core Backend, Agen
 
 - [x] O0 Contract and baseline: reconcile `/health`, `/metrics`, jobs, SSE, OpenAPI, runbook, and phase docs.
 - [x] O1 Runtime health: Postgres, Redis, queue depth, active/stale workers, disk, degraded/down reasons.
-- [x] O2 Metrics/dashboards/alerts/SLOs: core Go runtime metrics, Prometheus alert rules, Grafana provisioning/dashboards, and SLO docs. Auth/rate, delivery, and AI runtime metrics remain feature-specific follow-up work.
+- [x] O2 Metrics/dashboards/alerts/SLOs: core Go runtime metrics, Prometheus alert rules, Grafana provisioning/dashboards, and SLO docs. O7 adds delivery metrics; auth/rate and AI runtime metrics remain feature-specific follow-up work.
 - [ ] O3 Logs/Sentry/correlation: core API/worker request IDs, trace IDs, job IDs, JSON/container logs, Docker stdout Promtail config, redaction, API panic capture, and worker failure capture are implemented; auth audit logs and AI agent/run Sentry context remain future feature-dependent work.
 - [x] O4 Distributed tracing: API, Redis publish/claim, worker, parser, enrichment, Postgres, Python agents, RAG, tools, and report generation. Durable ack/fail spans, provider fallback spans, and delivery handoff spans remain blocked by future feature contracts.
 - [x] O5 AI observability: finding envelope, agent trace recorder, tool-call telemetry, evals, RAG metrics, cost, fallback metadata, calibration metrics, and AI Sentry context helpers.
 - [x] O6 Profiling/resource visibility: gated Go pprof, separate worker profiling listener, Pyroscope/cAdvisor provisioning, resource dashboard, and safe profiling docs are implemented. Prometheus-exported LLM token/spend panels remain blocked on future Python cost metric export.
-- [ ] O7 Delivery/workflow observability: workflow run IDs, delivery attempts, HITL state, artifact paths, delivery metrics.
+- [x] O7 Delivery/workflow observability: workflow run IDs, delivery attempts, HITL state, artifact paths, delivery metrics.
 - [ ] O8 Smoke/operations: exact health/metrics/logs/tracing/dashboard/failure-drill commands.
 
 Required checks:

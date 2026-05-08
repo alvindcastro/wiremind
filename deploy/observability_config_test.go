@@ -105,6 +105,19 @@ func TestGrafanaProvisioningAndDashboardsAreSourceControlled(t *testing.T) {
 			t.Fatalf("expected logs dashboard to query O3 Docker stdout JSON logs with %q", required)
 		}
 	}
+
+	deliveryDashboard := string(readFile(t, filepath.Join("grafana", "dashboards", "wiremind-delivery.json")))
+	for _, required := range []string{
+		"wiremind_delivery_attempts_total",
+		"wiremind_delivery_duration_seconds_bucket",
+		"wiremind_delivery_hitl_pending",
+		"wiremind_delivery_failures_total",
+		"wiremind_delivery_hitl_decisions_total",
+	} {
+		if !strings.Contains(deliveryDashboard, required) {
+			t.Fatalf("expected delivery dashboard to query O7 metric %q", required)
+		}
+	}
 }
 
 func TestComposeMountsO2PrometheusAndGrafanaProvisioning(t *testing.T) {

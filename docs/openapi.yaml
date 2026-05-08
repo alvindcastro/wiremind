@@ -217,6 +217,94 @@ paths:
         '501':
           description: Persistence disabled
 
+  /jobs/{id}/delivery:
+    get:
+      summary: Get job delivery observability
+      description: Returns delivery/HITL state and recent delivery attempts for a completed analysis job. Delivery state is separate from parse Job.status; analyst rejection is represented here, not as analyst_rejected on the job.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: Job UUID
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeliverySummary'
+        '400':
+          description: Missing job ID
+        '404':
+          description: Job not found
+        '501':
+          description: Persistence disabled
+    patch:
+      summary: Update job delivery state
+      description: Records n8n workflow run ID, HITL state, retry count, last error class, and report artifact paths without changing parse Job.status.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: Job UUID
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DeliveryStateUpdate'
+      responses:
+        '200':
+          description: Delivery state updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeliveryState'
+        '400':
+          description: Invalid request body or delivery status
+        '404':
+          description: Job not found
+        '501':
+          description: Persistence disabled
+
+  /jobs/{id}/delivery/attempts:
+    post:
+      summary: Record a delivery attempt
+      description: Records one Slack, email, Jira, S3, or Confluence delivery attempt with n8n workflow run ID, latency, artifact path, and low-cardinality error class.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: Job UUID
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DeliveryAttemptCreate'
+      responses:
+        '200':
+          description: Delivery attempt recorded
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeliveryAttempt'
+        '400':
+          description: Invalid request body, channel, or attempt status
+        '404':
+          description: Job not found
+        '501':
+          description: Persistence disabled
+
   /dns:
     get:
       summary: List enriched DNS events
@@ -462,7 +550,7 @@ paths:
       - url: /
     get:
       summary: Prometheus metrics
-      description: Exposes Prometheus text-format metrics. The O0 baseline includes low-cardinality API request count and duration metrics only; job IDs must not be used as labels.
+      description: Exposes Prometheus text-format metrics for API, jobs, parser, enrichment, queue, dependencies, SSE, and delivery observability. Job IDs, workflow run IDs, artifact paths, recipients, and other high-cardinality values must not be used as labels.
       responses:
         '200':
           description: Prometheus text-format metrics
@@ -601,6 +689,125 @@ components:
         created_at:
           type: string
           format: date-time
+        updated_at:
+          type: string
+          format: date-time
+
+    DeliveryState:
+      type: object
+      properties:
+        job_id:
+          type: string
+          format: uuid
+        status:
+          type: string
+          enum: [pending, pending_hitl, approved, rejected, delivering, delivered, failed]
+        workflow_run_id:
+          type: string
+          description: n8n workflow execution/run identifier.
+        retry_count:
+          type: integer
+        last_error:
+          type: string
+          description: Low-cardinality delivery error class such as missing_artifact or connector_timeout.
+        artifact_paths:
+          type: array
+          items:
+            type: string
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+
+    DeliveryStateUpdate:
+      type: object
+      required:
+        - status
+      properties:
+        status:
+          type: string
+          enum: [pending, pending_hitl, approved, rejected, delivering, delivered, failed]
+        workflow_run_id:
+          type: string
+        retry_count:
+          type: integer
+        last_error:
+          type: string
+        artifact_paths:
+          type: array
+          items:
+            type: string
+
+    DeliveryAttempt:
+      type: object
+      properties:
+        id:
+          type: integer
+        job_id:
+          type: string
+          format: uuid
+        channel:
+          type: string
+          enum: [slack, email, jira, s3, confluence]
+        status:
+          type: string
+          enum: [success, failure, retry_scheduled, dry_run]
+        workflow_run_id:
+          type: string
+        artifact_path:
+          type: string
+        error:
+          type: string
+          description: Low-cardinality delivery error class.
+        duration_ms:
+          type: integer
+          format: int64
+        attempted_at:
+          type: string
+          format: date-time
+        created_at:
+          type: string
+          format: date-time
+
+    DeliveryAttemptCreate:
+      type: object
+      required:
+        - channel
+        - status
+      properties:
+        channel:
+          type: string
+          enum: [slack, email, jira, s3, confluence]
+        status:
+          type: string
+          enum: [success, failure, retry_scheduled, dry_run]
+        workflow_run_id:
+          type: string
+        artifact_path:
+          type: string
+        error:
+          type: string
+        duration_ms:
+          type: integer
+          format: int64
+        attempted_at:
+          type: string
+          format: date-time
+
+    DeliverySummary:
+      type: object
+      properties:
+        job_id:
+          type: string
+          format: uuid
+        state:
+          $ref: '#/components/schemas/DeliveryState'
+        attempts:
+          type: array
+          items:
+            $ref: '#/components/schemas/DeliveryAttempt'
         updated_at:
           type: string
           format: date-time

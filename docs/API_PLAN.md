@@ -33,6 +33,11 @@ This document outlines the expansion of the Wiremind API to support advanced for
 - [x] **Step A4: Job Result Scoping**
   - Update existing endpoints (`/api/v1/flows`, etc.) to support a `?job_id={id}` filter.
   - *Note: Basic implementation exists via database-backed retrieval.*
+- [x] **Step A5: Delivery/HITL Observability Contract**
+  - `GET /api/v1/jobs/{id}/delivery` — Return delivery state and recent attempts for a parse job.
+  - `PATCH /api/v1/jobs/{id}/delivery` — Record n8n workflow run ID, delivery/HITL status, retry count, last error class, and artifact paths.
+  - `POST /api/v1/jobs/{id}/delivery/attempts` — Record Slack, email, Jira, S3, or Confluence delivery attempts with workflow run ID, status, latency, artifact path, and low-cardinality error class.
+  - Analyst approval/rejection is delivery state, not a `Job.status` value; `Job.status` remains `pending|processing|completed|failed`.
 
 ### 🔍 Phase B: Advanced Search & Filtering (Priority 2)
 - [x] **Step B1: Flow Search API**
@@ -65,7 +70,8 @@ This document outlines the expansion of the Wiremind API to support advanced for
 - [x] **Step D3: Real-time Progress (SSE)**
   - `GET /api/v1/jobs/{id}/stream` — Server-Sent Events containing raw `Job` JSON snapshots. The current snapshot is emitted immediately on connect; typed progress events remain O2 work.
 - [x] **Step D4: Prometheus Metrics**
-  - `GET /metrics` — Expose standard Go metrics plus low-cardinality API request count and duration metrics. Parser/job/queue/SSE metrics remain O2 work.
+  - `GET /metrics` — Expose standard Go metrics plus low-cardinality API, parser, job, queue, SSE, dependency, threat-intel cache, and delivery metrics.
+  - O7 delivery metrics include `wiremind_delivery_attempts_total`, `wiremind_delivery_failures_total`, `wiremind_delivery_duration_seconds`, `wiremind_delivery_hitl_pending`, and `wiremind_delivery_hitl_decisions_total`.
 
 ---
 

@@ -430,6 +430,157 @@ func TestObservabilityBaselineRoutesAndResponses(t *testing.T) {
 	})
 }
 
+func TestServerDeliveryObservabilityContract(t *testing.T) {
+	st := setupTestStore(t)
+	jobID := "00000000-0000-0000-0000-000000000077"
+	if err := st.SaveJob(&models.Job{
+		ID:        jobID,
+		Status:    models.JobCompleted,
+		CreatedAt: time.Now(),
+		UpdatedAt: time.Now(),
+	}); err != nil {
+		t.Fatalf("save job: %v", err)
+	}
+
+	server := NewServer(&config.Config{}, nil, st, nil)
+	mux := server.routes()
+
+	t.Run("PATCH delivery state stores HITL state without changing parse job status", func(t *testing.T) {
+		body := `{
+			"status": "pending_hitl",
+			"workflow_run_id": "n8n-run-77",
+			"retry_count": 1,
+			"last_error": "missing_artifact",
+			"artifact_paths": ["output/job-77/report.md", "output/job-77/findings.json"]
+		}`
+		req := httptest.NewRequest("PATCH", "/api/v1/jobs/"+jobID+"/delivery", strings.NewReader(body))
+		w := httptest.NewRecorder()
+
+		mux.ServeHTTP(w, req)
+
+		if w.Code != http.StatusOK {
+			t.Fatalf("expected status 200, got %d body=%s", w.Code, w.Body.String())
+		}
+		var state models.DeliveryState
+		if err := json.NewDecoder(w.Body).Decode(&state); err != nil {
+			t.Fatalf("decode delivery state: %v", err)
+		}
+		if state.JobID != jobID || state.Status != models.DeliveryStatusPendingHITL || state.WorkflowRunID != "n8n-run-77" {
+			t.Fatalf("unexpected delivery state: %+v", state)
+		}
+		if len(state.ArtifactPaths) != 2 {
+			t.Fatalf("expected artifact paths in delivery state, got %+v", state.ArtifactPaths)
+		}
+		job, err := st.GetJob(jobID)
+		if err != nil {
+			t.Fatalf("get job: %v", err)
+		}
+		if job.Status != models.JobCompleted {
+			t.Fatalf("delivery HITL state must not become a Job.status, got %+v", job)
+		}
+	})
+
+	t.Run("POST delivery attempt records workflow run and connector failure", func(t *testing.T) {
+		body := `{
+			"channel": "slack",
+			"status": "failure",
+			"workflow_run_id": "n8n-run-77",
+			"artifact_path": "output/job-77/report.md",
+			"error": "connector_timeout",
+			"duration_ms": 1200,
+			"attempted_at": "2026-05-08T10:00:00Z"
+		}`
+		req := httptest.NewRequest("POST", "/api/v1/jobs/"+jobID+"/delivery/attempts", strings.NewReader(body))
+		w := httptest.NewRecorder()
+
+		mux.ServeHTTP(w, req)
+
+		if w.Code != http.StatusOK {
+			t.Fatalf("expected status 200, got %d body=%s", w.Code, w.Body.String())
+		}
+		var attempt models.DeliveryAttempt
+		if err := json.NewDecoder(w.Body).Decode(&attempt); err != nil {
+			t.Fatalf("decode delivery attempt: %v", err)
+		}
+		if attempt.JobID != jobID || attempt.Channel != models.DeliveryChannelSlack || attempt.Status != models.DeliveryAttemptFailure {
+			t.Fatalf("unexpected delivery attempt: %+v", attempt)
+		}
+	})
+
+	t.Run("GET delivery summary returns state and attempts", func(t *testing.T) {
+		req := httptest.NewRequest("GET", "/api/v1/jobs/"+jobID+"/delivery", nil)
+		w := httptest.NewRecorder()
+
+		mux.ServeHTTP(w, req)
+
+		if w.Code != http.StatusOK {
+			t.Fatalf("expected status 200, got %d body=%s", w.Code, w.Body.String())
+		}
+		var summary models.DeliverySummary
+		if err := json.NewDecoder(w.Body).Decode(&summary); err != nil {
+			t.Fatalf("decode delivery summary: %v", err)
+		}
+		if summary.JobID != jobID || summary.State == nil || summary.State.Status != models.DeliveryStatusPendingHITL {
+			t.Fatalf("unexpected delivery summary state: %+v", summary)
+		}
+		if len(summary.Attempts) != 1 || summary.Attempts[0].WorkflowRunID != "n8n-run-77" {
+			t.Fatalf("unexpected delivery summary attempts: %+v", summary.Attempts)
+		}
+	})
+
+	t.Run("mocked workflow dry run records retry and dry-run paths", func(t *testing.T) {
+		for _, body := range []string{
+			`{"channel":"email","status":"retry_scheduled","workflow_run_id":"n8n-run-77","error":"rate_limited","duration_ms":200}`,
+			`{"channel":"jira","status":"dry_run","workflow_run_id":"n8n-run-77","duration_ms":50}`,
+		} {
+			req := httptest.NewRequest("POST", "/api/v1/jobs/"+jobID+"/delivery/attempts", strings.NewReader(body))
+			w := httptest.NewRecorder()
+
+			mux.ServeHTTP(w, req)
+
+			if w.Code != http.StatusOK {
+				t.Fatalf("expected status 200, got %d body=%s", w.Code, w.Body.String())
+			}
+		}
+	})
+
+	t.Run("rejected HITL decision stays separate from Job.status", func(t *testing.T) {
+		req := httptest.NewRequest("PATCH", "/api/v1/jobs/"+jobID+"/delivery", strings.NewReader(`{"status":"rejected","workflow_run_id":"n8n-run-77"}`))
+		w := httptest.NewRecorder()
+
+		mux.ServeHTTP(w, req)
+
+		if w.Code != http.StatusOK {
+			t.Fatalf("expected status 200, got %d body=%s", w.Code, w.Body.String())
+		}
+		job, err := st.GetJob(jobID)
+		if err != nil {
+			t.Fatalf("get job: %v", err)
+		}
+		if job.Status != models.JobCompleted {
+			t.Fatalf("analyst rejection must not mutate parse job status, got %+v", job)
+		}
+	})
+
+	t.Run("approved HITL decision stays separate from Job.status", func(t *testing.T) {
+		req := httptest.NewRequest("PATCH", "/api/v1/jobs/"+jobID+"/delivery", strings.NewReader(`{"status":"approved","workflow_run_id":"n8n-run-77"}`))
+		w := httptest.NewRecorder()
+
+		mux.ServeHTTP(w, req)
+
+		if w.Code != http.StatusOK {
+			t.Fatalf("expected status 200, got %d body=%s", w.Code, w.Body.String())
+		}
+		job, err := st.GetJob(jobID)
+		if err != nil {
+			t.Fatalf("get job: %v", err)
+		}
+		if job.Status != models.JobCompleted {
+			t.Fatalf("analyst approval must not mutate parse job status, got %+v", job)
+		}
+	})
+}
+
 func TestPprofRoutesRequireProfilingGate(t *testing.T) {
 	t.Run("disabled by default", func(t *testing.T) {
 		server := NewServer(&config.Config{}, nil, nil, nil)
@@ -716,7 +867,8 @@ func TestObservabilityBaselineOpenAPIContract(t *testing.T) {
 					} `yaml:"content"`
 				} `yaml:"responses"`
 			} `yaml:"get"`
-			Post *struct{} `yaml:"post"`
+			Post  *struct{} `yaml:"post"`
+			Patch *struct{} `yaml:"patch"`
 		} `yaml:"paths"`
 		Components struct {
 			Schemas map[string]struct {
@@ -740,6 +892,18 @@ func TestObservabilityBaselineOpenAPIContract(t *testing.T) {
 	for _, path := range []string{"/jobs", "/jobs/{id}", "/jobs/{id}/stream"} {
 		if _, ok := spec.Paths[path]; !ok {
 			t.Fatalf("Expected OpenAPI path %s", path)
+		}
+	}
+	for _, path := range []string{"/jobs/{id}/delivery", "/jobs/{id}/delivery/attempts"} {
+		item, ok := spec.Paths[path]
+		if !ok {
+			t.Fatalf("Expected OpenAPI path %s", path)
+		}
+		if path == "/jobs/{id}/delivery" && (item.Get == nil || item.Patch == nil) {
+			t.Fatalf("Expected GET and PATCH operations for %s", path)
+		}
+		if path == "/jobs/{id}/delivery/attempts" && item.Post == nil {
+			t.Fatalf("Expected POST operation for %s", path)
 		}
 	}
 
@@ -800,6 +964,18 @@ func TestObservabilityBaselineOpenAPIContract(t *testing.T) {
 	}
 	if !strings.Contains(streamSchema.Description, "immediately") {
 		t.Fatalf("Expected stream description to define immediate first snapshot, got %q", streamSchema.Description)
+	}
+
+	job := spec.Components.Schemas["Job"]
+	for _, status := range job.Properties["status"].Enum {
+		if status == "analyst_rejected" {
+			t.Fatal("analyst_rejected must be represented as delivery/HITL state, not Job.status")
+		}
+	}
+	for _, schema := range []string{"DeliveryState", "DeliveryAttempt", "DeliverySummary"} {
+		if _, ok := spec.Components.Schemas[schema]; !ok {
+			t.Fatalf("Expected OpenAPI schema %s", schema)
+		}
 	}
 }
 

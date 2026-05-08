@@ -27,7 +27,7 @@ roadmap, TDD gates, and future prompts live in
 - [x] **Step 7: Basic Health Checks** — `/health` endpoint checking API status and PostgreSQL state when enabled.
 - [x] **Step 8: Logging library baseline** — Go containers now use JSON `slog` with shared redaction, API/worker correlation fields, and Python `structlog` redaction/context helpers; O5 adds Python agent `run_id`, finding, provider/model, budget, and tool context fields.
 - [x] **Step 9: Prometheus Metrics** — `/metrics` endpoint for low-cardinality API, job, queue, parser, enrichment, dependency, threat-intel cache, and SSE metrics.
-- [x] **Step 10: Jaeger and OpenTelemetry tracing** — Compose exposes Jaeger/OTLP ports; O4 now exports application spans across Go API/queue/worker and Python agents. Delivery handoff spans remain O7 work.
+- [x] **Step 10: Jaeger and OpenTelemetry tracing** — Compose exposes Jaeger/OTLP ports; O4 now exports application spans across Go API/queue/worker and Python agents. Delivery handoff spans remain future n8n workflow-runtime work.
 - [x] **Step 11: OpenAPI/Swagger Specification** — Defined `docs/openapi.yaml` for all API endpoints. ✓
 - [x] **Step 24: SSE Progress Streaming** — Real-time status updates for long-running jobs. ✓
 - [x] **Step 12: Sentry SDK/config baseline** — SDK/config wiring exists; O3 adds fake-transport-tested API panic capture, worker failure capture, stable fingerprints, and redaction. O5 adds AI Sentry context helpers for run, job, agent, trace, provider, budget state, tool name, and redacted evidence counts.
@@ -37,12 +37,12 @@ roadmap, TDD gates, and future prompts live in
 ### Observability Hardening Track
 - [x] **O0: Contract and baseline reconciliation** — aligned `/health`, `/metrics`, jobs, SSE, OpenAPI, and runbook behavior.
 - [x] **O1: Runtime health and readiness** — added Redis, queue, worker heartbeat, disk, and degraded/down-state details.
-- [x] **O2: Metrics, dashboards, alerts, and SLOs** — added Go runtime metrics, Prometheus alert rules, Grafana provisioning/dashboards, and initial SLO docs. Auth/rate, delivery, and AI runtime metrics remain future feature-specific work.
+- [x] **O2: Metrics, dashboards, alerts, and SLOs** — added Go runtime metrics, Prometheus alert rules, Grafana provisioning/dashboards, and initial SLO docs. O7 adds delivery metrics; auth/rate and AI runtime metrics remain future feature-specific work.
 - [ ] **O3: Logs, correlation, audit, and Sentry** — core API/worker logging, correlation, Docker stdout Loki ingestion config, redaction, and Sentry capture are implemented; auth audit and AI agent/run context remain feature-dependent follow-up work.
-- [x] **O4: Distributed tracing** — trace API → queue → worker → parser/enrichment → persistence → Python agents. Delivery handoff spans remain blocked until the O7 delivery contract exists.
+- [x] **O4: Distributed tracing** — trace API → queue → worker → parser/enrichment → persistence → Python agents. Delivery handoff spans now require runtime n8n workflow execution to emit or forward trace context.
 - [x] **O5: AI observability and quality** — added normalized finding envelopes, deterministic agent traces, tool-call telemetry, local eval metrics, token/cost telemetry scaffolding, fallback metadata, confidence calibration metrics, and AI Sentry context helpers; cost policy is detailed in [AI_COSTING.md](AI_COSTING.md).
 - [x] **O6: Profiling and resource visibility** — gated pprof, worker profiling listener, cAdvisor CPU/memory metrics, Pyroscope baseline, resource dashboard, and safe profiling docs are in place. Python profiling agent selection and Prometheus-exported LLM spend panels remain future work.
-- [ ] **O7: Delivery observability** — track n8n workflow runs, HITL decisions, delivery attempts, artifacts, and failures.
+- [x] **O7: Delivery observability** — backend contract tracks n8n workflow runs, HITL decisions, delivery attempts, artifacts, failures, and delivery dashboard metrics. Source-controlled n8n workflows and real connector credentials remain Phase 9C work.
 - [ ] **O8: Smoke and operations** — add exact smoke checks and failure drills.
 
 ### 🛠️ Refinement & AI Integration
@@ -67,7 +67,7 @@ roadmap, TDD gates, and future prompts live in
 - **Runtime metrics**: O2 records API request count/duration; job submitted, claimed, started, completed, and failed events; parser packets, bytes, flows, protocol packet/event counts, and duration; enrichment record counts and duration; queue depth, in-flight, retry, dead-letter, oldest job age, active workers, and stale workers; dependency latency/errors; threat-intel cache hit/miss; and SSE stream activity, duration, events, disconnects, and errors.
 - **Provisioning**: Prometheus loads `deploy/prometheus/rules/wiremind-alerts.yml`; Grafana loads Prometheus/Loki datasources and dashboards from `deploy/grafana/`.
 - **SLOs**: Initial API availability, job completion success, queue latency, parse throughput, agent/report latency, and delivery completion targets live in [OBSERVABILITY_SLOS.md](OBSERVABILITY_SLOS.md).
-- **Remaining O2 boundaries**: retry/dead-letter transition counters need durable queue semantics; auth/rate metrics need Phase 9A auth and rate limiting; delivery metrics need O7 delivery state; AI runtime panels need future Prometheus/Grafana wiring for the O5 Python cost/eval records.
+- **Remaining O2 boundaries**: retry/dead-letter transition counters need durable queue semantics; auth/rate metrics need Phase 9A auth and rate limiting; AI runtime panels need future Prometheus/Grafana wiring for the O5 Python cost/eval records.
 
 ### Logs, Correlation, Loki, And Sentry
 - **Go log format**: `forensics`, `worker`, and CLI paths use JSON `slog` with redaction for full PCAP paths, API keys, tokens, passwords, secrets, payloads, and raw evidence fields.
@@ -95,7 +95,7 @@ Remaining boundaries:
 
 - Redis ack/fail/retry/dead-letter spans require future durable queue semantics.
 - Provider fallback spans require future model-provider fallback runtime.
-- n8n workflow handoff spans require the O7 delivery workflow contract.
+- n8n workflow handoff spans require runtime n8n workflows to emit or forward trace context now that the O7 backend delivery contract exists.
 
 ### Profiling And Resource Visibility
 - **Go pprof**: disabled by default through the `profiling` config block. When enabled, API pprof routes live under `/debug/pprof/*` and allow loopback requests or requests with `X-Profiling-Token`.

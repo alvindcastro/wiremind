@@ -97,6 +97,12 @@ type Metrics struct {
 	sseEventsTotal    *prometheus.CounterVec
 	sseDisconnects    *prometheus.CounterVec
 	sseErrors         *prometheus.CounterVec
+
+	deliveryAttempts      *prometheus.CounterVec
+	deliveryFailures      *prometheus.CounterVec
+	deliveryDuration      *prometheus.HistogramVec
+	deliveryHITLPending   prometheus.Gauge
+	deliveryHITLDecisions *prometheus.CounterVec
 }
 
 var (
@@ -234,6 +240,27 @@ func newMetrics(registerer prometheus.Registerer, gatherer prometheus.Gatherer) 
 			Name: "wiremind_sse_errors_total",
 			Help: "Total SSE stream errors.",
 		}, []string{"stream", "error_class"}),
+		deliveryAttempts: prometheus.NewCounterVec(prometheus.CounterOpts{
+			Name: "wiremind_delivery_attempts_total",
+			Help: "Total report delivery attempts by channel and status.",
+		}, []string{"channel", "status"}),
+		deliveryFailures: prometheus.NewCounterVec(prometheus.CounterOpts{
+			Name: "wiremind_delivery_failures_total",
+			Help: "Total report delivery failures by channel and low-cardinality error class.",
+		}, []string{"channel", "error_class"}),
+		deliveryDuration: prometheus.NewHistogramVec(prometheus.HistogramOpts{
+			Name:    "wiremind_delivery_duration_seconds",
+			Help:    "Duration of report delivery attempts in seconds.",
+			Buckets: prometheus.DefBuckets,
+		}, []string{"channel", "status"}),
+		deliveryHITLPending: prometheus.NewGauge(prometheus.GaugeOpts{
+			Name: "wiremind_delivery_hitl_pending",
+			Help: "Current delivery records waiting for analyst HITL decision.",
+		}),
+		deliveryHITLDecisions: prometheus.NewCounterVec(prometheus.CounterOpts{
+			Name: "wiremind_delivery_hitl_decisions_total",
+			Help: "Total HITL delivery decisions by decision.",
+		}, []string{"decision"}),
 	}
 
 	collectors := []prometheus.Collector{
@@ -263,6 +290,11 @@ func newMetrics(registerer prometheus.Registerer, gatherer prometheus.Gatherer) 
 		m.sseEventsTotal,
 		m.sseDisconnects,
 		m.sseErrors,
+		m.deliveryAttempts,
+		m.deliveryFailures,
+		m.deliveryDuration,
+		m.deliveryHITLPending,
+		m.deliveryHITLDecisions,
 	}
 	for _, collector := range collectors {
 		if err := registerer.Register(collector); err != nil {
@@ -408,4 +440,76 @@ func (m *Metrics) RecordSSEError(stream, errorClass string) {
 		return
 	}
 	m.sseErrors.WithLabelValues(stream, errorClass).Inc()
+}
+
+func (m *Metrics) RecordDeliveryAttempt(channel, status string, duration time.Duration) {
+	if m == nil {
+		return
+	}
+	channel = deliveryChannelLabel(channel)
+	status = deliveryAttemptStatusLabel(status)
+	m.deliveryAttempts.WithLabelValues(channel, status).Inc()
+	if duration >= 0 {
+		m.deliveryDuration.WithLabelValues(channel, status).Observe(duration.Seconds())
+	}
+}
+
+func (m *Metrics) RecordDeliveryFailure(channel, errorClass string) {
+	if m == nil {
+		return
+	}
+	m.deliveryFailures.WithLabelValues(deliveryChannelLabel(channel), deliveryErrorClassLabel(errorClass)).Inc()
+}
+
+func (m *Metrics) SetDeliveryHITLPending(count int64) {
+	if m == nil {
+		return
+	}
+	if count < 0 {
+		count = 0
+	}
+	m.deliveryHITLPending.Set(float64(count))
+}
+
+func (m *Metrics) RecordDeliveryHITLDecision(decision string) {
+	if m == nil {
+		return
+	}
+	m.deliveryHITLDecisions.WithLabelValues(deliveryDecisionLabel(decision)).Inc()
+}
+
+func deliveryChannelLabel(channel string) string {
+	switch channel {
+	case "slack", "email", "jira", "s3", "confluence":
+		return channel
+	default:
+		return "unknown"
+	}
+}
+
+func deliveryAttemptStatusLabel(status string) string {
+	switch status {
+	case "success", "failure", "retry_scheduled", "dry_run":
+		return status
+	default:
+		return "unknown"
+	}
+}
+
+func deliveryErrorClassLabel(errorClass string) string {
+	switch errorClass {
+	case "missing_artifact", "connector_timeout", "connector_error", "auth_failed", "rate_limited", "timeout", "unknown":
+		return errorClass
+	default:
+		return "unknown"
+	}
+}
+
+func deliveryDecisionLabel(decision string) string {
+	switch decision {
+	case "approved", "rejected":
+		return decision
+	default:
+		return "unknown"
+	}
 }

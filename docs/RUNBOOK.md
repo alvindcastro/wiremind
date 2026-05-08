@@ -365,8 +365,9 @@ Grafana, Prometheus alert rules, and the first SLO document are source-controlle
 by O2. O3 standardizes API/worker JSON logs, request/trace correlation, Docker
 stdout Promtail ingestion config, redaction, and fake-transport-tested Sentry
 capture for API panics and worker failures. O4 adds OpenTelemetry spans exported
-to Jaeger for the Go API/queue/worker path and Python agent runtime; n8n delivery
-trace handoff remains blocked until the delivery contract exists.
+to Jaeger for the Go API/queue/worker path and Python agent runtime. O7 adds the
+backend n8n delivery/HITL observability contract; delivery trace handoff still
+requires a running n8n workflow to emit or forward trace context.
 
 **Check the API docs are live:**
 
@@ -409,6 +410,9 @@ curl -s http://localhost:8765/metrics
 # - wiremind_sse_streams_active, wiremind_sse_stream_duration_seconds,
 #   wiremind_sse_events_total, wiremind_sse_disconnects_total, and
 #   wiremind_sse_errors_total
+# - wiremind_delivery_attempts_total, wiremind_delivery_failures_total,
+#   wiremind_delivery_duration_seconds, wiremind_delivery_hitl_pending, and
+#   wiremind_delivery_hitl_decisions_total
 
 # Prometheus scrape targets
 curl -s http://localhost:9091/api/v1/targets
@@ -454,6 +458,29 @@ curl -s "http://localhost:16686/api/services"
 # enrich, output_write, postgres_persist, job_complete, orchestrator_run,
 # specialist_agent, tool_call, rag_lookup, and report_generation.
 
+# O7 delivery/HITL dry-run contract. Replace <job_id> with a completed or failed
+# parse job ID from GET /api/v1/jobs. These calls do not need live Slack, email,
+# Jira, S3, or Confluence credentials.
+curl -X PATCH http://localhost:8765/api/v1/jobs/<job_id>/delivery \
+  -H "Content-Type: application/json" \
+  -d '{
+    "status": "pending_hitl",
+    "workflow_run_id": "n8n-dry-run-1",
+    "retry_count": 0,
+    "artifact_paths": ["/root/output/<job_id>/report.md", "/root/output/<job_id>/findings.json"]
+  }'
+curl -X POST http://localhost:8765/api/v1/jobs/<job_id>/delivery/attempts \
+  -H "Content-Type: application/json" \
+  -d '{
+    "channel": "slack",
+    "status": "dry_run",
+    "workflow_run_id": "n8n-dry-run-1",
+    "artifact_path": "/root/output/<job_id>/report.md",
+    "duration_ms": 25
+  }'
+curl -s http://localhost:8765/api/v1/jobs/<job_id>/delivery
+curl -s http://localhost:8765/metrics | grep -E 'wiremind_delivery_(attempts_total|hitl_pending|hitl_decisions_total|failures_total)'
+
 # Compose config sanity
 docker compose config
 
@@ -479,11 +506,11 @@ Initial SLO targets live in [OBSERVABILITY_SLOS.md](OBSERVABILITY_SLOS.md).
 Expected observability hardening over time:
 
 - `/health` now exposes O1 component health for Postgres, Redis, workers, queue depth, disk, and aggregate `up|degraded|down` status. Future health work should extend this contract rather than replacing it.
-- `/metrics` now includes job, queue, worker, parser, enrichment, dependency, threat-intel cache, and SSE metrics without high-cardinality labels such as `job_id`. O5 AI cost metrics currently exist as low-cardinality Python in-process records; Prometheus/Grafana AI cost panels remain future integration work.
+- `/metrics` now includes job, queue, worker, parser, enrichment, dependency, threat-intel cache, SSE, and O7 delivery metrics without high-cardinality labels such as `job_id`, workflow run IDs, artifact paths, or recipients. O5 AI cost metrics currently exist as low-cardinality Python in-process records; Prometheus/Grafana AI cost panels remain future integration work.
 - `/api/v1/jobs/{id}/stream` emits the current raw `Job` snapshot immediately and continues with data-only SSE frames; typed progress event names and percent-complete fields are future telemetry work.
 - Go API and worker logs are JSON records with `request_id`, `trace_id`, `job_id`, `worker_id`, route, method, status, latency, stage, packet/flow counts, and error class where those fields apply. Python `structlog` has compatible redaction, agent `run_id`, finding, provider/model, budget, and tool context fields.
 - Loki/Promtail uses Docker stdout discovery through `/var/run/docker.sock` for the `forensics`, `worker`, and `agents` services. The mounted `./logs` directory is not the canonical Loki ingestion path.
-- Jaeger should show O4 job traces across API, queue, worker, parser, enrichment, persistence, and Python agents when `OTEL_ENABLED=true`; n8n delivery trace handoff remains future O7 work.
+- Jaeger should show O4 job traces across API, queue, worker, parser, enrichment, persistence, and Python agents when `OTEL_ENABLED=true`; n8n delivery trace handoff remains future workflow-runtime work now that O7 backend delivery state exists.
 - O6 adds a gated Go pprof endpoint for `forensics serve`, an optional worker
   profiling listener, cAdvisor container CPU/memory metrics, Pyroscope service
   and Grafana datasource provisioning, and the Wiremind Resource Visibility
@@ -491,6 +518,7 @@ Expected observability hardening over time:
   Python profiling agent is selected.
 - Grafana dashboards, datasource provisioning, and Prometheus alert rules are source-controlled; production readiness still requires compose-level smoke evidence in the target environment.
 - API panic and worker failure Sentry capture are covered by fake-transport tests. Live Sentry delivery still requires `SENTRY_ENABLED=true` and `SENTRY_DSN`; O5 adds AI Sentry context helpers for run, job, agent, trace, provider, budget state, tool name, and redacted evidence count.
+- O7 delivery state is separate from parse job state. Use `DeliveryState.status=rejected` for analyst rejection; do not add `analyst_rejected` to `Job.status`. Delivery API logs include `job_id`, `workflow_run_id`, channel, status, stage, and error class, while Prometheus labels stay low-cardinality.
 
 ### Safe Go Profiling
 
@@ -556,10 +584,22 @@ docker compose logs --tail=200 worker
 # SSE errors
 docker compose logs --tail=200 forensics
 curl -N http://localhost:8765/api/v1/jobs/<job_id>/stream
+
+# Delivery failure, missing artifact, rejected HITL, or connector retry
+curl -s http://localhost:8765/api/v1/jobs/<job_id>/delivery
+docker compose logs --tail=200 forensics n8n
+curl -s http://localhost:8765/metrics | grep -E 'wiremind_delivery_(failures_total|hitl_pending|hitl_decisions_total|attempts_total)'
+curl -X PATCH http://localhost:8765/api/v1/jobs/<job_id>/delivery \
+  -H "Content-Type: application/json" \
+  -d '{"status":"rejected","workflow_run_id":"n8n-drill","last_error":"missing_artifact"}'
+curl -X POST http://localhost:8765/api/v1/jobs/<job_id>/delivery/attempts \
+  -H "Content-Type: application/json" \
+  -d '{"channel":"email","status":"retry_scheduled","workflow_run_id":"n8n-drill","error":"rate_limited","duration_ms":100}'
 ```
 
-Auth/rate-limit and delivery alerts are intentionally deferred until Phase 9A
-auth/rate limiting and O7 delivery state exist.
+Auth/rate-limit alerts are intentionally deferred until Phase 9A auth/rate
+limiting exists. Delivery alert rules remain O8 operations work on top of the
+O7 delivery state and metrics contract.
 
 ---
 

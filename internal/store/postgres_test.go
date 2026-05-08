@@ -164,3 +164,77 @@ func TestPostgresStore_ConfigAndIOC(t *testing.T) {
 		t.Errorf("Capture job mismatch: %+v", jobs)
 	}
 }
+
+func TestPostgresStore_DeliveryStateAndAttempts(t *testing.T) {
+	store := setupTestDB(t)
+	defer store.Close()
+
+	job := &models.Job{
+		ID:        "00000000-0000-0000-0000-000000000077",
+		Status:    models.JobCompleted,
+		CreatedAt: time.Now(),
+		UpdatedAt: time.Now(),
+	}
+	if err := store.SaveJob(job); err != nil {
+		t.Fatalf("save job: %v", err)
+	}
+
+	state := &models.DeliveryState{
+		JobID:         job.ID,
+		Status:        models.DeliveryStatusPendingHITL,
+		WorkflowRunID: "n8n-run-77",
+		ArtifactPaths: []string{"output/job-77/report.md", "output/job-77/findings.json"},
+	}
+	if err := store.SaveDeliveryState(state); err != nil {
+		t.Fatalf("save delivery state: %v", err)
+	}
+
+	gotState, err := store.GetDeliveryState(job.ID)
+	if err != nil {
+		t.Fatalf("get delivery state: %v", err)
+	}
+	if gotState.Status != models.DeliveryStatusPendingHITL || gotState.WorkflowRunID != "n8n-run-77" {
+		t.Fatalf("unexpected delivery state: %+v", gotState)
+	}
+	if len(gotState.ArtifactPaths) != 2 || gotState.ArtifactPaths[0] != "output/job-77/report.md" {
+		t.Fatalf("unexpected artifact paths: %+v", gotState.ArtifactPaths)
+	}
+
+	unchangedJob, err := store.GetJob(job.ID)
+	if err != nil {
+		t.Fatalf("get job: %v", err)
+	}
+	if unchangedJob.Status != models.JobCompleted {
+		t.Fatalf("delivery state must not mutate job status, got %+v", unchangedJob)
+	}
+
+	attempt := &models.DeliveryAttempt{
+		JobID:         job.ID,
+		Channel:       models.DeliveryChannelSlack,
+		Status:        models.DeliveryAttemptFailure,
+		WorkflowRunID: "n8n-run-77",
+		ArtifactPath:  "output/job-77/report.md",
+		Error:         "connector_timeout",
+		DurationMS:    1200,
+		AttemptedAt:   time.Now(),
+	}
+	if err := store.SaveDeliveryAttempt(attempt); err != nil {
+		t.Fatalf("save delivery attempt: %v", err)
+	}
+
+	attempts, err := store.GetDeliveryAttempts(job.ID, 10)
+	if err != nil {
+		t.Fatalf("get delivery attempts: %v", err)
+	}
+	if len(attempts) != 1 || attempts[0].Channel != models.DeliveryChannelSlack || attempts[0].Status != models.DeliveryAttemptFailure {
+		t.Fatalf("unexpected delivery attempts: %+v", attempts)
+	}
+
+	pending, err := store.CountDeliveryStatesByStatus(models.DeliveryStatusPendingHITL)
+	if err != nil {
+		t.Fatalf("count pending HITL states: %v", err)
+	}
+	if pending != 1 {
+		t.Fatalf("expected 1 pending HITL state, got %d", pending)
+	}
+}

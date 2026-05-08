@@ -29,6 +29,22 @@
       "targets": [
         {"datasource": {"type": "prometheus", "uid": "prometheus"}, "expr": "wiremind_delivery_hitl_pending"}
       ]
+    },
+    {
+      "id": 4,
+      "title": "Delivery Failures",
+      "type": "timeseries",
+      "targets": [
+        {"datasource": {"type": "prometheus", "uid": "prometheus"}, "expr": "sum by (channel, error_class) (rate(wiremind_delivery_failures_total[5m]))"}
+      ]
+    },
+    {
+      "id": 5,
+      "title": "HITL Decisions",
+      "type": "timeseries",
+      "targets": [
+        {"datasource": {"type": "prometheus", "uid": "prometheus"}, "expr": "sum by (decision) (rate(wiremind_delivery_hitl_decisions_total[5m]))"}
+      ]
     }
   ]
 }

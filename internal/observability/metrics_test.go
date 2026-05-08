@@ -55,6 +55,12 @@ func TestMetricsRecordO2RuntimeSignals(t *testing.T) {
 	metrics.RecordDependencyError("threatintel", "lookup", "http_5xx")
 	metrics.RecordThreatIntelCache(CacheHit)
 	metrics.RecordThreatIntelCache(CacheMiss)
+	metrics.RecordDeliveryAttempt("slack", "failure", 1200*time.Millisecond)
+	metrics.RecordDeliveryAttempt("email", "success", 800*time.Millisecond)
+	metrics.RecordDeliveryFailure("slack", "connector_timeout")
+	metrics.SetDeliveryHITLPending(2)
+	metrics.RecordDeliveryHITLDecision("approved")
+	metrics.RecordDeliveryHITLDecision("rejected")
 
 	endStream := metrics.StartSSEStream("job_status")
 	metrics.RecordSSEEvent("job_status")
@@ -69,6 +75,20 @@ wiremind_jobs_lifecycle_total{event="claimed"} 1
 wiremind_jobs_lifecycle_total{event="completed"} 1
 wiremind_jobs_lifecycle_total{event="started"} 1
 wiremind_jobs_lifecycle_total{event="submitted"} 1
+# HELP wiremind_delivery_attempts_total Total report delivery attempts by channel and status.
+# TYPE wiremind_delivery_attempts_total counter
+wiremind_delivery_attempts_total{channel="email",status="success"} 1
+wiremind_delivery_attempts_total{channel="slack",status="failure"} 1
+# HELP wiremind_delivery_failures_total Total report delivery failures by channel and low-cardinality error class.
+# TYPE wiremind_delivery_failures_total counter
+wiremind_delivery_failures_total{channel="slack",error_class="connector_timeout"} 1
+# HELP wiremind_delivery_hitl_decisions_total Total HITL delivery decisions by decision.
+# TYPE wiremind_delivery_hitl_decisions_total counter
+wiremind_delivery_hitl_decisions_total{decision="approved"} 1
+wiremind_delivery_hitl_decisions_total{decision="rejected"} 1
+# HELP wiremind_delivery_hitl_pending Current delivery records waiting for analyst HITL decision.
+# TYPE wiremind_delivery_hitl_pending gauge
+wiremind_delivery_hitl_pending 2
 # HELP wiremind_parser_bytes_total Total bytes processed by the parser.
 # TYPE wiremind_parser_bytes_total counter
 wiremind_parser_bytes_total 2048
@@ -118,6 +138,10 @@ wiremind_threatintel_cache_events_total{result="miss"} 1
 `
 	if err := testutil.GatherAndCompare(reg, strings.NewReader(expected),
 		"wiremind_jobs_lifecycle_total",
+		"wiremind_delivery_attempts_total",
+		"wiremind_delivery_failures_total",
+		"wiremind_delivery_hitl_decisions_total",
+		"wiremind_delivery_hitl_pending",
 		"wiremind_parser_bytes_total",
 		"wiremind_parser_flows_total",
 		"wiremind_parser_packets_total",
@@ -143,6 +167,7 @@ wiremind_threatintel_cache_events_total{result="miss"} 1
 		"wiremind_enrichment_duration_seconds",
 		"wiremind_dependency_latency_seconds",
 		"wiremind_sse_stream_duration_seconds",
+		"wiremind_delivery_duration_seconds",
 	} {
 		count, err := testutil.GatherAndCount(reg, name)
 		if err != nil {
@@ -164,6 +189,9 @@ func TestMetricsRejectHighCardinalityLabels(t *testing.T) {
 	metrics.RecordJobLifecycle(JobFailed)
 	metrics.ObserveQueue(QueueStats{PendingDepth: 1})
 	metrics.RecordSSEEvent("job_status")
+	metrics.RecordDeliveryAttempt("slack", "failure", time.Second)
+	metrics.RecordDeliveryFailure("slack", "connector_timeout")
+	metrics.RecordDeliveryHITLDecision("rejected")
 
 	families, err := reg.Gather()
 	if err != nil {
@@ -173,7 +201,7 @@ func TestMetricsRejectHighCardinalityLabels(t *testing.T) {
 		for _, metric := range family.Metric {
 			for _, label := range metric.Label {
 				switch label.GetName() {
-				case "job_id", "ip", "domain", "path", "input_path", "output_path":
+				case "job_id", "workflow_run_id", "artifact_path", "recipient", "slack_user", "jira_key", "s3_key", "confluence_page_id", "ip", "domain", "path", "input_path", "output_path":
 					t.Fatalf("metric %s exposes high-cardinality label %q", family.GetName(), label.GetName())
 				}
 			}

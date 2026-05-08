@@ -59,6 +59,8 @@ func (s *PostgresStore) AutoMigrate() error {
 
 	return s.db.AutoMigrate(
 		&models.Job{},
+		&models.DeliveryState{},
+		&models.DeliveryAttempt{},
 		&models.EnrichedFlow{},
 		&models.Flow{},
 		&models.FlowHealth{},
@@ -141,6 +143,58 @@ func (s *PostgresStore) GetJobs(limit int) ([]models.Job, error) {
 	var jobs []models.Job
 	err := s.db.Limit(limit).Order("created_at desc").Find(&jobs).Error
 	return jobs, err
+}
+
+// SaveDeliveryState persists the delivery/HITL state for a parse job without mutating Job.Status.
+func (s *PostgresStore) SaveDeliveryState(state *models.DeliveryState) error {
+	if state == nil {
+		return fmt.Errorf("delivery state is nil")
+	}
+	if state.JobID == "" {
+		return fmt.Errorf("delivery state job_id is required")
+	}
+	return s.db.Save(state).Error
+}
+
+// GetDeliveryState retrieves the delivery/HITL state for a job.
+func (s *PostgresStore) GetDeliveryState(jobID string) (*models.DeliveryState, error) {
+	var state models.DeliveryState
+	err := s.db.First(&state, "job_id = ?", jobID).Error
+	return &state, err
+}
+
+// SaveDeliveryAttempt records one external delivery attempt.
+func (s *PostgresStore) SaveDeliveryAttempt(attempt *models.DeliveryAttempt) error {
+	if attempt == nil {
+		return fmt.Errorf("delivery attempt is nil")
+	}
+	if attempt.JobID == "" {
+		return fmt.Errorf("delivery attempt job_id is required")
+	}
+	if attempt.AttemptedAt.IsZero() {
+		attempt.AttemptedAt = time.Now().UTC()
+	}
+	return s.db.Save(attempt).Error
+}
+
+// GetDeliveryAttempts retrieves delivery attempts for a job, newest first.
+func (s *PostgresStore) GetDeliveryAttempts(jobID string, limit int) ([]models.DeliveryAttempt, error) {
+	if limit <= 0 {
+		limit = 50
+	}
+	var attempts []models.DeliveryAttempt
+	err := s.db.Where("job_id = ?", jobID).
+		Limit(limit).
+		Order("attempted_at desc, id desc").
+		Find(&attempts).Error
+	return attempts, err
+}
+
+// CountDeliveryStatesByStatus counts delivery/HITL records by low-cardinality status.
+func (s *PostgresStore) CountDeliveryStatesByStatus(status models.DeliveryStatus) (int64, error) {
+	var count int64
+	err := s.db.Model(&models.DeliveryState{}).Where("status = ?", status).Count(&count).Error
+	return count, err
 }
 
 // SaveEnrichedResult persists a batch of enriched forensics data.
