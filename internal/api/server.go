@@ -94,6 +94,7 @@ func (s *Server) routes() http.Handler {
 	mux.Handle("GET /metrics", s.metrics.Handler())
 	mux.HandleFunc("GET /openapi.yaml", handleOpenAPISpec)
 	mux.HandleFunc("GET /docs", handleSwaggerUI)
+	s.registerPprofRoutes(mux)
 
 	return correlationMiddleware(accessLogMiddleware(recoveryMiddleware(mux)))
 }

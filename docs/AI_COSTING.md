@@ -147,7 +147,7 @@ Goal: make AI spend visible without leaking sensitive evidence.
 - [ ] Add traces around model calls, skipped calls, RAG lookups, fallback, and report generation.
 - [x] Add in-process low-cardinality counters for planned calls, executed calls, skipped calls, estimated spend, actual spend, token usage, and fallback spend delta.
 - [x] Add Sentry AI context helper for run, job, agent, trace, provider, budget state, tool name, and redacted evidence count.
-- [ ] Add Grafana panels for run spend, token usage, budget exhaustion, fallback cost, and cost by agent.
+- [ ] Add Grafana panels for run spend, token usage, budget exhaustion, fallback cost, and cost by agent. O6 added the resource dashboard baseline, but these spend panels remain blocked until O5 cost records are exported to Prometheus.
 - [ ] Add alert and failure-drill guidance for budget exhaustion spikes.
 
 TDD gate:

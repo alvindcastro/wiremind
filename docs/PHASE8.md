@@ -32,7 +32,7 @@ roadmap, TDD gates, and future prompts live in
 - [x] **Step 24: SSE Progress Streaming** — Real-time status updates for long-running jobs. ✓
 - [x] **Step 12: Sentry SDK/config baseline** — SDK/config wiring exists; O3 adds fake-transport-tested API panic capture, worker failure capture, stable fingerprints, and redaction. O5 adds AI Sentry context helpers for run, job, agent, trace, provider, budget state, tool name, and redacted evidence counts.
 - [x] **Step 20: Grafana service baseline** — Compose includes Grafana with O2 source-controlled datasource and dashboard provisioning.
-- [ ] **Step 23: Continuous Profiling (Pyroscope)** — Real-time performance profiling for Go and Python.
+- [x] **Step 23: Profiling service baseline** — gated Go pprof endpoints, a Pyroscope service/datasource baseline, and cAdvisor-backed CPU/memory panels are in place. Continuous Go/Python profile ingestion remains future work.
 
 ### Observability Hardening Track
 - [x] **O0: Contract and baseline reconciliation** — aligned `/health`, `/metrics`, jobs, SSE, OpenAPI, and runbook behavior.
@@ -41,7 +41,7 @@ roadmap, TDD gates, and future prompts live in
 - [ ] **O3: Logs, correlation, audit, and Sentry** — core API/worker logging, correlation, Docker stdout Loki ingestion config, redaction, and Sentry capture are implemented; auth audit and AI agent/run context remain feature-dependent follow-up work.
 - [x] **O4: Distributed tracing** — trace API → queue → worker → parser/enrichment → persistence → Python agents. Delivery handoff spans remain blocked until the O7 delivery contract exists.
 - [x] **O5: AI observability and quality** — added normalized finding envelopes, deterministic agent traces, tool-call telemetry, local eval metrics, token/cost telemetry scaffolding, fallback metadata, confidence calibration metrics, and AI Sentry context helpers; cost policy is detailed in [AI_COSTING.md](AI_COSTING.md).
-- [ ] **O6: Profiling and resource visibility** — gate pprof/Pyroscope and document safe profiling.
+- [x] **O6: Profiling and resource visibility** — gated pprof, worker profiling listener, cAdvisor CPU/memory metrics, Pyroscope baseline, resource dashboard, and safe profiling docs are in place. Python profiling agent selection and Prometheus-exported LLM spend panels remain future work.
 - [ ] **O7: Delivery observability** — track n8n workflow runs, HITL decisions, delivery attempts, artifacts, and failures.
 - [ ] **O8: Smoke and operations** — add exact smoke checks and failure drills.
 
@@ -96,6 +96,13 @@ Remaining boundaries:
 - Redis ack/fail/retry/dead-letter spans require future durable queue semantics.
 - Provider fallback spans require future model-provider fallback runtime.
 - n8n workflow handoff spans require the O7 delivery workflow contract.
+
+### Profiling And Resource Visibility
+- **Go pprof**: disabled by default through the `profiling` config block. When enabled, API pprof routes live under `/debug/pprof/*` and allow loopback requests or requests with `X-Profiling-Token`.
+- **Worker profiling**: `forensics worker` starts a separate pprof listener at `profiling.listen_addr` so worker profiles can be collected independently from the API server.
+- **Resource metrics**: Compose includes cAdvisor and Prometheus scrapes it for container CPU and memory metrics. Grafana provisions the Wiremind Resource Visibility dashboard with container CPU/memory, parser p95 duration, enrichment p95 duration, and worker lifecycle panels.
+- **Pyroscope**: Compose includes a Pyroscope service and Grafana datasource as the O6 backend baseline. Continuous profile ingestion for Go and Python remains future work.
+- **AI spend panels**: O5 cost records are still in-process Python telemetry, so LLM token/spend Grafana panels remain deferred until Prometheus export exists.
 
 ### AI Observability And Quality
 - **Finding envelope**: specialists normalize findings with `trace_id`,
@@ -156,3 +163,4 @@ Correlating fragmented observations into unified entities.
 18. **O3 Core Logging and Error Reporting** (JSON logs, API/worker correlation, Docker stdout Promtail config, redaction, API panic and worker failure Sentry capture)
 19. **O4 Distributed Tracing** (OpenTelemetry config, W3C queue propagation, Go API/worker spans, Python agent/RAG/report spans, Jaeger OTLP export)
 20. **O5 AI Observability And Quality** (normalized finding envelope, deterministic agent trace recorder, tool-call telemetry, local quality/RAG/cost/calibration evaluators, fallback metadata, and AI Sentry context helpers)
+21. **O6 Profiling And Resource Visibility** (gated Go pprof, worker profiling listener, cAdvisor metrics, Pyroscope baseline, and resource dashboard)

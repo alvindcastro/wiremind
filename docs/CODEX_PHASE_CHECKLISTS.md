@@ -220,7 +220,7 @@ Owner profiles: Agent 4 Runtime and Observability, Agent 1 Go Core Backend, Agen
 - [ ] O3 Logs/Sentry/correlation: core API/worker request IDs, trace IDs, job IDs, JSON/container logs, Docker stdout Promtail config, redaction, API panic capture, and worker failure capture are implemented; auth audit logs and AI agent/run Sentry context remain future feature-dependent work.
 - [x] O4 Distributed tracing: API, Redis publish/claim, worker, parser, enrichment, Postgres, Python agents, RAG, tools, and report generation. Durable ack/fail spans, provider fallback spans, and delivery handoff spans remain blocked by future feature contracts.
 - [x] O5 AI observability: finding envelope, agent trace recorder, tool-call telemetry, evals, RAG metrics, cost, fallback metadata, calibration metrics, and AI Sentry context helpers.
-- [ ] O6 Profiling/resource visibility: pprof gate, Pyroscope plan, CPU/memory, LLM token budget panels.
+- [x] O6 Profiling/resource visibility: gated Go pprof, separate worker profiling listener, Pyroscope/cAdvisor provisioning, resource dashboard, and safe profiling docs are implemented. Prometheus-exported LLM token/spend panels remain blocked on future Python cost metric export.
 - [ ] O7 Delivery/workflow observability: workflow run IDs, delivery attempts, HITL state, artifact paths, delivery metrics.
 - [ ] O8 Smoke/operations: exact health/metrics/logs/tracing/dashboard/failure-drill commands.
 

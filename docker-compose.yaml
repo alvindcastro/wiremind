@@ -15,6 +15,9 @@ services:
       - OTEL_ENABLED=true
       - OTEL_SERVICE_NAME=wiremind-forensics
       - OTEL_EXPORTER_OTLP_ENDPOINT=http://jaeger:4318/v1/traces
+      - PROFILING_ENABLED=${PROFILING_ENABLED:-false}
+      - PROFILING_ADMIN_TOKEN=${PROFILING_ADMIN_TOKEN:-}
+      - PROFILING_LISTEN_ADDR=${PROFILING_LISTEN_ADDR:-127.0.0.1:6060}
     depends_on:
       postgres:
         condition: service_healthy
@@ -42,6 +45,9 @@ services:
       - OTEL_ENABLED=true
       - OTEL_SERVICE_NAME=wiremind-worker
       - OTEL_EXPORTER_OTLP_ENDPOINT=http://jaeger:4318/v1/traces
+      - PROFILING_ENABLED=${PROFILING_ENABLED:-false}
+      - PROFILING_ADMIN_TOKEN=${PROFILING_ADMIN_TOKEN:-}
+      - PROFILING_LISTEN_ADDR=${PROFILING_LISTEN_ADDR:-127.0.0.1:6060}
     depends_on:
       postgres:
         condition: service_healthy
@@ -141,6 +147,27 @@ services:
       - "4317:4317"   # OTLP gRPC
       - "4318:4318"   # OTLP HTTP
 
+  # Pyroscope Profiling
+  pyroscope:
+    image: grafana/pyroscope:latest
+    ports:
+      - "4040:4040"
+    volumes:
+      - pyroscope_data:/var/lib/pyroscope
+
+  # Container Resource Metrics
+  cadvisor:
+    image: gcr.io/cadvisor/cadvisor:latest
+    ports:
+      - "8080:8080"
+    volumes:
+      - /:/rootfs:ro
+      - /var/run:/var/run:ro
+      - /sys:/sys:ro
+      - /var/lib/docker:/var/lib/docker:ro
+      - /dev/disk:/dev/disk:ro
+    privileged: true
+
   # Standalone ChromaDB
   chromadb:
     image: chromadb/chroma:latest
@@ -186,3 +213,4 @@ volumes:
   grafana_data:
   chroma_data:
   n8n_data:
+  pyroscope_data:

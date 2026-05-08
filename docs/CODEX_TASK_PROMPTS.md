@@ -233,7 +233,7 @@ Use the Standard TDD Preamble. Add local AI quality, RAG, cost, provider, and co
 ### Observability O6 - Profiling
 
 ```text
-Use the Standard TDD Preamble. Add profiling gates and resource visibility. First add failing config and httptest coverage proving pprof is disabled by default, only enabled by explicit config, and protected by localhost or admin access. Then add pprof wiring and defer Pyroscope service addition until pprof tests pass. Add dashboard/runbook notes for CPU, memory, parse duration, worker duration, and LLM token spend. Run go test ./internal/api ./config and docker compose config. Update docs/RUNBOOK.md, docs/PHASE8.md, docs/PHASE9.md, and docs/OBSERVABILITY_ROADMAP.md.
+Use the Standard TDD Preamble. Regress O6 profiling gates and resource visibility. First add or update failing config, httptest, worker-helper, and deploy config coverage proving pprof is disabled by default, enabled only by explicit config, protected by loopback or X-Profiling-Token, worker profiling uses a separate listener, Prometheus scrapes cAdvisor, and Grafana provisions Pyroscope plus the resource dashboard. Then make the smallest runtime/config changes needed. Run go test ./config ./internal/api ./cmd/forensics ./deploy and docker compose config. Update docs/RUNBOOK.md, docs/PHASE8.md, docs/PHASE9.md, and docs/OBSERVABILITY_ROADMAP.md.
 ```
 
 ### Observability O7 - Delivery Observability

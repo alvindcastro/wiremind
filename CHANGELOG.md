@@ -2,6 +2,59 @@
 
 ## Unreleased
 
+### 2026-05-08 - O6 Profiling And Resource Visibility
+
+What:
+- Added disabled-by-default Go profiling config with `PROFILING_ENABLED`, `PROFILING_ADMIN_TOKEN`, and `PROFILING_LISTEN_ADDR` overrides.
+- Added gated pprof routes for `forensics serve`; loopback requests are allowed and remote/proxied requests require `X-Profiling-Token`.
+- Added a separate optional pprof listener for `forensics worker` so API and worker profiles can be collected independently.
+- Added cAdvisor to Compose, Prometheus cAdvisor scraping, Pyroscope service provisioning, a Pyroscope Grafana datasource, and the Wiremind Resource Visibility dashboard.
+- Documented safe profiling commands, resource dashboard expectations, and remaining O6 boundaries for Python profiling and LLM spend panels.
+
+Where:
+- `config/config.go`
+- `config/config.yaml`
+- `config/config_test.go`
+- `internal/api/pprof.go`
+- `internal/api/server.go`
+- `internal/api/server_test.go`
+- `cmd/forensics/profiling.go`
+- `cmd/forensics/profiling_test.go`
+- `cmd/forensics/main.go`
+- `Dockerfile`
+- `docker-compose.yaml`
+- `deploy/prometheus.yml`
+- `deploy/observability_config_test.go`
+- `deploy/grafana/provisioning/datasources/datasources.yml`
+- `deploy/grafana/dashboards/wiremind-resource-visibility.json`
+- `README.md`
+- `docs/ARCHITECTURE.md`
+- `docs/RUNBOOK.md`
+- `docs/OBSERVABILITY_ROADMAP.md`
+- `docs/AI_COSTING.md`
+- `docs/PHASE8.md`
+- `docs/PHASE9.md`
+- `docs/PLANNING.md`
+- `docs/CODEX_AGENTS.md`
+- `docs/CODEX_PHASE_CHECKLISTS.md`
+- `docs/CODEX_TASK_PROMPTS.md`
+- `CHANGELOG.md`
+
+When:
+- 2026-05-08
+
+Why:
+- O6 required CPU, memory, parser cost, worker cost, and profiling visibility without exposing unsafe profiling endpoints in production.
+- Operators needed pprof disabled by default, bounded safe profiling commands, and dashboard panels backed by real container metrics instead of placeholder queries.
+- Pyroscope needed a source-controlled service/datasource baseline before continuous profile ingestion can be added later.
+
+How:
+- Ran parallel Codex agents to inspect O6 requirements and existing observability/runtime seams.
+- Added failing config, API route, worker profiling, and deploy provisioning tests before implementation.
+- Reused the existing API `ServeMux` and config/env patterns for the pprof gate, then added a small worker-only profiling HTTP server.
+- Added cAdvisor and Pyroscope Compose services, Prometheus scrape config, Grafana datasource provisioning, and a resource dashboard validated by deploy config tests.
+- Kept LLM token/spend Grafana panels deferred because O5 cost telemetry is still in-process Python data, not exported Prometheus metrics.
+
 ### 2026-05-08 - O5 AI Observability And Quality
 
 What:

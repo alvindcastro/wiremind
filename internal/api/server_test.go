@@ -430,6 +430,76 @@ func TestObservabilityBaselineRoutesAndResponses(t *testing.T) {
 	})
 }
 
+func TestPprofRoutesRequireProfilingGate(t *testing.T) {
+	t.Run("disabled by default", func(t *testing.T) {
+		server := NewServer(&config.Config{}, nil, nil, nil)
+		req := httptest.NewRequest("GET", "/debug/pprof/", nil)
+		req.RemoteAddr = "127.0.0.1:12345"
+		w := httptest.NewRecorder()
+
+		server.routes().ServeHTTP(w, req)
+
+		if w.Code != http.StatusNotFound {
+			t.Fatalf("expected disabled pprof route to return 404, got %d", w.Code)
+		}
+	})
+
+	t.Run("enabled allows localhost", func(t *testing.T) {
+		server := NewServer(&config.Config{
+			Profiling: config.ProfilingConfig{Enabled: true},
+		}, nil, nil, nil)
+		req := httptest.NewRequest("GET", "/debug/pprof/", nil)
+		req.RemoteAddr = "127.0.0.1:12345"
+		w := httptest.NewRecorder()
+
+		server.routes().ServeHTTP(w, req)
+
+		if w.Code != http.StatusOK {
+			t.Fatalf("expected localhost pprof request to return 200, got %d body=%s", w.Code, w.Body.String())
+		}
+		if !strings.Contains(w.Body.String(), "Types of profiles available") {
+			t.Fatalf("expected pprof index body, got %q", w.Body.String())
+		}
+	})
+
+	t.Run("enabled rejects remote without token", func(t *testing.T) {
+		server := NewServer(&config.Config{
+			Profiling: config.ProfilingConfig{
+				Enabled:    true,
+				AdminToken: "profile-secret",
+			},
+		}, nil, nil, nil)
+		req := httptest.NewRequest("GET", "/debug/pprof/", nil)
+		req.RemoteAddr = "203.0.113.10:12345"
+		w := httptest.NewRecorder()
+
+		server.routes().ServeHTTP(w, req)
+
+		if w.Code != http.StatusForbidden {
+			t.Fatalf("expected remote pprof request without token to return 403, got %d", w.Code)
+		}
+	})
+
+	t.Run("enabled allows matching admin token", func(t *testing.T) {
+		server := NewServer(&config.Config{
+			Profiling: config.ProfilingConfig{
+				Enabled:    true,
+				AdminToken: "profile-secret",
+			},
+		}, nil, nil, nil)
+		req := httptest.NewRequest("GET", "/debug/pprof/goroutine", nil)
+		req.RemoteAddr = "203.0.113.10:12345"
+		req.Header.Set("X-Profiling-Token", "profile-secret")
+		w := httptest.NewRecorder()
+
+		server.routes().ServeHTTP(w, req)
+
+		if w.Code != http.StatusOK {
+			t.Fatalf("expected remote pprof request with token to return 200, got %d body=%s", w.Code, w.Body.String())
+		}
+	})
+}
+
 func TestRuntimeHealthAggregation(t *testing.T) {
 	st := setupTestStore(t)
 	server := NewServer(&config.Config{

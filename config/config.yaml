@@ -45,6 +45,10 @@ tracing:
   service_name: "wiremind-go"
   otlp_endpoint: "http://localhost:4318/v1/traces"
   sample_ratio: 1.0
+profiling:
+  enabled: false
+  admin_token: ""
+  listen_addr: "127.0.0.1:6060"
 cors:
   allowed_origins:
     - "*"

@@ -110,7 +110,7 @@ cp .env.example .env          # set ANTHROPIC_API_KEY at minimum
 mkdir -p data
 cp /path/to/your.pcap data/sample.pcap
 
-# Bring up all 11 services
+# Bring up all 15 services
 docker compose up --build
 ```
 
@@ -147,7 +147,9 @@ curl http://localhost:8765/openapi.yaml  # raw OpenAPI 3.0.3 spec
 | Swagger UI | http://localhost:8765/docs |
 | Grafana dashboards | http://localhost:3000 |
 | Jaeger tracing | http://localhost:16686 |
+| Pyroscope profiling | http://localhost:4040 |
 | Prometheus | http://localhost:9091 |
+| cAdvisor container metrics | http://localhost:8080 |
 | n8n workflows | http://localhost:5678 |
 | wiremind-ui (dev) | http://localhost:5173 |
 | wiremind-ui (prod) | http://localhost:3001 |

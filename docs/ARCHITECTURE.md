@@ -90,6 +90,12 @@ headers while preserving the existing `X-Request-ID`/`X-Trace-ID` correlation
 contract, and emits spans for job submission, Redis publish, and SSE
 subscription lifecycle.
 
+O6 profiling is configurable through the `profiling` config block or
+`PROFILING_*` environment variables. Go pprof is disabled by default; when
+enabled, `forensics serve` exposes `/debug/pprof/*` on the API server with
+loopback or `X-Profiling-Token` gating, while `forensics worker` runs a separate
+loopback profiling listener so API and worker profiles stay distinct.
+
 Also hosts two documentation endpoints:
 - `GET /openapi.yaml` — serves the OpenAPI 3.0.3 spec embedded from `docs/openapi.yaml`
 - `GET /docs` — Swagger UI (interactive browser, Swagger UI v5 via CDN)
@@ -132,6 +138,9 @@ Cobra CLI:
 O4 initializes tracing in `parse`, `worker`, and `serve`. The worker extracts
 queue trace context and emits child spans for job processing, parser,
 enrichment, output writes, Postgres persistence, and job completion.
+
+O6 starts an optional pprof listener in `worker` mode when profiling is enabled.
+`serve` mode uses the API server's gated pprof routes instead.
 
 ---
 

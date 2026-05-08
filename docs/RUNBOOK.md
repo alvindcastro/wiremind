@@ -52,6 +52,12 @@ OTEL_SERVICE_NAME=wiremind-go
 OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4318/v1/traces
 OTEL_TRACES_SAMPLER_ARG=1.0
 
+# --- Optional: Go pprof profiling ---
+# Disabled by default. Keep listen_addr loopback unless you intentionally expose it.
+PROFILING_ENABLED=false
+PROFILING_ADMIN_TOKEN=
+PROFILING_LISTEN_ADDR=127.0.0.1:6060
+
 # --- PostgreSQL (defaults match docker-compose.yaml, no change needed) ---
 DB_ENABLED=true
 DB_HOST=postgres
@@ -152,7 +158,7 @@ cp /path/to/your.pcap data/sample.pcap
 docker compose up --build
 ```
 
-This starts 11 services. First build takes ~3-5 minutes. Subsequent starts are fast.
+This starts 15 services. First build takes ~3-5 minutes. Subsequent starts are fast.
 
 | Service | Port | Purpose |
 |---|---|---|
@@ -161,11 +167,15 @@ This starts 11 services. First build takes ~3-5 minutes. Subsequent starts are f
 | `agents` | — | Python LangGraph AI agents |
 | `postgres` | 5432 | Persistent findings storage |
 | `redis` | 6379 | Async job queue |
+| `wiremind-ui` | 3001 | React dashboard served by nginx |
 | `prometheus` | 9091 | Metrics scraper |
 | `grafana` | 3000 | Dashboards (login: `admin` / `wiremind_pass`) |
 | `jaeger` | 16686 | Distributed tracing UI (v2) |
+| `pyroscope` | 4040 | Profiling backend |
+| `cadvisor` | 8080 | Container CPU/memory metrics |
 | `chromadb` | 8000 | Vector store for AI agent memory |
 | `loki` | 3100 | Log aggregation |
+| `promtail` | — | Docker stdout log shipper |
 | `n8n` | 5678 | Workflow automation |
 
 **Startup order:** `forensics` and `worker` wait for Postgres to pass its health check (`pg_isready`) before connecting. Expect ~10s on first boot.
@@ -344,7 +354,9 @@ live in [OBSERVABILITY_ROADMAP.md](OBSERVABILITY_ROADMAP.md).
 | **OpenAPI spec (raw YAML)** | http://localhost:8765/openapi.yaml | — |
 | Grafana | http://localhost:3000 | `admin` / `wiremind_pass` |
 | Jaeger tracing (v2) | http://localhost:16686 | — |
+| Pyroscope profiling | http://localhost:4040 | — |
 | Prometheus | http://localhost:9091 | — |
+| cAdvisor container metrics | http://localhost:8080 | — |
 | ChromaDB | http://localhost:8000 | — |
 | n8n workflows | http://localhost:5678 | — |
 | Loki (raw) | http://localhost:3100 | — |
@@ -412,7 +424,11 @@ docker compose exec prometheus promtool check rules /etc/prometheus/rules/wiremi
 # Grafana datasource and dashboard provisioning
 curl -s -u admin:wiremind_pass http://localhost:3000/api/datasources/name/Prometheus
 curl -s -u admin:wiremind_pass http://localhost:3000/api/datasources/name/Loki
+curl -s -u admin:wiremind_pass http://localhost:3000/api/datasources/name/Pyroscope
 curl -s -u admin:wiremind_pass "http://localhost:3000/api/search?type=dash-db"
+
+# cAdvisor container resource metrics
+curl -s http://localhost:8080/metrics | grep -E 'container_(cpu_usage_seconds_total|memory_working_set_bytes)' | head
 
 # Loki labels/log indexing
 curl -s http://localhost:3100/loki/api/v1/labels
@@ -456,6 +472,7 @@ O2 dashboards are provisioned into the Grafana `Wiremind` folder:
 - Wiremind AI Agents
 - Wiremind Delivery
 - Wiremind Logs
+- Wiremind Resource Visibility
 
 Initial SLO targets live in [OBSERVABILITY_SLOS.md](OBSERVABILITY_SLOS.md).
 
@@ -467,8 +484,50 @@ Expected observability hardening over time:
 - Go API and worker logs are JSON records with `request_id`, `trace_id`, `job_id`, `worker_id`, route, method, status, latency, stage, packet/flow counts, and error class where those fields apply. Python `structlog` has compatible redaction, agent `run_id`, finding, provider/model, budget, and tool context fields.
 - Loki/Promtail uses Docker stdout discovery through `/var/run/docker.sock` for the `forensics`, `worker`, and `agents` services. The mounted `./logs` directory is not the canonical Loki ingestion path.
 - Jaeger should show O4 job traces across API, queue, worker, parser, enrichment, persistence, and Python agents when `OTEL_ENABLED=true`; n8n delivery trace handoff remains future O7 work.
+- O6 adds a gated Go pprof endpoint for `forensics serve`, an optional worker
+  profiling listener, cAdvisor container CPU/memory metrics, Pyroscope service
+  and Grafana datasource provisioning, and the Wiremind Resource Visibility
+  dashboard. Python agent profiling remains a manual runtime operation until a
+  Python profiling agent is selected.
 - Grafana dashboards, datasource provisioning, and Prometheus alert rules are source-controlled; production readiness still requires compose-level smoke evidence in the target environment.
 - API panic and worker failure Sentry capture are covered by fake-transport tests. Live Sentry delivery still requires `SENTRY_ENABLED=true` and `SENTRY_DSN`; O5 adds AI Sentry context helpers for run, job, agent, trace, provider, budget state, tool name, and redacted evidence count.
+
+### Safe Go Profiling
+
+Profiling is disabled by default. Enable it only for local or production-like
+diagnosis windows, keep the worker listener bound to loopback, and set
+`PROFILING_ADMIN_TOKEN` before exposing the API beyond localhost.
+
+For `forensics serve`, pprof is mounted on the main API server when
+`PROFILING_ENABLED=true`:
+
+```bash
+PROFILING_ENABLED=true PROFILING_ADMIN_TOKEN=profile-secret docker compose up -d --build forensics
+
+# Localhost access succeeds without a token.
+curl -s http://localhost:8765/debug/pprof/goroutine?debug=1 | head
+
+# Remote or proxied access must send the internal profiling token.
+curl -H "X-Profiling-Token: profile-secret" \
+  http://localhost:8765/debug/pprof/profile?seconds=30 \
+  --output /tmp/wiremind-api.cpu.pprof
+```
+
+For `forensics worker`, profiling runs on a separate loopback listener inside
+the worker container:
+
+```bash
+PROFILING_ENABLED=true PROFILING_LISTEN_ADDR=127.0.0.1:6060 docker compose up -d --build worker
+docker compose exec worker wget -qO- \
+  http://127.0.0.1:6060/debug/pprof/goroutine?debug=1 | head
+```
+
+Use the Grafana Wiremind Resource Visibility dashboard for container CPU/memory,
+parser p95 duration, enrichment p95 duration, and worker lifecycle events. The
+Pyroscope service and datasource are provisioned as the profiling backend
+baseline; continuous profile ingestion still requires a future Go/Python agent
+integration. LLM token and spend panels are deferred until O5 Python cost
+records are exported as Prometheus metrics.
 
 ### O2 Alert Triage
 

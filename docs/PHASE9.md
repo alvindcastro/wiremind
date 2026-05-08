@@ -55,9 +55,9 @@ Goal: eliminate fragile in-process state and ensure graceful degradation under l
   - Deletes PCAP files older than `retention_days` (default 30)
   - Purges Postgres rows beyond `max_findings_rows` (default 500 k)
   - Trims Redis job history older than 7 days
-- [ ] **Continuous profiling (Pyroscope)** — Go pprof integration via `pyroscope-go` agent
-  - Push profiles to self-hosted Pyroscope server (add to Docker Compose)
-  - Profile both `forensics serve` (API) and `forensics worker`
+- [x] **Profiling and resource visibility baseline** — O6 adds disabled-by-default Go pprof gates, a separate worker profiling listener, a Pyroscope service/datasource baseline, and cAdvisor-backed CPU/memory dashboard panels.
+  - Continuous push profiling via a Go/Python profiling agent remains future work.
+  - Profile both `forensics serve` (API) and `forensics worker` with pprof during bounded diagnosis windows.
   - Observability details: [OBSERVABILITY_ROADMAP.md](OBSERVABILITY_ROADMAP.md#o6---profiling-and-resource-visibility)
 
 ---

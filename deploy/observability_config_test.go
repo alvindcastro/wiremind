@@ -89,6 +89,7 @@ func TestGrafanaProvisioningAndDashboardsAreSourceControlled(t *testing.T) {
 		filepath.Join("grafana", "dashboards", "wiremind-ai-agents.json"),
 		filepath.Join("grafana", "dashboards", "wiremind-delivery.json"),
 		filepath.Join("grafana", "dashboards", "wiremind-logs.json"),
+		filepath.Join("grafana", "dashboards", "wiremind-resource-visibility.json"),
 	} {
 		assertDashboardJSON(t, path)
 	}
@@ -116,6 +117,66 @@ func TestComposeMountsO2PrometheusAndGrafanaProvisioning(t *testing.T) {
 		if !strings.Contains(compose, required) {
 			t.Fatalf("expected docker-compose.yaml to mount %s", required)
 		}
+	}
+}
+
+func TestO6ResourceVisibilityProvisioning(t *testing.T) {
+	prometheus := string(readFile(t, "prometheus.yml"))
+	for _, required := range []string{
+		"job_name: 'cadvisor'",
+		"targets: ['cadvisor:8080']",
+	} {
+		if !strings.Contains(prometheus, required) {
+			t.Fatalf("expected prometheus.yml to include O6 cAdvisor scrape config %q", required)
+		}
+	}
+
+	datasources := string(readFile(t, filepath.Join("grafana", "provisioning", "datasources", "datasources.yml")))
+	for _, required := range []string{
+		"name: Pyroscope",
+		"type: grafana-pyroscope-datasource",
+		"url: http://pyroscope:4040",
+	} {
+		if !strings.Contains(datasources, required) {
+			t.Fatalf("expected Grafana datasource provisioning to include %q", required)
+		}
+	}
+
+	resourceDashboard := string(readFile(t, filepath.Join("grafana", "dashboards", "wiremind-resource-visibility.json")))
+	for _, required := range []string{
+		"container_cpu_usage_seconds_total",
+		"container_memory_working_set_bytes",
+		"wiremind_parser_duration_seconds_bucket",
+		"wiremind_enrichment_duration_seconds_bucket",
+		"wiremind_jobs_lifecycle_total",
+	} {
+		if !strings.Contains(resourceDashboard, required) {
+			t.Fatalf("expected resource dashboard to include %q", required)
+		}
+	}
+
+	compose := string(readFile(t, filepath.Join("..", "docker-compose.yaml")))
+	for _, required := range []string{
+		"PROFILING_ENABLED=${PROFILING_ENABLED:-false}",
+		"cadvisor:",
+		"gcr.io/cadvisor/cadvisor:latest",
+		"pyroscope:",
+		"grafana/pyroscope:latest",
+		"4040:4040",
+	} {
+		if !strings.Contains(compose, required) {
+			t.Fatalf("expected docker-compose.yaml to include O6 service config %q", required)
+		}
+	}
+}
+
+func TestDockerfileBuildsForensicsPackage(t *testing.T) {
+	dockerfile := string(readFile(t, filepath.Join("..", "Dockerfile")))
+	if !strings.Contains(dockerfile, "RUN go build -o wiremind ./cmd/forensics") {
+		t.Fatalf("expected Dockerfile to build the cmd/forensics package so all main-package files are included")
+	}
+	if strings.Contains(dockerfile, "RUN go build -o wiremind ./cmd/forensics/main.go") {
+		t.Fatalf("Dockerfile must not build only main.go because sibling package files would be omitted")
 	}
 }
 

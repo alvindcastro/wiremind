@@ -14,7 +14,7 @@ RUN go mod download
 COPY . .
 
 # Build the forensics tool
-RUN go build -o wiremind ./cmd/forensics/main.go
+RUN go build -o wiremind ./cmd/forensics
 
 # Run stage
 FROM alpine:latest

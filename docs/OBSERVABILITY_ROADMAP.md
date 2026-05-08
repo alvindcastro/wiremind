@@ -322,24 +322,58 @@ Use the Standard TDD Preamble. Add local AI quality, RAG, cost, provider, and co
 
 Goal: make CPU, memory, parse cost, worker cost, and Python agent cost visible without exposing unsafe profiling in production.
 
-- [ ] Add configurable Go pprof endpoint, disabled by default or localhost/admin-gated.
-- [ ] Add pprof route tests proving disabled-by-default behavior and access gates.
-- [ ] Add Pyroscope service/config only after pprof basics are testable.
-- [ ] Profile `forensics serve`, `forensics worker`, and Python agents separately.
-- [ ] Add container CPU/memory dashboard panels.
-- [ ] Add LLM token budget and spend panels after cost telemetry exists.
-- [ ] Document safe profiling in Docker and production-like runs.
+- [x] Add configurable Go pprof endpoint, disabled by default or localhost/admin-gated.
+- [x] Add pprof route tests proving disabled-by-default behavior and access gates.
+- [x] Add Pyroscope service/config after pprof basics are testable.
+- [x] Profile `forensics serve` and `forensics worker` separately with gated pprof paths. Python agent continuous profiling remains future profiling-agent selection work.
+- [x] Add container CPU/memory dashboard panels through cAdvisor and the Wiremind Resource Visibility dashboard.
+- [ ] Add LLM token budget and spend panels after O5 Python cost telemetry is exported to Prometheus.
+- [x] Document safe profiling in Docker and production-like runs.
 
 TDD gate:
 
-- [ ] Config tests for profiling enabled/disabled behavior.
-- [ ] Route tests for pprof gate.
-- [ ] Compose smoke for Pyroscope only after service is added.
+- [x] Config tests for profiling enabled/disabled behavior.
+- [x] Route tests for pprof gate.
+- [x] Compose/config validation for Pyroscope and cAdvisor service provisioning.
 
-Future prompt:
+Implemented O6 source files:
+
+- `config/config.go`
+- `config/config.yaml`
+- `config/config_test.go`
+- `internal/api/pprof.go`
+- `internal/api/server.go`
+- `internal/api/server_test.go`
+- `cmd/forensics/profiling.go`
+- `cmd/forensics/profiling_test.go`
+- `cmd/forensics/main.go`
+- `docker-compose.yaml`
+- `deploy/prometheus.yml`
+- `deploy/observability_config_test.go`
+- `deploy/grafana/provisioning/datasources/datasources.yml`
+- `deploy/grafana/dashboards/wiremind-resource-visibility.json`
+
+Remaining O6 boundaries:
+
+- Pyroscope is provisioned as the profiling backend, but continuous profile
+  ingestion still needs a future Go/Python agent integration.
+- Python agent profiling remains manual until the project selects a Python
+  profiling approach.
+- O5 token/spend records are still in-process Python telemetry, so LLM
+  budget/spend Grafana panels remain blocked on Prometheus export.
+
+Regression prompt:
 
 ```text
-Use the Standard TDD Preamble. Add profiling gates and resource visibility. First add failing config and httptest coverage proving pprof is disabled by default, only enabled by explicit config, and protected by localhost or admin access. Then add pprof wiring and defer Pyroscope service addition until pprof tests pass. Add dashboard/runbook notes for CPU, memory, parse duration, worker duration, and LLM token spend. Run go test ./internal/api ./config and docker compose config. Update docs/RUNBOOK.md, docs/PHASE8.md, docs/PHASE9.md, and docs/OBSERVABILITY_ROADMAP.md.
+Use the Standard TDD Preamble. Regress O6 profiling gates and resource
+visibility. First add or update failing config, httptest, and deploy config
+coverage proving pprof is disabled by default, enabled only by explicit config,
+protected by loopback or X-Profiling-Token, worker profiling uses a separate
+listener, Prometheus scrapes cAdvisor, and Grafana provisions Pyroscope plus the
+resource dashboard. Then make the smallest runtime/config changes needed. Run
+go test ./config ./internal/api ./cmd/forensics ./deploy and docker compose
+config. Update docs/RUNBOOK.md, docs/PHASE8.md, docs/PHASE9.md, and
+docs/OBSERVABILITY_ROADMAP.md.
 ```
 
 ## O7 - Delivery And Workflow Observability

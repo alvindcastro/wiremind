@@ -71,6 +71,12 @@ type TracingConfig struct {
 	SampleRatio  float64 `yaml:"sample_ratio"`
 }
 
+type ProfilingConfig struct {
+	Enabled    bool   `yaml:"enabled"`
+	AdminToken string `yaml:"admin_token"`
+	ListenAddr string `yaml:"listen_addr"`
+}
+
 type CORSConfig struct {
 	AllowedOrigins []string `yaml:"allowed_origins"` // e.g. ["*"] or ["http://localhost:3000"]
 }
@@ -87,6 +93,7 @@ type Config struct {
 	Redis          RedisConfig       `yaml:"redis"`
 	Sentry         SentryConfig      `yaml:"sentry"`
 	Tracing        TracingConfig     `yaml:"tracing"`
+	Profiling      ProfilingConfig   `yaml:"profiling"`
 	CORS           CORSConfig        `yaml:"cors"`
 }
 
@@ -188,6 +195,15 @@ func applyEnvOverrides(cfg *Config) {
 		if ratio, err := strconv.ParseFloat(v, 64); err == nil {
 			cfg.Tracing.SampleRatio = ratio
 		}
+	}
+	if v := os.Getenv("PROFILING_ENABLED"); v != "" {
+		cfg.Profiling.Enabled = (v == "true" || v == "1")
+	}
+	if v := os.Getenv("PROFILING_ADMIN_TOKEN"); v != "" {
+		cfg.Profiling.AdminToken = v
+	}
+	if v := os.Getenv("PROFILING_LISTEN_ADDR"); v != "" {
+		cfg.Profiling.ListenAddr = v
 	}
 	if v := os.Getenv("VIRUSTOTAL_API_KEY"); v != "" {
 		// keys are used directly from env in enrichment/threatintel.go
