@@ -26,18 +26,18 @@ roadmap, TDD gates, and future prompts live in
 ### 👁️ Observability & Monitoring
 - [x] **Step 7: Basic Health Checks** — `/health` endpoint checking API status and PostgreSQL state when enabled.
 - [x] **Step 8: Logging library baseline** — `internal/logger` uses `log/slog` in Go and Python has `structlog`; required field standards, correlation IDs, and redaction remain O3 work.
-- [x] **Step 9: Prometheus Metrics** — `/metrics` endpoint for Go runtime metrics and low-cardinality API request count/duration metrics.
+- [x] **Step 9: Prometheus Metrics** — `/metrics` endpoint for low-cardinality API, job, queue, parser, enrichment, dependency, threat-intel cache, and SSE metrics.
 - [x] **Step 10: Jaeger service baseline** — Compose exposes Jaeger/OTLP ports; verifiable application spans across Go, Python, and delivery remain O4 work.
 - [x] **Step 11: OpenAPI/Swagger Specification** — Defined `docs/openapi.yaml` for all API endpoints. ✓
 - [x] **Step 24: SSE Progress Streaming** — Real-time status updates for long-running jobs. ✓
 - [x] **Step 12: Sentry SDK/config baseline** — SDK/config wiring exists; tested panic, worker-failure, AI-context capture, and redaction remain O3/O5 work.
-- [x] **Step 20: Grafana service baseline** — Compose includes Grafana; source-controlled datasource, dashboard, and alert provisioning remain O2 work.
+- [x] **Step 20: Grafana service baseline** — Compose includes Grafana with O2 source-controlled datasource and dashboard provisioning.
 - [ ] **Step 23: Continuous Profiling (Pyroscope)** — Real-time performance profiling for Go and Python.
 
 ### Observability Hardening Track
 - [x] **O0: Contract and baseline reconciliation** — aligned `/health`, `/metrics`, jobs, SSE, OpenAPI, and runbook behavior.
 - [x] **O1: Runtime health and readiness** — added Redis, queue, worker heartbeat, disk, and degraded/down-state details.
-- [ ] **O2: Metrics, dashboards, alerts, and SLOs** — expand job/queue/parser/dependency/SSE metrics and source-control Grafana/alert definitions.
+- [x] **O2: Metrics, dashboards, alerts, and SLOs** — added Go runtime metrics, Prometheus alert rules, Grafana provisioning/dashboards, and initial SLO docs. Auth/rate, delivery, and AI runtime metrics remain future feature-specific work.
 - [ ] **O3: Logs, correlation, audit, and Sentry** — standardize correlation fields, log shipping, redaction, and error capture.
 - [ ] **O4: Distributed tracing** — trace API → queue → worker → parser/enrichment → persistence → Python agents → delivery.
 - [ ] **O5: AI observability and quality** — add agent traces, eval metrics, token/cost telemetry, fallback visibility, and confidence calibration; cost policy is detailed in [AI_COSTING.md](AI_COSTING.md).
@@ -62,6 +62,12 @@ roadmap, TDD gates, and future prompts live in
 - **O0 baseline**: returns aggregate `status` and `postgres` (`up`, `down`, or `not_initialized`) when Postgres is enabled.
 - **O1 current contract**: returns aggregate `status` (`up`, `degraded`, or `down`), `checked_at`, Postgres and Redis status/latency/error fields, queue depth, in-flight/retry/dead-letter counts, oldest queued job age, active/stale worker counts with worker metadata, disk free bytes, disk checks for input/output/temp locations, and component error reasons.
 - **Remaining health boundary**: retry and dead-letter counts are exposed from reserved Redis keys, but durable ack/retry/dead-letter queue semantics remain future worker reliability work.
+
+### Metrics, Dashboards, Alerts, And SLOs
+- **Runtime metrics**: O2 records API request count/duration; job submitted, claimed, started, completed, and failed events; parser packets, bytes, flows, protocol packet/event counts, and duration; enrichment record counts and duration; queue depth, in-flight, retry, dead-letter, oldest job age, active workers, and stale workers; dependency latency/errors; threat-intel cache hit/miss; and SSE stream activity, duration, events, disconnects, and errors.
+- **Provisioning**: Prometheus loads `deploy/prometheus/rules/wiremind-alerts.yml`; Grafana loads Prometheus/Loki datasources and dashboards from `deploy/grafana/`.
+- **SLOs**: Initial API availability, job completion success, queue latency, parse throughput, agent/report latency, and delivery completion targets live in [OBSERVABILITY_SLOS.md](OBSERVABILITY_SLOS.md).
+- **Remaining O2 boundaries**: retry/dead-letter transition counters need durable queue semantics; auth/rate metrics need Phase 9A auth and rate limiting; delivery metrics need O7 delivery state; AI runtime panels remain empty until O5 adds Python agent metrics.
 
 ### Distributed Tracing (OpenTelemetry)
 Trace the lifecycle of a `job_id`:
@@ -113,3 +119,4 @@ Correlating fragmented observations into unified entities.
 14. **Advanced Search & Filtering** (Step 25)
 15. **SSE Progress Streaming** (Step 24)
 16. **O1 Runtime Health and Readiness** (Postgres, Redis, queue, worker heartbeat, disk, aggregate status)
+17. **O2 Metrics, Dashboards, Alerts, and SLOs** (runtime metrics, Prometheus rules, Grafana provisioning, SLO docs)

@@ -80,6 +80,8 @@ Go HTTP server (`internal/api/server.go`) providing REST endpoints (`/api/v1/flo
 
 The public `GET /health` route returns the O1 runtime readiness payload: aggregate `up|degraded|down` status, `checked_at`, Postgres and Redis status/latency/error fields, queue depth, in-flight/retry/dead-letter counts, oldest queued job age, active/stale worker counts, worker metadata, disk free-space checks, and component error reasons. `/health`, `/metrics`, `/docs`, and `/openapi.yaml` remain public operational routes.
 
+The public `GET /metrics` route exposes O2 Prometheus metrics through scoped collectors: API request count/duration; job lifecycle events; parser packet/byte/flow/protocol counters and duration; enrichment record counters and duration; queue depth/in-flight/retry/dead-letter/worker gauges; dependency latency/error metrics; threat-intel cache hit/miss counters; and SSE stream metrics. Metric labels intentionally avoid `job_id`, raw IPs, domains, paths, and other high-cardinality evidence.
+
 Also hosts two documentation endpoints:
 - `GET /openapi.yaml` — serves the OpenAPI 3.0.3 spec embedded from `docs/openapi.yaml`
 - `GET /docs` — Swagger UI (interactive browser, Swagger UI v5 via CDN)
@@ -95,6 +97,11 @@ PostgreSQL persistence layer using GORM. Handles automatic migrations and transa
 ### `internal/queue`
 Redis-based job queue (`internal/queue/redis.go`) for asynchronous processing of PCAP files between the CLI and worker.
 O1 health helpers expose Redis ping latency, pending queue depth from `wiremind:jobs`, reserved in-flight/retry/dead-letter counts from `wiremind:jobs:inflight`, `wiremind:jobs:retry`, and `wiremind:jobs:dead`, oldest queued job age, and worker heartbeat snapshots from `wiremind:workers:*`.
+
+Queue publish/consume paths emit O2 job lifecycle metrics for submitted and claimed jobs. Durable ack/retry/dead-letter state transitions are still future worker reliability work; current retry/dead-letter queue metrics are gauges sourced from the reserved Redis keys.
+
+### `internal/observability`
+Prometheus collector definitions and helper methods for O2 runtime metrics. The package supports custom registries in tests and a default registry for runtime wiring, so tests can assert counters/gauges/histograms without duplicate global registration failures.
 
 ### `cmd/forensics`
 Cobra CLI:

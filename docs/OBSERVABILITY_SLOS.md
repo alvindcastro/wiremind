@@ -1,0 +1,90 @@
+# Observability SLOs
+
+This file defines the first O2 service-level objectives for local and
+production-like Wiremind runs. These are operator targets and alert thresholds;
+they do not change the API contract.
+
+## API Availability
+
+Target: `GET /health` and the Prometheus `wiremind-api` scrape target are
+available for 99.5% of five-minute windows.
+
+Signals:
+- `up{job="wiremind-api"}`
+- `wiremind_api_requests_total`
+- `wiremind_api_request_duration_seconds`
+
+Initial alerts:
+- `WiremindAPIDown`
+- `WiremindHighAPIErrorRate`
+- `WiremindHighAPILatency`
+
+## Job Completion Success
+
+Target: at least 95% of submitted jobs complete successfully in production-like
+runs where input files are reachable and workers are active.
+
+Signals:
+- `wiremind_jobs_lifecycle_total{event="submitted"}`
+- `wiremind_jobs_lifecycle_total{event="completed"}`
+- `wiremind_jobs_lifecycle_total{event="failed"}`
+
+Boundary: retry and dead-letter transition counters are defined as O2 metric
+names, but real retry/dead-letter lifecycle increments remain deferred until
+durable queue semantics land.
+
+## Queue Latency
+
+Target: the oldest pending job is younger than five minutes during normal local
+and demo operation.
+
+Signals:
+- `wiremind_queue_depth`
+- `wiremind_queue_oldest_job_age_seconds`
+- `wiremind_queue_active_workers`
+- `wiremind_queue_stale_workers`
+
+Initial alerts:
+- `WiremindNoActiveWorkers`
+- `WiremindQueueBacklogOld`
+- `WiremindDeadLetterJobsPresent`
+
+## Parse Throughput
+
+Target: parser throughput remains visible for every completed parse so operators
+can compare packets, bytes, flows, protocol events, and duration across runs.
+
+Signals:
+- `wiremind_parser_packets_total`
+- `wiremind_parser_bytes_total`
+- `wiremind_parser_flows_total`
+- `wiremind_parser_protocol_packets_total`
+- `wiremind_parser_protocol_events_total`
+- `wiremind_parser_duration_seconds`
+- `wiremind_enrichment_duration_seconds`
+
+## Agent And Report Latency
+
+Target: AI agent and report latency dashboards exist as starter panels, with
+runtime metrics to be wired during O5 AI observability.
+
+Planned signals:
+- `wiremind_ai_agent_duration_seconds`
+- `wiremind_ai_findings_total`
+- `wiremind_ai_budget_exhausted_total`
+
+Boundary: these panels may be empty until O5 adds Python agent metrics.
+
+## Delivery Completion
+
+Target: delivery dashboards and SLO placeholders exist before n8n/HITL delivery
+state is implemented, so future O7 delivery telemetry has named panels and
+alert ownership.
+
+Planned signals:
+- `wiremind_delivery_attempts_total`
+- `wiremind_delivery_duration_seconds`
+- `wiremind_delivery_hitl_pending`
+
+Boundary: these panels may be empty until O7 adds delivery state, attempts, and
+HITL metrics.

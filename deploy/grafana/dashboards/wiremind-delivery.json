@@ -1,0 +1,34 @@
+{
+  "uid": "wiremind-delivery",
+  "title": "Wiremind Delivery",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "30s",
+  "time": {"from": "now-6h", "to": "now"},
+  "panels": [
+    {
+      "id": 1,
+      "title": "Delivery Attempts",
+      "type": "timeseries",
+      "targets": [
+        {"datasource": {"type": "prometheus", "uid": "prometheus"}, "expr": "sum by (channel, status) (rate(wiremind_delivery_attempts_total[5m]))"}
+      ]
+    },
+    {
+      "id": 2,
+      "title": "Delivery Latency",
+      "type": "timeseries",
+      "targets": [
+        {"datasource": {"type": "prometheus", "uid": "prometheus"}, "expr": "histogram_quantile(0.95, sum by (le, channel) (rate(wiremind_delivery_duration_seconds_bucket[5m])))"}
+      ]
+    },
+    {
+      "id": 3,
+      "title": "Pending HITL Decisions",
+      "type": "timeseries",
+      "targets": [
+        {"datasource": {"type": "prometheus", "uid": "prometheus"}, "expr": "wiremind_delivery_hitl_pending"}
+      ]
+    }
+  ]
+}

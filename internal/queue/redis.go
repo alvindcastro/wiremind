@@ -8,6 +8,7 @@ import (
 
 	"github.com/redis/go-redis/v9"
 	"wiremind/config"
+	"wiremind/internal/observability"
 )
 
 const (
@@ -22,7 +23,8 @@ type Job struct {
 }
 
 type RedisQueue struct {
-	client *redis.Client
+	client  *redis.Client
+	metrics *observability.Metrics
 }
 
 func NewRedisQueue(cfg config.RedisConfig) (*RedisQueue, error) {
@@ -43,7 +45,7 @@ func NewRedisQueue(cfg config.RedisConfig) (*RedisQueue, error) {
 		return nil, fmt.Errorf("redis ping: %w", err)
 	}
 
-	return &RedisQueue{client: client}, nil
+	return &RedisQueue{client: client, metrics: observability.DefaultMetrics()}, nil
 }
 
 func (q *RedisQueue) PublishJob(ctx context.Context, job Job) error {
@@ -56,6 +58,7 @@ func (q *RedisQueue) PublishJob(ctx context.Context, job Job) error {
 		return fmt.Errorf("lpush: %w", err)
 	}
 
+	q.metrics.RecordJobLifecycle(observability.JobSubmitted)
 	return nil
 }
 
@@ -75,6 +78,7 @@ func (q *RedisQueue) ConsumeJob(ctx context.Context) (*Job, error) {
 		return nil, fmt.Errorf("unmarshal job: %w", err)
 	}
 
+	q.metrics.RecordJobLifecycle(observability.JobClaimed)
 	return &job, nil
 }
 

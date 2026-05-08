@@ -1,0 +1,43 @@
+{
+  "uid": "wiremind-jobs-workers",
+  "title": "Wiremind Jobs And Workers",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "15s",
+  "time": {"from": "now-1h", "to": "now"},
+  "panels": [
+    {
+      "id": 1,
+      "title": "Job Lifecycle Events",
+      "type": "timeseries",
+      "targets": [
+        {"datasource": {"type": "prometheus", "uid": "prometheus"}, "expr": "sum by (event) (rate(wiremind_jobs_lifecycle_total[5m]))"}
+      ]
+    },
+    {
+      "id": 2,
+      "title": "Queue Depth",
+      "type": "timeseries",
+      "targets": [
+        {"datasource": {"type": "prometheus", "uid": "prometheus"}, "expr": "wiremind_queue_depth"}
+      ]
+    },
+    {
+      "id": 3,
+      "title": "Worker Heartbeats",
+      "type": "timeseries",
+      "targets": [
+        {"datasource": {"type": "prometheus", "uid": "prometheus"}, "expr": "wiremind_queue_active_workers"},
+        {"datasource": {"type": "prometheus", "uid": "prometheus"}, "expr": "wiremind_queue_stale_workers"}
+      ]
+    },
+    {
+      "id": 4,
+      "title": "Oldest Queued Job Age",
+      "type": "timeseries",
+      "targets": [
+        {"datasource": {"type": "prometheus", "uid": "prometheus"}, "expr": "wiremind_queue_oldest_job_age_seconds"}
+      ]
+    }
+  ]
+}

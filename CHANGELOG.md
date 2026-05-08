@@ -2,6 +2,59 @@
 
 ## Unreleased
 
+### 2026-05-08 - O2 Metrics Dashboards Alerts And SLOs
+
+What:
+- Implemented scoped O2 Prometheus collectors for API requests, job lifecycle events, parser/enrichment work, queue and worker state, dependency latency/errors, threat-intel cache hits/misses, and SSE stream activity.
+- Wired metrics into the Go API, Redis queue publish/consume and health paths, parser, enrichment pipeline, threat-intel client, and worker lifecycle logging path.
+- Added source-controlled Prometheus alert rules and Grafana datasource/dashboard provisioning.
+- Added starter dashboards for API, jobs/workers, parser/enrichment, dependencies, AI agents, delivery, and logs.
+- Added initial SLO documentation and runbook triage commands.
+- Left auth/rate, delivery, AI-agent runtime metrics, typed SSE progress, and durable retry/dead-letter transition counters as documented follow-up work because those runtime features are not implemented yet.
+
+Where:
+- `internal/observability/metrics.go`
+- `internal/observability/metrics_test.go`
+- `internal/api/server.go`
+- `internal/queue/redis.go`
+- `internal/queue/health.go`
+- `internal/parser/pcap.go`
+- `internal/enrichment/pipeline.go`
+- `internal/enrichment/threatintel.go`
+- `cmd/forensics/main.go`
+- `deploy/observability_config_test.go`
+- `deploy/prometheus.yml`
+- `deploy/prometheus/rules/wiremind-alerts.yml`
+- `deploy/grafana/provisioning/datasources/datasources.yml`
+- `deploy/grafana/provisioning/dashboards/dashboards.yml`
+- `deploy/grafana/dashboards/*.json`
+- `docker-compose.yaml`
+- `docs/OBSERVABILITY_SLOS.md`
+- `docs/OBSERVABILITY_ROADMAP.md`
+- `docs/RUNBOOK.md`
+- `docs/PHASE8.md`
+- `docs/PHASE9.md`
+- `docs/ARCHITECTURE.md`
+- `docs/CODEX_PHASE_CHECKLISTS.md`
+- `go.mod`
+- `go.sum`
+
+When:
+- 2026-05-08
+
+Why:
+- O2 required measurable service, job, parser, queue, dependency, and SSE signals before relying on dashboards and alerts.
+- Operators needed source-controlled Prometheus/Grafana assets and concrete SLO/triage documentation instead of ad hoc UI setup.
+- Tests needed isolated Prometheus registries to prevent duplicate global registration failures.
+
+How:
+- Ran parallel Codex explorer agents for Go metrics and dashboard/alert/SLO planning.
+- Added failing `prometheus/testutil` coverage for O2 collectors and failing deploy config tests for Prometheus rules, Grafana provisioning, dashboard JSON, Compose mounts, and SLO docs.
+- Implemented a reusable `internal/observability` metrics package with bounded labels and no `job_id`, raw IP, domain, or path labels.
+- Replaced API-global metric registration with scoped collectors and wired runtime paths to emit O2 signals.
+- Added Prometheus rule loading, Grafana provisioning mounts, starter dashboards, alert rules, SLO docs, and runbook smoke/triage commands.
+- Ran `go test ./internal/observability ./deploy` and `go test ./internal/api ./internal/queue ./config`; parser/enrichment broader package checks remain blocked by missing local `pcap.h`.
+
 ### 2026-05-08 - Observability Roadmap Gap Audit
 
 What:

@@ -1,0 +1,34 @@
+{
+  "uid": "wiremind-ai-agents",
+  "title": "Wiremind AI Agents",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "30s",
+  "time": {"from": "now-6h", "to": "now"},
+  "panels": [
+    {
+      "id": 1,
+      "title": "Agent Findings",
+      "type": "timeseries",
+      "targets": [
+        {"datasource": {"type": "prometheus", "uid": "prometheus"}, "expr": "sum by (agent, severity) (rate(wiremind_ai_findings_total[5m]))"}
+      ]
+    },
+    {
+      "id": 2,
+      "title": "Agent Run Latency",
+      "type": "timeseries",
+      "targets": [
+        {"datasource": {"type": "prometheus", "uid": "prometheus"}, "expr": "histogram_quantile(0.95, sum by (le, agent) (rate(wiremind_ai_agent_duration_seconds_bucket[5m])))"}
+      ]
+    },
+    {
+      "id": 3,
+      "title": "Budget Exhaustion",
+      "type": "timeseries",
+      "targets": [
+        {"datasource": {"type": "prometheus", "uid": "prometheus"}, "expr": "sum by (agent) (rate(wiremind_ai_budget_exhausted_total[5m]))"}
+      ]
+    }
+  ]
+}

@@ -1,0 +1,26 @@
+{
+  "uid": "wiremind-logs",
+  "title": "Wiremind Logs",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "30s",
+  "time": {"from": "now-1h", "to": "now"},
+  "panels": [
+    {
+      "id": 1,
+      "title": "Forensics Errors",
+      "type": "logs",
+      "targets": [
+        {"datasource": {"type": "loki", "uid": "loki"}, "expr": "{container=~\".*forensics.*|.*worker.*\"} |= \"level=ERROR\""}
+      ]
+    },
+    {
+      "id": 2,
+      "title": "Worker Job Logs",
+      "type": "logs",
+      "targets": [
+        {"datasource": {"type": "loki", "uid": "loki"}, "expr": "{container=~\".*worker.*\"} |= \"job_id\""}
+      ]
+    }
+  ]
+}

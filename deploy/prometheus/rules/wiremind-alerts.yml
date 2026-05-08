@@ -1,0 +1,82 @@
+groups:
+  - name: wiremind-o2
+    rules:
+      - alert: WiremindAPIDown
+        expr: up{job="wiremind-api"} == 0
+        for: 1m
+        labels:
+          severity: critical
+          service: wiremind
+        annotations:
+          summary: Wiremind API scrape target is down
+          runbook: docs/RUNBOOK.md#observability-smoke-commands
+
+      - alert: WiremindHighAPIErrorRate
+        expr: sum(rate(wiremind_api_requests_total{status=~"5.."}[5m])) / clamp_min(sum(rate(wiremind_api_requests_total[5m])), 1) > 0.05
+        for: 5m
+        labels:
+          severity: warning
+          service: wiremind
+        annotations:
+          summary: Wiremind API 5xx error rate is above 5 percent
+          runbook: docs/RUNBOOK.md#o2-alert-triage
+
+      - alert: WiremindHighAPILatency
+        expr: histogram_quantile(0.95, sum(rate(wiremind_api_request_duration_seconds_bucket[5m])) by (le)) > 1
+        for: 5m
+        labels:
+          severity: warning
+          service: wiremind
+        annotations:
+          summary: Wiremind API p95 latency is above 1 second
+          runbook: docs/RUNBOOK.md#o2-alert-triage
+
+      - alert: WiremindDependencyDegraded
+        expr: increase(wiremind_dependency_errors_total[5m]) > 0
+        for: 2m
+        labels:
+          severity: warning
+          service: wiremind
+        annotations:
+          summary: Wiremind dependency errors were recorded
+          runbook: docs/RUNBOOK.md#o2-alert-triage
+
+      - alert: WiremindNoActiveWorkers
+        expr: wiremind_queue_active_workers == 0
+        for: 2m
+        labels:
+          severity: warning
+          service: wiremind
+        annotations:
+          summary: No active Wiremind worker heartbeats are visible
+          runbook: docs/RUNBOOK.md#o2-alert-triage
+
+      - alert: WiremindQueueBacklogOld
+        expr: wiremind_queue_oldest_job_age_seconds > 300
+        for: 5m
+        labels:
+          severity: warning
+          service: wiremind
+        annotations:
+          summary: Oldest pending Wiremind job has waited more than 5 minutes
+          runbook: docs/RUNBOOK.md#o2-alert-triage
+
+      - alert: WiremindDeadLetterJobsPresent
+        expr: wiremind_queue_dead_letter_count > 0
+        for: 1m
+        labels:
+          severity: warning
+          service: wiremind
+        annotations:
+          summary: Wiremind dead-letter queue contains jobs
+          runbook: docs/RUNBOOK.md#o2-alert-triage
+
+      - alert: WiremindSSEErrors
+        expr: increase(wiremind_sse_errors_total[5m]) > 0
+        for: 2m
+        labels:
+          severity: warning
+          service: wiremind
+        annotations:
+          summary: Wiremind SSE stream errors were recorded
+          runbook: docs/RUNBOOK.md#o2-alert-triage

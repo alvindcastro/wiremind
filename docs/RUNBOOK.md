@@ -333,10 +333,10 @@ live in [OBSERVABILITY_ROADMAP.md](OBSERVABILITY_ROADMAP.md).
 | n8n workflows | http://localhost:5678 | — |
 | Loki (raw) | http://localhost:3100 | — |
 
-Grafana, Jaeger, Loki, and Promtail are current Docker Compose service
-baselines. Production-ready observability still requires the O2/O3/O4 roadmap
-work: source-controlled Grafana provisioning and alert rules, verified Loki log
-shipping, and tested application spans exported to Jaeger.
+Grafana, Prometheus alert rules, and the first SLO document are now
+source-controlled by O2. Production-ready observability still requires the
+remaining O3/O4 work: verified Loki log shipping, standardized correlation
+fields, Sentry capture tests, and tested application spans exported to Jaeger.
 
 **Check the API docs are live:**
 
@@ -365,10 +365,36 @@ curl -s http://localhost:8765/metrics
 # dead_letter_count, oldest_queued_job_age_seconds, and disk_free_bytes are
 # present. If a dependency is unavailable, status is degraded or down and errors
 # identifies the component.
-# /metrics includes wiremind_api_requests_total and wiremind_api_request_duration_seconds
+# /metrics includes:
+# - wiremind_api_requests_total and wiremind_api_request_duration_seconds
+# - wiremind_jobs_lifecycle_total
+# - wiremind_parser_packets_total, wiremind_parser_bytes_total, wiremind_parser_flows_total
+# - wiremind_parser_protocol_packets_total and wiremind_parser_protocol_events_total
+# - wiremind_parser_duration_seconds and wiremind_enrichment_duration_seconds
+# - wiremind_queue_depth, wiremind_queue_in_flight_jobs, wiremind_queue_retry_count,
+#   wiremind_queue_dead_letter_count, wiremind_queue_active_workers,
+#   wiremind_queue_stale_workers, and wiremind_queue_oldest_job_age_seconds
+# - wiremind_dependency_latency_seconds and wiremind_dependency_errors_total
+# - wiremind_threatintel_cache_events_total
+# - wiremind_sse_streams_active, wiremind_sse_stream_duration_seconds,
+#   wiremind_sse_events_total, wiremind_sse_disconnects_total, and
+#   wiremind_sse_errors_total
 
 # Prometheus scrape targets
 curl -s http://localhost:9091/api/v1/targets
+
+# Prometheus rules and alerts
+curl -s http://localhost:9091/api/v1/rules
+curl -s http://localhost:9091/api/v1/alerts
+
+# Prometheus config/rule validation from inside the running container
+docker compose exec prometheus promtool check config /etc/prometheus/prometheus.yml
+docker compose exec prometheus promtool check rules /etc/prometheus/rules/wiremind-alerts.yml
+
+# Grafana datasource and dashboard provisioning
+curl -s -u admin:wiremind_pass http://localhost:3000/api/datasources/name/Prometheus
+curl -s -u admin:wiremind_pass http://localhost:3000/api/datasources/name/Loki
+curl -s -u admin:wiremind_pass "http://localhost:3000/api/search?type=dash-db"
 
 # Loki labels/log indexing
 curl -s http://localhost:3100/loki/api/v1/labels
@@ -382,16 +408,60 @@ docker compose logs --tail=100 forensics worker promtail
 docker compose config
 ```
 
+O2 dashboards are provisioned into the Grafana `Wiremind` folder:
+
+- Wiremind API
+- Wiremind Jobs And Workers
+- Wiremind Parser And Enrichment
+- Wiremind Dependencies
+- Wiremind AI Agents
+- Wiremind Delivery
+- Wiremind Logs
+
+Initial SLO targets live in [OBSERVABILITY_SLOS.md](OBSERVABILITY_SLOS.md).
+
 Expected observability hardening over time:
 
 - `/health` now exposes O1 component health for Postgres, Redis, workers, queue depth, disk, and aggregate `up|degraded|down` status. Future health work should extend this contract rather than replacing it.
-- `/metrics` should include job, queue, worker, parser, enrichment, dependency, SSE, auth/rate, delivery, and AI-agent metrics without high-cardinality labels such as `job_id`.
+- `/metrics` now includes job, queue, worker, parser, enrichment, dependency, threat-intel cache, and SSE metrics without high-cardinality labels such as `job_id`. Auth/rate, delivery, and AI-agent runtime metrics remain future O2/O5/O7 follow-up because those runtime features are not implemented yet.
 - `/api/v1/jobs/{id}/stream` currently emits raw `Job` snapshots as data-only SSE frames; typed progress event names and percent-complete fields are future telemetry work.
 - Logs should include correlation fields such as `request_id`, `trace_id`, `job_id`, `worker_id`, `run_id`, stage, status, latency, and error class.
 - Loki/Promtail currently needs an explicit ingestion decision: Promtail scrapes `/var/log` paths, while Compose service logs are available through Docker stdout and app file logs are mounted separately under `./logs`.
 - Jaeger should show job traces across API, queue, worker, parser, enrichment, persistence, Python agents, and delivery once tracing hardening is implemented.
-- Grafana dashboards, datasource provisioning, and Prometheus alert rules should be source-controlled before they are considered production-ready.
+- Grafana dashboards, datasource provisioning, and Prometheus alert rules are source-controlled; production readiness still requires compose-level smoke evidence in the target environment.
 - Sentry test-capture and provider budget-exhaustion drills are planning placeholders until fake-transport Sentry tests and AI cost telemetry land.
+
+### O2 Alert Triage
+
+Use these commands when an O2 alert fires:
+
+```bash
+# API down or high latency/error rate
+curl -i http://localhost:8765/health
+docker compose ps
+docker compose logs --tail=200 forensics
+
+# Dependency degraded
+curl -s http://localhost:8765/health
+docker compose logs --tail=200 forensics worker redis postgres
+
+# No active workers or old queue backlog
+docker compose ps worker
+docker compose logs --tail=200 worker
+docker compose exec redis redis-cli LLEN wiremind:jobs
+docker compose exec redis redis-cli --scan --pattern 'wiremind:workers:*'
+
+# Dead-letter jobs present
+docker compose exec redis redis-cli LLEN wiremind:jobs:dead
+docker compose logs --tail=200 worker
+
+# SSE errors
+docker compose logs --tail=200 forensics
+curl -N http://localhost:8765/api/v1/jobs/<job_id>/stream
+```
+
+Auth/rate-limit and delivery alerts are intentionally deferred until Phase 9A
+auth/rate limiting and O7 delivery state exist.
 
 ---
 

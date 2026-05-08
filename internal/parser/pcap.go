@@ -9,6 +9,7 @@ import (
 	"wiremind/config"
 	"wiremind/internal/input"
 	"wiremind/internal/models"
+	"wiremind/internal/observability"
 )
 
 // RawStats holds packet-level counters accumulated during a parse run.
@@ -39,6 +40,7 @@ type ParseResult struct {
 // Parse reads every packet from src, routes each one through the extractors,
 // and returns a fully populated ParseResult.
 func Parse(src input.PacketSource, cfg *config.Config) ParseResult {
+	parseStarted := time.Now()
 	result := ParseResult{
 		Meta: src.Meta(),
 		Stats: RawStats{
@@ -87,6 +89,18 @@ func Parse(src input.PacketSource, cfg *config.Config) ParseResult {
 	result.Stats.Duration = result.Stats.EndTime.Sub(result.Stats.StartTime)
 	result.Flows, result.FlowHealth = ft.results()
 	result.HTTP = ha.flush() // flush reassembled streams → HTTP events
+	observability.DefaultMetrics().ObserveParse(observability.ParseStats{
+		Packets: result.Stats.TotalPackets,
+		Bytes:   result.Stats.TotalBytes,
+		Flows:   len(result.Flows),
+		Events: map[string]int{
+			"dns":  len(result.DNS),
+			"tls":  len(result.TLS),
+			"http": len(result.HTTP),
+			"icmp": len(result.ICMP),
+		},
+		PacketProtocols: result.Stats.ProtocolCounts,
+	}, time.Since(parseStarted))
 
 	slog.Info("parse complete",
 		"packets", result.Stats.TotalPackets,

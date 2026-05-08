@@ -5,11 +5,13 @@ observability baseline into future TDD-first hardening tasks across the Go API,
 worker, queue, Python agents, delivery automation, dashboards, and operations.
 
 All future code tasks in this file must follow [TDD_RULES.md](TDD_RULES.md).
-This document is planning only; it does not imply code has been implemented.
+Unchecked sections are planning only; checked sections document implemented
+behavior and source-controlled operational assets.
 
 ## Current Baseline
 
-- [x] `/metrics` exists for basic API request count and duration.
+- [x] `/metrics` exists for API request count/duration plus O2 job, queue,
+      parser, enrichment, dependency, threat-intel cache, and SSE metrics.
 - [x] `/health` exists.
 - [x] Go has `slog` wiring in some paths and Python has a `structlog` logger setup.
 - [x] Sentry SDK/config baseline exists for Go/Python error reporting.
@@ -19,12 +21,13 @@ This document is planning only; it does not imply code has been implemented.
 Known gaps to close before calling observability production-grade:
 
 - [x] `/health` must evolve beyond the O0 baseline into Postgres, Redis, queue depth, active workers, stale workers, disk, status, and degraded/down reasons.
-- [ ] SSE route and job progress events need explicit metrics, typed progress semantics, and immediate first event behavior beyond the O0 raw-Job snapshot baseline.
-- [ ] Redis queue needs ack/retry/dead-letter telemetry before worker scaling can be trusted.
+- [x] SSE route has active stream, duration, emitted event, disconnect, and error metrics.
+- [ ] SSE route still needs typed progress semantics and immediate first event behavior beyond the O0 raw-Job snapshot baseline.
+- [ ] Redis queue still needs durable ack/retry/dead-letter transition semantics before worker scaling can be fully trusted.
 - [ ] Worker failures need durable failed-state reporting and structured transition logs.
 - [ ] Promtail/log paths need to match actual container logging behavior.
 - [ ] Concrete Loki gap: `deploy/promtail.yml` scrapes `/var/log/*log` and `/var/log/wiremind/*.log`, while Compose mounts host `/var/log`; decide between Docker stdout scraping and mounted app log files before marking Loki ready.
-- [ ] Grafana dashboards, datasource provisioning, and Prometheus alert rules need source-controlled definitions.
+- [x] Grafana dashboards, datasource provisioning, and Prometheus alert rules have source-controlled O2 definitions.
 - [ ] OpenTelemetry spans need verifiable API -> queue -> worker -> parser -> enrichment -> persistence -> agent flow.
 - [ ] Python AI agents need trace, tool-call, eval, token/cost, fallback, confidence, and Sentry context telemetry; cost policy details live in [AI_COSTING.md](AI_COSTING.md).
 - [ ] n8n delivery needs workflow run IDs, delivery attempts, HITL state, and artifact observability.
@@ -44,9 +47,9 @@ O0 ownership baseline:
 | Area | Owner | Source of truth | Response path |
 |---|---|---|---|
 | API metric names and labels | Go runtime/API owner | `internal/api/server.go`, `docs/openapi.yaml` | Code review plus O2 metric tests before new labels |
-| Dashboard and alert definitions | Runtime/observability owner | future `deploy/` provisioning and alert files | Update `docs/RUNBOOK.md` with smoke and triage steps |
+| Dashboard and alert definitions | Runtime/observability owner | `deploy/` provisioning, dashboard, and alert files | Update `docs/RUNBOOK.md` with smoke and triage steps |
 | Runbook checks | Runtime/observability owner | `docs/RUNBOOK.md` | Keep commands aligned with Compose service names and ports |
-| Incident response | Operator/on-call owner | future alert rules and failure drills | Use logs, traces, and SSE for per-job diagnosis; keep Prometheus labels low-cardinality |
+| Incident response | Operator/on-call owner | O2 alert rules plus future failure drills | Use logs, traces, and SSE for per-job diagnosis; keep Prometheus labels low-cardinality |
 
 TDD gate:
 
@@ -87,23 +90,35 @@ Use the Standard TDD Preamble. Verify or extend Go/runtime health aggregation. F
 
 Goal: give operators measurable service, job, parser, queue, dependency, and delivery signals.
 
-- [ ] Add job lifecycle counters: submitted, claimed, started, completed, failed, retried, dead-lettered.
-- [ ] Add parser/enrichment metrics: packets, bytes, flows, protocol event counts, parse duration, enrich duration.
-- [ ] Add queue metrics: pending depth, in-flight count, retry count, dead-letter count, worker count, oldest job age.
-- [ ] Add dependency metrics: DB latency, Redis latency, threat-intel latency, threat-intel error count, cache hit/miss.
-- [ ] Add SSE metrics: active streams, stream duration, emitted events, disconnects, errors.
+- [x] Add job lifecycle counters for submitted, claimed, started, completed, and failed. Metric event names for retried and dead-lettered are reserved, but real increments remain deferred until durable retry/dead-letter semantics exist.
+- [x] Add parser/enrichment metrics: packets, bytes, flows, protocol event counts, parse duration, enrich duration.
+- [x] Add queue metrics: pending depth, in-flight count, retry count, dead-letter count, worker count, oldest job age.
+- [x] Add dependency metrics: DB latency, Redis latency, threat-intel latency, threat-intel error count, cache hit/miss.
+- [x] Add SSE metrics: active streams, stream duration, emitted events, disconnects, errors.
 - [ ] Add auth/rate metrics after auth exists: token requests, auth failures, RBAC denials, allowed/limited requests.
-- [ ] Add delivery metrics: attempts, failures, latency, pending HITL, approvals, rejections.
-- [ ] Add Grafana provisioning for Prometheus and Loki datasources.
-- [ ] Add starter dashboards for API, jobs/workers, parser/enrichment, dependencies, AI agents, delivery, and logs.
-- [ ] Add Prometheus alert rules for API down, DB/Redis degraded, no active workers, queue backlog age, dead-letter growth, SSE failures, auth failure spikes, rate-limit spikes, delivery failures, and high p95 latency.
-- [ ] Define initial SLOs: API availability, job completion success, queue latency, parse throughput, agent/report latency, and delivery completion.
-- [ ] Keep the current service baseline explicit: `deploy/prometheus.yml` exists, but Grafana datasource/dashboard provisioning and Prometheus alert-rule files do not yet exist in `deploy/`.
+- [ ] Add delivery metrics after delivery state exists: attempts, failures, latency, pending HITL, approvals, rejections.
+- [x] Add Grafana provisioning for Prometheus and Loki datasources.
+- [x] Add starter dashboards for API, jobs/workers, parser/enrichment, dependencies, AI agents, delivery, and logs.
+- [x] Add Prometheus alert rules for API down, dependency degradation, no active workers, queue backlog age, dead-letter growth, SSE failures, and high p95 latency. Auth/rate-limit and delivery alerts remain deferred until those runtime features exist.
+- [x] Define initial SLOs: API availability, job completion success, queue latency, parse throughput, agent/report latency, and delivery completion in [OBSERVABILITY_SLOS.md](OBSERVABILITY_SLOS.md).
+- [x] Keep the current service baseline explicit: `deploy/prometheus.yml`, `deploy/prometheus/rules/wiremind-alerts.yml`, and Grafana provisioning/dashboard files now exist in `deploy/`.
 
 TDD gate:
 
-- [ ] Use `prometheus/testutil` for counter/gauge/histogram assertions before implementation.
-- [ ] Validate dashboard/provisioning/alert files with smoke or config checks before compose rollout.
+- [x] Use `prometheus/testutil` for counter/gauge/histogram assertions before implementation.
+- [x] Validate dashboard/provisioning/alert files with config tests before compose rollout.
+
+Implemented O2 source files:
+
+- `internal/observability/metrics.go`
+- `internal/observability/metrics_test.go`
+- `deploy/observability_config_test.go`
+- `deploy/prometheus.yml`
+- `deploy/prometheus/rules/wiremind-alerts.yml`
+- `deploy/grafana/provisioning/datasources/datasources.yml`
+- `deploy/grafana/provisioning/dashboards/dashboards.yml`
+- `deploy/grafana/dashboards/*.json`
+- `docs/OBSERVABILITY_SLOS.md`
 
 Future prompts:
 

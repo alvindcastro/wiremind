@@ -6,6 +6,7 @@ import (
 
 	"wiremind/config"
 	"wiremind/internal/models"
+	"wiremind/internal/observability"
 	"wiremind/internal/parser"
 )
 
@@ -46,7 +47,19 @@ func NewPipeline(cfg *config.Config) (*Pipeline, error) {
 
 // Enrich runs all flows and events through the enrichment suite.
 func (p *Pipeline) Enrich(res parser.ParseResult) models.EnrichedResult {
+	start := time.Now()
 	out := models.EnrichedResult{}
+	defer func() {
+		observability.DefaultMetrics().ObserveEnrichment(observability.EnrichmentStats{
+			Flows: len(out.Flows),
+			Events: map[string]int{
+				"dns":  len(out.DNS),
+				"tls":  len(out.TLS),
+				"http": len(out.HTTP),
+				"icmp": len(out.ICMP),
+			},
+		}, time.Since(start))
+	}()
 
 	// --- 1. Flows (GeoIP + IOC + ThreatIntel + Entropy + Beacon) ---
 	entropy := NewEntropyScorer(0)

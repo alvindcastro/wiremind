@@ -5,10 +5,12 @@ import (
 	"fmt"
 	"net/http"
 	"os"
+	"strings"
 	"sync"
 	"time"
 
 	"wiremind/internal/models"
+	"wiremind/internal/observability"
 )
 
 // ThreatIntelClient interfaces with external APIs (VirusTotal, AbuseIPDB).
@@ -52,19 +54,30 @@ func (c *ThreatIntelClient) Lookup(indicator string) []models.ThreatIntelResult 
 	entry, ok := c.cache[indicator]
 	c.cacheMu.RUnlock()
 	if ok && time.Now().Before(entry.expiry) {
+		observability.DefaultMetrics().RecordThreatIntelCache(observability.CacheHit)
 		return entry.results
 	}
+	observability.DefaultMetrics().RecordThreatIntelCache(observability.CacheMiss)
 
 	// 2. Query APIs
 	var results []models.ThreatIntelResult
+	var resultsMu sync.Mutex
 	var wg sync.WaitGroup
 
 	if c.vtKey != "" {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
+			start := time.Now()
 			if res, err := c.queryVirusTotal(indicator); err == nil {
+				observability.DefaultMetrics().ObserveDependencyLatency("threatintel", "virustotal", "success", time.Since(start))
+				resultsMu.Lock()
 				results = append(results, *res)
+				resultsMu.Unlock()
+			} else {
+				class := threatIntelErrorClass(err)
+				observability.DefaultMetrics().ObserveDependencyLatency("threatintel", "virustotal", class, time.Since(start))
+				observability.DefaultMetrics().RecordDependencyError("threatintel", "virustotal", class)
 			}
 		}()
 	}
@@ -73,8 +86,16 @@ func (c *ThreatIntelClient) Lookup(indicator string) []models.ThreatIntelResult 
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
+			start := time.Now()
 			if res, err := c.queryAbuseIPDB(indicator); err == nil {
+				observability.DefaultMetrics().ObserveDependencyLatency("threatintel", "abuseipdb", "success", time.Since(start))
+				resultsMu.Lock()
 				results = append(results, *res)
+				resultsMu.Unlock()
+			} else {
+				class := threatIntelErrorClass(err)
+				observability.DefaultMetrics().ObserveDependencyLatency("threatintel", "abuseipdb", class, time.Since(start))
+				observability.DefaultMetrics().RecordDependencyError("threatintel", "abuseipdb", class)
 			}
 		}()
 	}
@@ -92,6 +113,23 @@ func (c *ThreatIntelClient) Lookup(indicator string) []models.ThreatIntelResult 
 	}
 
 	return results
+}
+
+func threatIntelErrorClass(err error) string {
+	if err == nil {
+		return "success"
+	}
+	msg := err.Error()
+	switch {
+	case strings.Contains(msg, "status 429"):
+		return "http_429"
+	case strings.Contains(msg, "status 5"):
+		return "http_5xx"
+	case strings.Contains(msg, "status 4"):
+		return "http_4xx"
+	default:
+		return "request_error"
+	}
 }
 
 func (c *ThreatIntelClient) queryVirusTotal(indicator string) (*models.ThreatIntelResult, error) {

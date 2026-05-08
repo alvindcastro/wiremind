@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"time"
+
+	"wiremind/internal/observability"
 )
 
 const (
@@ -131,14 +133,18 @@ func (q *RedisQueue) QueueHealth(ctx context.Context, staleAfter time.Duration) 
 
 	start := time.Now()
 	if err := q.client.Ping(ctx).Err(); err != nil {
+		q.metrics.ObserveDependencyLatency("redis", "ping", string(ComponentDown), time.Since(start))
+		q.metrics.RecordDependencyError("redis", "ping", "down")
 		health.Redis = ComponentDown
 		health.RedisError = err.Error()
 		return health, fmt.Errorf("redis ping: %w", err)
 	}
 	health.RedisLatencyMS = float64(time.Since(start).Microseconds()) / 1000
+	q.metrics.ObserveDependencyLatency("redis", "ping", string(ComponentUp), time.Since(start))
 
 	queueDepth, err := q.client.LLen(ctx, QueueName).Result()
 	if err != nil {
+		q.metrics.RecordDependencyError("redis", "queue_depth", "query_failed")
 		health.Redis = ComponentDegraded
 		health.RedisError = fmt.Sprintf("queue depth: %v", err)
 		return health, err
@@ -183,6 +189,16 @@ func (q *RedisQueue) QueueHealth(ctx context.Context, staleAfter time.Duration) 
 	if summary.InFlightJobs > health.InFlightJobs {
 		health.InFlightJobs = summary.InFlightJobs
 	}
+
+	q.metrics.ObserveQueue(observability.QueueStats{
+		PendingDepth:        health.QueueDepth,
+		InFlightJobs:        health.InFlightJobs,
+		RetryCount:          health.RetryCount,
+		DeadLetterCount:     health.DeadLetterCount,
+		OldestJobAgeSeconds: health.OldestQueuedJobAgeSecond,
+		ActiveWorkers:       health.ActiveWorkerCount,
+		StaleWorkers:        health.StaleWorkerCount,
+	})
 
 	return health, nil
 }

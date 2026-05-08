@@ -11,27 +11,12 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/prometheus/client_golang/prometheus"
-	"github.com/prometheus/client_golang/prometheus/promauto"
-	"github.com/prometheus/client_golang/prometheus/promhttp"
 	"wiremind/config"
 	"wiremind/docs"
 	"wiremind/internal/models"
+	"wiremind/internal/observability"
 	"wiremind/internal/queue"
 	"wiremind/internal/store"
-)
-
-var (
-	requestsTotal = promauto.NewCounterVec(prometheus.CounterOpts{
-		Name: "wiremind_api_requests_total",
-		Help: "Total number of HTTP requests to the Wiremind API",
-	}, []string{"method", "endpoint", "status"})
-
-	requestDuration = promauto.NewHistogramVec(prometheus.HistogramOpts{
-		Name:    "wiremind_api_request_duration_seconds",
-		Help:    "Duration of HTTP requests to the Wiremind API in seconds",
-		Buckets: prometheus.DefBuckets,
-	}, []string{"method", "endpoint"})
 )
 
 // Server provides a JSON API for retrieving enriched forensics results.
@@ -40,6 +25,7 @@ type Server struct {
 	pipeline    iocUpdater
 	store       *store.PostgresStore
 	queue       healthQueue
+	metrics     *observability.Metrics
 	results     models.EnrichedResult
 	mu          sync.RWMutex
 	diskChecker diskCheckFunc
@@ -60,6 +46,7 @@ func NewServer(cfg *config.Config, p iocUpdater, s *store.PostgresStore, q healt
 		pipeline:    p,
 		store:       s,
 		queue:       q,
+		metrics:     observability.DefaultMetrics(),
 		diskChecker: checkDiskHealth,
 	}
 }
@@ -102,7 +89,7 @@ func (s *Server) routes() *http.ServeMux {
 	mux.HandleFunc("POST /api/v1/capture/start", s.instrument("start_capture", s.handleStartCapture))
 	mux.HandleFunc("POST /api/v1/capture/stop", s.instrument("stop_capture", s.handleStopCapture))
 	mux.HandleFunc("GET /health", s.handleHealth)
-	mux.Handle("GET /metrics", promhttp.Handler())
+	mux.Handle("GET /metrics", s.metrics.Handler())
 	mux.HandleFunc("GET /openapi.yaml", handleOpenAPISpec)
 	mux.HandleFunc("GET /docs", handleSwaggerUI)
 
@@ -154,9 +141,7 @@ func (s *Server) instrument(endpoint string, handler http.HandlerFunc) http.Hand
 		rw := &responseWriter{ResponseWriter: w, status: http.StatusOK}
 
 		defer func() {
-			duration := time.Since(start).Seconds()
-			requestDuration.WithLabelValues(r.Method, endpoint).Observe(duration)
-			requestsTotal.WithLabelValues(r.Method, endpoint, strconv.Itoa(rw.status)).Inc()
+			s.metrics.ObserveAPIRequest(r.Method, endpoint, rw.status, time.Since(start))
 		}()
 
 		handler(rw, r)
@@ -362,19 +347,31 @@ func (s *Server) handleGetJob(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleJobStream(w http.ResponseWriter, r *http.Request) {
+	endStream := s.metrics.StartSSEStream("job_status")
+	streamStatus := observability.SSECompleted
+	defer func() {
+		endStream(streamStatus)
+	}()
+
 	if s.store == nil {
+		streamStatus = observability.SSEErrored
+		s.metrics.RecordSSEError("job_status", "persistence_disabled")
 		http.Error(w, "persistence disabled", http.StatusNotImplemented)
 		return
 	}
 
 	id := r.PathValue("id")
 	if id == "" {
+		streamStatus = observability.SSEErrored
+		s.metrics.RecordSSEError("job_status", "missing_job_id")
 		http.Error(w, "missing job id", http.StatusBadRequest)
 		return
 	}
 
 	flusher, ok := w.(http.Flusher)
 	if !ok {
+		streamStatus = observability.SSEErrored
+		s.metrics.RecordSSEError("job_status", "streaming_unsupported")
 		http.Error(w, "streaming unsupported", http.StatusInternalServerError)
 		return
 	}
@@ -390,17 +387,22 @@ func (s *Server) handleJobStream(w http.ResponseWriter, r *http.Request) {
 	for {
 		select {
 		case <-ctx.Done():
+			streamStatus = observability.SSEClientClosed
+			s.metrics.RecordSSEDisconnect("job_status")
 			return
 		case <-ticker.C:
 			job, err := s.store.GetJob(id)
 			if err != nil {
 				slog.Error("stream: job fetch failed", "id", id, "err", err)
+				streamStatus = observability.SSEErrored
+				s.metrics.RecordSSEError("job_status", "job_fetch_failed")
 				return
 			}
 
 			data, _ := json.Marshal(job)
 			fmt.Fprintf(w, "data: %s\n\n", data)
 			flusher.Flush()
+			s.metrics.RecordSSEEvent("job_status")
 
 			if job.Status == models.JobCompleted || job.Status == models.JobFailed {
 				return
@@ -465,7 +467,24 @@ func (s *Server) handleSubmitJob(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
-	s.writeJSON(w, s.buildHealth(r.Context()))
+	health := s.buildHealth(r.Context())
+	s.metrics.ObserveDependencyLatency("postgres", "ping", string(health.Postgres), time.Duration(health.PostgresLatencyMS*float64(time.Millisecond)))
+	s.metrics.ObserveQueue(observability.QueueStats{
+		PendingDepth:        health.QueueDepth,
+		InFlightJobs:        health.InFlightJobs,
+		RetryCount:          health.RetryCount,
+		DeadLetterCount:     health.DeadLetterCount,
+		OldestJobAgeSeconds: health.OldestQueuedJobAgeSeconds,
+		ActiveWorkers:       health.ActiveWorkerCount,
+		StaleWorkers:        health.StaleWorkerCount,
+	})
+	for _, err := range health.Errors {
+		switch err.Component {
+		case "postgres":
+			s.metrics.RecordDependencyError("postgres", "ping", "down")
+		}
+	}
+	s.writeJSON(w, health)
 }
 
 func (s *Server) handleListIOC(w http.ResponseWriter, r *http.Request) {

@@ -20,6 +20,7 @@ import (
 	"wiremind/internal/enrichment"
 	"wiremind/internal/input"
 	"wiremind/internal/models"
+	"wiremind/internal/observability"
 	"wiremind/internal/output"
 	"wiremind/internal/parser"
 	"wiremind/internal/queue"
@@ -345,6 +346,7 @@ func runWorker(cmd *cobra.Command, args []string) error {
 
 			heartbeatState.set(queue.WorkerStatusBusy, job.ID)
 			registerHeartbeat()
+			observability.DefaultMetrics().RecordJobLifecycle(observability.JobStarted)
 
 			slog.Info("processing job", "job_id", job.ID, "file", job.InputPath, "worker_id", workerID)
 
@@ -362,6 +364,7 @@ func runWorker(cmd *cobra.Command, args []string) error {
 			})
 			if err != nil {
 				slog.Error("failed to create source", "err", err, "job_id", job.ID)
+				observability.DefaultMetrics().RecordJobLifecycle(observability.JobFailed)
 				heartbeatState.set(queue.WorkerStatusIdle, "")
 				registerHeartbeat()
 				continue
@@ -369,6 +372,7 @@ func runWorker(cmd *cobra.Command, args []string) error {
 
 			if err := src.Open(); err != nil {
 				slog.Error("failed to open source", "err", err, "job_id", job.ID)
+				observability.DefaultMetrics().RecordJobLifecycle(observability.JobFailed)
 				heartbeatState.set(queue.WorkerStatusIdle, "")
 				registerHeartbeat()
 				continue
@@ -407,6 +411,7 @@ func runWorker(cmd *cobra.Command, args []string) error {
 
 			heartbeatState.set(queue.WorkerStatusIdle, "")
 			registerHeartbeat()
+			observability.DefaultMetrics().RecordJobLifecycle(observability.JobCompleted)
 
 			slog.Info("job completed", "job_id", job.ID, "packets", result.Stats.TotalPackets, "worker_id", workerID)
 		}
