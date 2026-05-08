@@ -63,7 +63,7 @@ This document outlines the expansion of the Wiremind API to support advanced for
   - Swagger UI: `GET /docs` renders an interactive explorer (Swagger UI v5, loaded from CDN).
   - Code generation: `oapi-codegen.yaml` at project root — run `oapi-codegen -config oapi-codegen.yaml docs/openapi.yaml` to generate typed Go structs and server interface into `internal/api/generated.go`.
 - [x] **Step D3: Real-time Progress (SSE)**
-  - `GET /api/v1/jobs/{id}/stream` — Server-Sent Events containing raw `Job` JSON snapshots. Typed progress events and immediate first-event semantics remain O2 work.
+  - `GET /api/v1/jobs/{id}/stream` — Server-Sent Events containing raw `Job` JSON snapshots. The current snapshot is emitted immediately on connect; typed progress events remain O2 work.
 - [x] **Step D4: Prometheus Metrics**
   - `GET /metrics` — Expose standard Go metrics plus low-cardinality API request count and duration metrics. Parser/job/queue/SSE metrics remain O2 work.
 

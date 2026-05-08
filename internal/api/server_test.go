@@ -728,6 +728,9 @@ func TestObservabilityBaselineOpenAPIContract(t *testing.T) {
 	if !strings.Contains(streamSchema.Description, "raw Job") {
 		t.Fatalf("Expected stream description to define raw Job snapshots, got %q", streamSchema.Description)
 	}
+	if !strings.Contains(streamSchema.Description, "immediately") {
+		t.Fatalf("Expected stream description to define immediate first snapshot, got %q", streamSchema.Description)
+	}
 }
 
 func TestServerJobs(t *testing.T) {
@@ -829,4 +832,55 @@ func TestServerJobStream(t *testing.T) {
 			t.Error("Expected stream data, got empty body")
 		}
 	})
+}
+
+func TestServerJobStreamEmitsInitialSnapshotImmediately(t *testing.T) {
+	st := setupTestStore(t)
+	server := NewServer(&config.Config{}, nil, st, nil)
+
+	jobID := "test-job-stream-immediate"
+	if err := st.SaveJob(&models.Job{
+		ID:        jobID,
+		Status:    models.JobCompleted,
+		CreatedAt: time.Now(),
+		UpdatedAt: time.Now(),
+	}); err != nil {
+		t.Fatalf("save job: %v", err)
+	}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	req := httptest.NewRequest("GET", "/api/v1/jobs/"+jobID+"/stream", nil).WithContext(ctx)
+	req.SetPathValue("id", jobID)
+	w := httptest.NewRecorder()
+
+	done := make(chan struct{})
+	start := time.Now()
+	go func() {
+		server.handleJobStream(w, req)
+		close(done)
+	}()
+
+	select {
+	case <-done:
+	case <-time.After(250 * time.Millisecond):
+		cancel()
+		<-done
+		t.Fatal("timed out waiting for initial SSE job snapshot")
+	}
+
+	if elapsed := time.Since(start); elapsed > 250*time.Millisecond {
+		t.Fatalf("expected initial SSE snapshot within 250ms, took %s", elapsed)
+	}
+	if w.Code != http.StatusOK {
+		t.Fatalf("expected status 200, got %d", w.Code)
+	}
+	body := w.Body.String()
+	if !strings.Contains(body, "data: ") {
+		t.Fatalf("expected SSE data frame, got %q", body)
+	}
+	if !strings.Contains(body, `"id":"`+jobID+`"`) || !strings.Contains(body, `"status":"completed"`) {
+		t.Fatalf("expected completed Job JSON in SSE body, got %q", body)
+	}
 }

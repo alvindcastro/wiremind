@@ -22,7 +22,7 @@ Known gaps to close before calling observability production-grade:
 
 - [x] `/health` must evolve beyond the O0 baseline into Postgres, Redis, queue depth, active workers, stale workers, disk, status, and degraded/down reasons.
 - [x] SSE route has active stream, duration, emitted event, disconnect, and error metrics.
-- [ ] SSE route still needs typed progress semantics and immediate first event behavior beyond the O0 raw-Job snapshot baseline.
+- [ ] SSE route still needs typed progress semantics beyond the raw-Job snapshot baseline; the current snapshot now emits immediately on connect.
 - [ ] Redis queue still needs durable ack/retry/dead-letter transition semantics before worker scaling can be fully trusted.
 - [x] Worker failures now emit structured failure logs, Sentry events, low-cardinality error classes, and failed job status updates when Postgres is available. Durable ack/retry/dead-letter queue transitions remain future worker reliability work.
 - [x] Promtail/log paths match the selected ingestion path: Promtail uses Docker stdout discovery through the read-only Docker socket and keeps `forensics`, `worker`, and `agents` container logs.

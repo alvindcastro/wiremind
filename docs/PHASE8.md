@@ -121,8 +121,9 @@ Current Threat Intel cache is in-memory.
 
 ### Progress Streaming (SSE)
 The O0 baseline streams raw `Job` JSON snapshots as data-only Server-Sent Events:
-`data: {"id":"...","status":"processing",...}`. Typed events such as
-`queued`, `claimed`, `parsing`, `enriching`, `writing`, `persisted`,
+`data: {"id":"...","status":"processing",...}`. The current snapshot is emitted
+immediately on connect, then refreshed on the polling interval. Typed events
+such as `queued`, `claimed`, `parsing`, `enriching`, `writing`, `persisted`,
 `completed`, and `failed`, plus percent-complete fields, remain future O2
 progress telemetry work.
 

@@ -195,7 +195,7 @@ paths:
   /jobs/{id}/stream:
     get:
       summary: Stream job progress (SSE)
-      description: Returns a Server-Sent Events stream of raw Job snapshots for a specific job. The O0 baseline emits data-only SSE frames and does not emit named event types or percent-complete progress.
+      description: Returns a Server-Sent Events stream of raw Job snapshots for a specific job. The stream emits the current snapshot immediately on connect, then emits data-only polling snapshots without named event types or percent-complete progress.
       parameters:
         - name: id
           in: path
@@ -211,7 +211,7 @@ paths:
             text/event-stream:
               schema:
                 type: string
-                description: Data chunks containing raw Job JSON snapshots prefixed with 'data:'. Per-job IDs belong in this SSE payload, logs, and traces, not Prometheus labels.
+                description: Data chunks containing raw Job JSON snapshots prefixed with 'data:'. The first snapshot is emitted immediately. Per-job IDs belong in this SSE payload, logs, and traces, not Prometheus labels.
         '400':
           description: Missing job ID
         '501':

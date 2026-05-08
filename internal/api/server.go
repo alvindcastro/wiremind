@@ -413,6 +413,27 @@ func (s *Server) handleJobStream(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-cache")
 	w.Header().Set("Connection", "keep-alive")
 
+	writeSnapshot := func() bool {
+		job, err := s.store.GetJob(id)
+		if err != nil {
+			slog.Error("stream: job fetch failed", "id", id, "err", err)
+			streamStatus = observability.SSEErrored
+			s.metrics.RecordSSEError("job_status", "job_fetch_failed")
+			return true
+		}
+
+		data, _ := json.Marshal(job)
+		fmt.Fprintf(w, "data: %s\n\n", data)
+		flusher.Flush()
+		s.metrics.RecordSSEEvent("job_status")
+
+		return job.Status == models.JobCompleted || job.Status == models.JobFailed
+	}
+
+	if writeSnapshot() {
+		return
+	}
+
 	ctx := r.Context()
 	ticker := time.NewTicker(2 * time.Second)
 	defer ticker.Stop()
@@ -424,20 +445,7 @@ func (s *Server) handleJobStream(w http.ResponseWriter, r *http.Request) {
 			s.metrics.RecordSSEDisconnect("job_status")
 			return
 		case <-ticker.C:
-			job, err := s.store.GetJob(id)
-			if err != nil {
-				slog.Error("stream: job fetch failed", "id", id, "err", err)
-				streamStatus = observability.SSEErrored
-				s.metrics.RecordSSEError("job_status", "job_fetch_failed")
-				return
-			}
-
-			data, _ := json.Marshal(job)
-			fmt.Fprintf(w, "data: %s\n\n", data)
-			flusher.Flush()
-			s.metrics.RecordSSEEvent("job_status")
-
-			if job.Status == models.JobCompleted || job.Status == models.JobFailed {
+			if writeSnapshot() {
 				return
 			}
 		}

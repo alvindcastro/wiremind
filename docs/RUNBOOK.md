@@ -239,7 +239,7 @@ curl http://localhost:8765/api/v1/jobs/$JOB_ID
 
 # Or stream SSE progress
 curl -N http://localhost:8765/api/v1/jobs/$JOB_ID/stream
-# Emits data-only SSE frames with raw Job JSON snapshots every polling interval.
+# Emits the current raw Job JSON snapshot immediately, then data-only SSE frames every polling interval.
 ```
 
 The `worker` container picks up the job and processes it automatically.
@@ -463,7 +463,7 @@ Expected observability hardening over time:
 
 - `/health` now exposes O1 component health for Postgres, Redis, workers, queue depth, disk, and aggregate `up|degraded|down` status. Future health work should extend this contract rather than replacing it.
 - `/metrics` now includes job, queue, worker, parser, enrichment, dependency, threat-intel cache, and SSE metrics without high-cardinality labels such as `job_id`. O5 AI cost metrics currently exist as low-cardinality Python in-process records; Prometheus/Grafana AI cost panels remain future integration work.
-- `/api/v1/jobs/{id}/stream` currently emits raw `Job` snapshots as data-only SSE frames; typed progress event names and percent-complete fields are future telemetry work.
+- `/api/v1/jobs/{id}/stream` emits the current raw `Job` snapshot immediately and continues with data-only SSE frames; typed progress event names and percent-complete fields are future telemetry work.
 - Go API and worker logs are JSON records with `request_id`, `trace_id`, `job_id`, `worker_id`, route, method, status, latency, stage, packet/flow counts, and error class where those fields apply. Python `structlog` has compatible redaction, agent `run_id`, finding, provider/model, budget, and tool context fields.
 - Loki/Promtail uses Docker stdout discovery through `/var/run/docker.sock` for the `forensics`, `worker`, and `agents` services. The mounted `./logs` directory is not the canonical Loki ingestion path.
 - Jaeger should show O4 job traces across API, queue, worker, parser, enrichment, persistence, and Python agents when `OTEL_ENABLED=true`; n8n delivery trace handoff remains future O7 work.
