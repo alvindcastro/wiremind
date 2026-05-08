@@ -103,7 +103,7 @@ Goal: give operators measurable service, job, parser, queue, dependency, and del
 - [x] Add delivery metrics after delivery state exists: attempts, failures, latency, pending HITL, approvals, rejections.
 - [x] Add Grafana provisioning for Prometheus and Loki datasources.
 - [x] Add starter dashboards for API, jobs/workers, parser/enrichment, dependencies, AI agents, delivery, and logs.
-- [x] Add Prometheus alert rules for API down, dependency degradation, no active workers, queue backlog age, dead-letter growth, SSE failures, and high p95 latency. Auth/rate-limit and delivery alerts remain deferred until those runtime features exist.
+- [x] Add Prometheus alert rules for API down, dependency degradation, no active workers, queue backlog age, dead-letter growth, SSE failures, high p95 latency, auth failure spikes, rate-limit spikes, provider budget exhaustion, and delivery failures. Auth/rate-limit and AI budget alerts use reserved metric names until those runtime exports exist.
 - [x] Define initial SLOs: API availability, job completion success, queue latency, parse throughput, agent/report latency, and delivery completion in [OBSERVABILITY_SLOS.md](OBSERVABILITY_SLOS.md).
 - [x] Keep the current service baseline explicit: `deploy/prometheus.yml`, `deploy/prometheus/rules/wiremind-alerts.yml`, and Grafana provisioning/dashboard files now exist in `deploy/`.
 
@@ -422,17 +422,36 @@ Use the Standard TDD Preamble. Regress or extend the O7 delivery/HITL observabil
 
 Goal: give operators exact checks for every observability layer.
 
-- [ ] Add runbook smoke commands for health, metrics, Prometheus targets, Grafana datasource, Jaeger traces, Loki labels/log queries, Sentry test capture, and Pyroscope when added.
-- [ ] Add failure drills: DB down, Redis down, no workers, queue backlog, dead-letter growth, SSE disconnects, auth failure spike, rate-limit spike, delivery failure, provider budget exhaustion.
-- [ ] Add docs-only placeholders for live Sentry test capture and provider budget exhaustion drills now; replace them with executable commands only after target-environment Sentry credentials and cost-telemetry runtime support exist. API/worker Sentry unit tests already use fake transports. Cost drill details should stay aligned with [AI_COSTING.md](AI_COSTING.md#phase-c3---cost-observability) and [AI_COSTING.md](AI_COSTING.md#phase-c6---operations-and-governance).
-- [ ] Add expected dashboard panels and alert names.
-- [ ] Keep commands compatible with local Docker Compose.
-- [ ] Document known local test blockers, including missing `pcap.h` when libpcap headers are absent.
+- [x] Add runbook smoke commands for health, metrics, Prometheus targets, Grafana datasource, Jaeger traces, Loki labels/log queries, Sentry test capture, and Pyroscope.
+- [x] Add failure drills: DB down, Redis down, no workers, queue backlog, dead-letter growth, SSE disconnects, auth failure spike, rate-limit spike, delivery failure, provider budget exhaustion.
+- [x] Add docs-only placeholders for live Sentry test capture and provider budget exhaustion drills now; replace them with executable commands only after target-environment Sentry credentials and cost-telemetry runtime support exist. API/worker Sentry unit tests already use fake transports. Cost drill details stay aligned with [AI_COSTING.md](AI_COSTING.md#phase-c3---cost-observability) and [AI_COSTING.md](AI_COSTING.md#phase-c6---operations-and-governance).
+- [x] Add expected dashboard panels and alert names.
+- [x] Keep commands compatible with local Docker Compose.
+- [x] Document known local test blockers, including missing `pcap.h` when libpcap headers are absent.
 
 TDD/smoke gate:
 
-- [ ] Docs-only additions are allowed without code tests.
-- [ ] Scripts or smoke automation must fail first against a missing condition before implementation.
+- [x] Docs-only additions are allowed without code tests.
+- [x] Alert-rule config changes are covered by deploy config assertions.
+- [x] Scripts or smoke automation must fail first against a missing condition before implementation.
+
+Implemented O8 files:
+
+- `deploy/prometheus/rules/wiremind-alerts.yml`
+- `deploy/observability_config_test.go`
+- `docs/RUNBOOK.md`
+- `docs/OBSERVABILITY_ROADMAP.md`
+- `docs/PHASE8.md`
+- `docs/PHASE9.md`
+- `docs/CODEX_PHASE_CHECKLISTS.md`
+- `docs/CODEX_AGENTS.md`
+- `CHANGELOG.md`
+
+O8 keeps auth/rate-limit, live Sentry, provider budget-exhaustion, continuous
+profile ingestion, and real connector delivery execution as documented
+placeholders until their runtime features and credentials exist. Local
+executable validation remains `docker compose config` plus the runbook smoke
+commands.
 
 Future prompt:
 

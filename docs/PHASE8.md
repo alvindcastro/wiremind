@@ -43,7 +43,7 @@ roadmap, TDD gates, and future prompts live in
 - [x] **O5: AI observability and quality** — added normalized finding envelopes, deterministic agent traces, tool-call telemetry, local eval metrics, token/cost telemetry scaffolding, fallback metadata, confidence calibration metrics, and AI Sentry context helpers; cost policy is detailed in [AI_COSTING.md](AI_COSTING.md).
 - [x] **O6: Profiling and resource visibility** — gated pprof, worker profiling listener, cAdvisor CPU/memory metrics, Pyroscope baseline, resource dashboard, and safe profiling docs are in place. Python profiling agent selection and Prometheus-exported LLM spend panels remain future work.
 - [x] **O7: Delivery observability** — backend contract tracks n8n workflow runs, HITL decisions, delivery attempts, artifacts, failures, and delivery dashboard metrics. Source-controlled n8n workflows and real connector credentials remain Phase 9C work.
-- [ ] **O8: Smoke and operations** — add exact smoke checks and failure drills.
+- [x] **O8: Smoke and operations** — added exact Docker Compose smoke checks, dashboard/panel expectations, alert names, failure drills, and documented placeholders for auth/rate-limit, live Sentry, and provider budget-exhaustion runtime gaps.
 
 ### 🛠️ Refinement & AI Integration
 - [x] **Step 13: Entity Resolution** — Initial schema and correlation models for host/user tracking.
@@ -103,6 +103,12 @@ Remaining boundaries:
 - **Resource metrics**: Compose includes cAdvisor and Prometheus scrapes it for container CPU and memory metrics. Grafana provisions the Wiremind Resource Visibility dashboard with container CPU/memory, parser p95 duration, enrichment p95 duration, and worker lifecycle panels.
 - **Pyroscope**: Compose includes a Pyroscope service and Grafana datasource as the O6 backend baseline. Continuous profile ingestion for Go and Python remains future work.
 - **AI spend panels**: O5 cost records are still in-process Python telemetry, so LLM token/spend Grafana panels remain deferred until Prometheus export exists.
+
+### Smoke, Operations, And Failure Drills
+- **Smoke commands**: O8 expands [RUNBOOK.md](RUNBOOK.md#observability-smoke-commands) with exact local checks for `/health`, `/metrics`, Prometheus targets/rules/alerts, Grafana datasources and dashboards, cAdvisor, Loki labels and queries, Jaeger services, Sentry live-capture placeholders, Pyroscope, O7 delivery dry runs, Compose config, and O5 Python observability tests.
+- **Dashboard and alert expectations**: O8 documents the provisioned Wiremind dashboard panel names and the current Prometheus alert names operators should see in local Compose.
+- **Failure drills**: O8 documents drills for DB down, Redis down, no workers, queue backlog, dead-letter growth, SSE disconnects/errors, delivery failure, provider budget exhaustion, auth failure spikes, and rate-limit spikes.
+- **Known boundaries**: Auth/rate-limit drills remain placeholders until Phase 9A exists; live Sentry capture requires target credentials; provider budget exhaustion requires future provider runtime config and Prometheus-exported cost metrics; `go test ./...` can be blocked locally by missing `pcap.h`.
 
 ### AI Observability And Quality
 - **Finding envelope**: specialists normalize findings with `trace_id`,
@@ -164,3 +170,4 @@ Correlating fragmented observations into unified entities.
 19. **O4 Distributed Tracing** (OpenTelemetry config, W3C queue propagation, Go API/worker spans, Python agent/RAG/report spans, Jaeger OTLP export)
 20. **O5 AI Observability And Quality** (normalized finding envelope, deterministic agent trace recorder, tool-call telemetry, local quality/RAG/cost/calibration evaluators, fallback metadata, and AI Sentry context helpers)
 21. **O6 Profiling And Resource Visibility** (gated Go pprof, worker profiling listener, cAdvisor metrics, Pyroscope baseline, and resource dashboard)
+22. **O8 Smoke, Operations, And Failure Drills** (local smoke commands, dashboard/panel expectations, alert names, failure drills, and known local blockers)

@@ -59,6 +59,10 @@ Goal: eliminate fragile in-process state and ensure graceful degradation under l
   - Continuous push profiling via a Go/Python profiling agent remains future work.
   - Profile both `forensics serve` (API) and `forensics worker` with pprof during bounded diagnosis windows.
   - Observability details: [OBSERVABILITY_ROADMAP.md](OBSERVABILITY_ROADMAP.md#o6---profiling-and-resource-visibility)
+- [x] **Smoke and failure-drill operations baseline** — O8 adds local Docker Compose smoke checks, dashboard/panel expectations, current alert names, and drills for DB down, Redis down, no workers, queue backlog, dead-letter growth, SSE disconnects/errors, delivery failures, auth/rate placeholders, and provider budget-exhaustion placeholders.
+  - Runtime smoke commands: [RUNBOOK.md](RUNBOOK.md#observability-smoke-commands)
+  - Failure drills: [RUNBOOK.md](RUNBOOK.md#o8-failure-drills)
+  - Remaining executable gaps: Phase 9A auth/rate limiting, live Sentry credentials, provider runtime cost export, and continuous profile ingestion.
 
 ---
 
@@ -82,7 +86,7 @@ Goal: close the loop from analysis completion → analyst notification → archi
 - [ ] **S3 archival** — upload PCAP + `findings.json` + `report.md` to `s3://wiremind-archive/{job_id}/`
 - [ ] **Confluence page** — publish full technical report as a Confluence page under the security space
 
-Delivery observability details are tracked in [OBSERVABILITY_ROADMAP.md](OBSERVABILITY_ROADMAP.md#o7---delivery-and-workflow-observability).
+Delivery observability details are tracked in [OBSERVABILITY_ROADMAP.md](OBSERVABILITY_ROADMAP.md#o7---delivery-and-workflow-observability). O8 adds delivery failure smoke and retry/HITL drills in [RUNBOOK.md](RUNBOOK.md#o8-failure-drills); source-controlled n8n workflows and live connector credentials remain future Phase 9C work.
 
 ---
 
@@ -149,6 +153,7 @@ must use fake providers first and follow [TDD_RULES.md](TDD_RULES.md).
   - Guard behavior: fail closed on unknown pricing, skip optional critique/fallback calls when budget is exhausted, preserve deterministic findings
   - Accounting: reconcile estimated cost with provider-reported usage from fake-provider tests before live provider wiring
   - Observability: expose selected provider, model, prompt tokens, completion tokens, estimated cost, actual cost, budget remaining, skipped-call reason, fallback reason, and pricing version
+  - Operations: O8 documents the provider budget-exhaustion drill as a placeholder until provider runtime config and Prometheus-exported cost metrics exist.
 - [ ] **Analyst feedback loop** — HITL corrections fed back into ChromaDB as negative examples
 - [ ] **False positive suppression** — O5 adds local false-positive suppression impact metrics; runtime adjustment based on historical accuracy per rule remains future work.
 - [ ] **Multi-LLM fallback** — O5 records fallback reason, retry count, terminal provider, quality delta, and cost delta; live fallback routing and `LLM_PROVIDER` env handling remain future work.

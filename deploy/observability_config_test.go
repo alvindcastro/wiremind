@@ -54,6 +54,10 @@ func TestPrometheusConfigLoadsO2AlertRules(t *testing.T) {
 		"WiremindQueueBacklogOld",
 		"WiremindDeadLetterJobsPresent",
 		"WiremindSSEErrors",
+		"WiremindAuthFailureSpike",
+		"WiremindRateLimitSpike",
+		"WiremindAIBudgetExhaustionSpike",
+		"WiremindDeliveryFailures",
 	} {
 		if !strings.Contains(string(alerts), "alert: "+alert) {
 			t.Fatalf("expected alert rule %s", alert)

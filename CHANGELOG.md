@@ -2,6 +2,37 @@
 
 ## Unreleased
 
+### 2026-05-08 - O8 Smoke, Operations, And Failure Drills
+
+What:
+- Added O8 Prometheus alert definitions for auth failure spikes, rate-limit spikes, AI budget exhaustion, and delivery failures.
+- Expanded runbook smoke expectations with the full O8 alert list, dashboard panel expectations, failure drills, and blocked live-smoke notes.
+- Marked O8 complete in observability, phase, checklist, and agent status docs while preserving placeholders for runtime features that do not exist yet.
+
+Where:
+- `deploy/prometheus/rules/wiremind-alerts.yml`
+- `deploy/observability_config_test.go`
+- `docs/RUNBOOK.md`
+- `docs/OBSERVABILITY_ROADMAP.md`
+- `docs/PHASE8.md`
+- `docs/PHASE9.md`
+- `docs/CODEX_PHASE_CHECKLISTS.md`
+- `docs/CODEX_AGENTS.md`
+- `CHANGELOG.md`
+
+When:
+- 2026-05-08
+
+Why:
+- O8 required exact operator checks for health, metrics, logs, tracing, dashboards, alerts, and failure drills before calling the observability hardening track operationally usable.
+- Delivery failures have real O7 backend metrics now, while auth/rate-limit and AI budget alerts needed source-controlled reserved alert names without pretending their runtime exports exist.
+
+How:
+- Added a failing deploy config test for the missing O8 alert names first.
+- Added the new alert rules to the existing Prometheus rule file using low-cardinality metric names.
+- Updated runbook drills with Docker Compose, curl, Prometheus, Redis, delivery API, and pytest commands.
+- Documented live-smoke blockers for Sentry credentials, Phase 9A auth/rate metrics, O5 Prometheus cost export, and missing local `pcap.h`.
+
 ### 2026-05-08 - O7 Delivery And Workflow Observability
 
 What:

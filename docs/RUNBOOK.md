@@ -458,6 +458,16 @@ curl -s "http://localhost:16686/api/services"
 # enrich, output_write, postgres_persist, job_complete, orchestrator_run,
 # specialist_agent, tool_call, rag_lookup, and report_generation.
 
+# Sentry live-capture placeholder
+# API panic and worker failure capture are verified by fake-transport unit tests.
+# Do not trigger live Sentry tests until SENTRY_ENABLED=true, SENTRY_DSN is set
+# for the target environment, and an operator has approved sending a test event.
+
+# Pyroscope baseline
+curl -s http://localhost:4040/ | head
+# Expected: Pyroscope UI responds. Continuous profile ingestion remains future
+# work; use the gated pprof commands below for live Go profile collection.
+
 # O7 delivery/HITL dry-run contract. Replace <job_id> with a completed or failed
 # parse job ID from GET /api/v1/jobs. These calls do not need live Slack, email,
 # Jira, S3, or Confluence credentials.
@@ -490,16 +500,40 @@ python -m pytest tests/test_ai_observability.py tests/test_specialists.py tests/
 python -m pytest tests/ -v
 ```
 
-O2 dashboards are provisioned into the Grafana `Wiremind` folder:
+O8 expected Prometheus alert names from
+`deploy/prometheus/rules/wiremind-alerts.yml`:
 
-- Wiremind API
-- Wiremind Jobs And Workers
-- Wiremind Parser And Enrichment
-- Wiremind Dependencies
-- Wiremind AI Agents
-- Wiremind Delivery
-- Wiremind Logs
-- Wiremind Resource Visibility
+- `WiremindAPIDown`
+- `WiremindHighAPIErrorRate`
+- `WiremindHighAPILatency`
+- `WiremindDependencyDegraded`
+- `WiremindNoActiveWorkers`
+- `WiremindQueueBacklogOld`
+- `WiremindDeadLetterJobsPresent`
+- `WiremindSSEErrors`
+- `WiremindAuthFailureSpike`
+- `WiremindRateLimitSpike`
+- `WiremindAIBudgetExhaustionSpike`
+- `WiremindDeliveryFailures`
+
+Auth failure, rate-limit, and provider budget exhaustion alerts are defined
+against reserved metric names. They load in Prometheus now but cannot fire from
+live traffic until Phase 9A auth/rate metrics and Prometheus export for O5
+Python cost records exist.
+
+O2/O6/O7 dashboards are provisioned into the Grafana `Wiremind` folder with
+these expected panels:
+
+| Dashboard | Expected panels |
+|---|---|
+| Wiremind API | Request Rate, p95 Latency, 5xx Error Rate |
+| Wiremind Jobs And Workers | Job Lifecycle Events, Queue Depth, Worker Heartbeats, Oldest Queued Job Age |
+| Wiremind Parser And Enrichment | Packet Throughput, Flow Throughput, Parser Duration p95, Enrichment Duration p95 |
+| Wiremind Dependencies | Dependency Latency p95, Dependency Errors, Threat Intel Cache |
+| Wiremind AI Agents | Agent Findings, Agent Run Latency, Budget Exhaustion |
+| Wiremind Delivery | Delivery Attempts, Delivery Latency, Pending HITL Decisions, Delivery Failures, HITL Decisions |
+| Wiremind Logs | Forensics Errors, Worker Job Logs |
+| Wiremind Resource Visibility | Container CPU By Service, Container Memory By Service, Parser Cost p95, Enrichment Cost p95, Worker Job Events |
 
 Initial SLO targets live in [OBSERVABILITY_SLOS.md](OBSERVABILITY_SLOS.md).
 
@@ -516,7 +550,7 @@ Expected observability hardening over time:
   and Grafana datasource provisioning, and the Wiremind Resource Visibility
   dashboard. Python agent profiling remains a manual runtime operation until a
   Python profiling agent is selected.
-- Grafana dashboards, datasource provisioning, and Prometheus alert rules are source-controlled; production readiness still requires compose-level smoke evidence in the target environment.
+- Grafana dashboards, datasource provisioning, and Prometheus alert rules are source-controlled; production readiness still requires running the O8 smoke commands and failure drills in the target environment.
 - API panic and worker failure Sentry capture are covered by fake-transport tests. Live Sentry delivery still requires `SENTRY_ENABLED=true` and `SENTRY_DSN`; O5 adds AI Sentry context helpers for run, job, agent, trace, provider, budget state, tool name, and redacted evidence count.
 - O7 delivery state is separate from parse job state. Use `DeliveryState.status=rejected` for analyst rejection; do not add `analyst_rejected` to `Job.status`. Delivery API logs include `job_id`, `workflow_run_id`, channel, status, stage, and error class, while Prometheus labels stay low-cardinality.
 
@@ -557,33 +591,77 @@ baseline; continuous profile ingestion still requires a future Go/Python agent
 integration. LLM token and spend panels are deferred until O5 Python cost
 records are exported as Prometheus metrics.
 
-### O2 Alert Triage
+### O8 Failure Drills
 
-Use these commands when an O2 alert fires:
+Use these commands when an observability smoke check fails or when rehearsing an
+operator response. Most drills are diagnosis-first and use local Docker Compose
+service names. Do not keep services stopped after a drill.
 
 ```bash
 # API down or high latency/error rate
 curl -i http://localhost:8765/health
 docker compose ps
 docker compose logs --tail=200 forensics
+curl -s http://localhost:9091/api/v1/alerts | grep -E 'WiremindAPIDown|WiremindHighAPI(ErrorRate|Latency)'
 
 # Dependency degraded
 curl -s http://localhost:8765/health
 docker compose logs --tail=200 forensics worker redis postgres
 
-# No active workers or old queue backlog
+# DB down drill
+docker compose stop postgres
+curl -s http://localhost:8765/health
+curl -s http://localhost:9091/api/v1/alerts | grep WiremindDependencyDegraded
+docker compose start postgres
+
+# Redis down drill
+docker compose stop redis
+curl -s http://localhost:8765/health
+curl -s http://localhost:9091/api/v1/alerts | grep WiremindDependencyDegraded
+docker compose start redis
+
+# No active workers drill
+docker compose stop worker
+curl -s http://localhost:8765/health
+curl -s http://localhost:9091/api/v1/alerts | grep WiremindNoActiveWorkers
+docker compose start worker
+
+# Queue backlog drill
 docker compose ps worker
 docker compose logs --tail=200 worker
 docker compose exec redis redis-cli LLEN wiremind:jobs
 docker compose exec redis redis-cli --scan --pattern 'wiremind:workers:*'
+curl -s http://localhost:9091/api/v1/query \
+  --data-urlencode 'query=wiremind_queue_oldest_job_age_seconds'
+curl -s http://localhost:9091/api/v1/alerts | grep WiremindQueueBacklogOld
 
-# Dead-letter jobs present
+# Dead-letter growth drill
 docker compose exec redis redis-cli LLEN wiremind:jobs:dead
 docker compose logs --tail=200 worker
+curl -s http://localhost:9091/api/v1/query \
+  --data-urlencode 'query=wiremind_queue_dead_letter_count'
+curl -s http://localhost:9091/api/v1/alerts | grep WiremindDeadLetterJobsPresent
 
-# SSE errors
+# SSE disconnect and error drill
 docker compose logs --tail=200 forensics
 curl -N http://localhost:8765/api/v1/jobs/<job_id>/stream
+curl -s http://localhost:8765/metrics | grep -E 'wiremind_sse_(disconnects_total|errors_total)'
+curl -s http://localhost:9091/api/v1/alerts | grep WiremindSSEErrors
+
+# Auth failure spike placeholder
+# Phase 9A auth is not implemented yet. The alert rule is loaded against the
+# reserved wiremind_auth_failures_total metric and cannot fire from live traffic.
+curl -s http://localhost:9091/api/v1/rules | grep WiremindAuthFailureSpike
+# After auth lands, issue invalid Bearer and X-API-Key requests against
+# /api/v1/*, confirm 401/403 audit logs, and verify the alert fires.
+
+# Rate-limit spike placeholder
+# Phase 9A rate limiting is not implemented yet. The alert rule is loaded
+# against the reserved wiremind_rate_limited_requests_total metric and cannot
+# fire from live traffic.
+curl -s http://localhost:9091/api/v1/rules | grep WiremindRateLimitSpike
+# After rate limiting lands, generate requests until 429 with Retry-After
+# appears, then verify allowed/limited request metrics and alerts.
 
 # Delivery failure, missing artifact, rejected HITL, or connector retry
 curl -s http://localhost:8765/api/v1/jobs/<job_id>/delivery
@@ -595,11 +673,31 @@ curl -X PATCH http://localhost:8765/api/v1/jobs/<job_id>/delivery \
 curl -X POST http://localhost:8765/api/v1/jobs/<job_id>/delivery/attempts \
   -H "Content-Type: application/json" \
   -d '{"channel":"email","status":"retry_scheduled","workflow_run_id":"n8n-drill","error":"rate_limited","duration_ms":100}'
+curl -s http://localhost:9091/api/v1/alerts | grep WiremindDeliveryFailures
+
+# Provider budget exhaustion placeholder
+# O5 records local Python budget_exhausted events, but provider runtime config
+# and Prometheus-exported AI cost metrics are not implemented yet. The alert
+# rule is loaded against the reserved wiremind_ai_budget_exhausted_total metric.
+curl -s http://localhost:9091/api/v1/rules | grep WiremindAIBudgetExhaustionSpike
+# Until runtime export exists, use local pytest coverage as the executable check:
+cd python
+python -m pytest tests/test_ai_observability.py -v
 ```
 
-Auth/rate-limit alerts are intentionally deferred until Phase 9A auth/rate
-limiting exists. Delivery alert rules remain O8 operations work on top of the
-O7 delivery state and metrics contract.
+Known local smoke blockers and boundaries:
+
+- `go test ./...` can fail before tests start when local `libpcap` headers are
+  absent; install `libpcap-dev` or use package-level tests that avoid live capture.
+- Live Sentry test capture needs target-environment `SENTRY_ENABLED=true` and
+  `SENTRY_DSN`. Unit tests use fake transports and should not call Sentry.
+- Provider budget exhaustion has a documented operations path, but executable
+  runtime drills require future provider config and Prometheus-exported cost
+  metrics from [AI_COSTING.md](AI_COSTING.md#phase-c3---cost-observability).
+- Auth and rate-limit smoke drills are placeholders until Phase 9A implements
+  those features and metrics.
+- Pyroscope is provisioned as a UI/datasource baseline; continuous profile
+  ingestion remains future work.
 
 ---
 

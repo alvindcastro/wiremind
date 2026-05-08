@@ -222,14 +222,14 @@ Owner profiles: Agent 4 Runtime and Observability, Agent 1 Go Core Backend, Agen
 - [x] O5 AI observability: finding envelope, agent trace recorder, tool-call telemetry, evals, RAG metrics, cost, fallback metadata, calibration metrics, and AI Sentry context helpers.
 - [x] O6 Profiling/resource visibility: gated Go pprof, separate worker profiling listener, Pyroscope/cAdvisor provisioning, resource dashboard, and safe profiling docs are implemented. Prometheus-exported LLM token/spend panels remain blocked on future Python cost metric export.
 - [x] O7 Delivery/workflow observability: workflow run IDs, delivery attempts, HITL state, artifact paths, delivery metrics.
-- [ ] O8 Smoke/operations: exact health/metrics/logs/tracing/dashboard/failure-drill commands.
+- [x] O8 Smoke/operations: exact health/metrics/logs/tracing/dashboard/failure-drill commands, O8 alert names, dashboard panel expectations, and known local blockers are documented.
 
 Required checks:
 
-- [ ] Follow the per-phase checks in `docs/OBSERVABILITY_ROADMAP.md`.
+- [x] Follow the per-phase checks in `docs/OBSERVABILITY_ROADMAP.md`.
 - [ ] `go test ./internal/api ./internal/queue ./config` for Go runtime observability changes.
 - [ ] `cd python && python -m pytest tests/ -v` for Python AI observability changes.
-- [ ] `docker compose config` and documented smoke checks for compose/dashboard/provisioning changes.
+- [x] `docker compose config` and documented smoke checks for compose/dashboard/provisioning changes.
 
 Docs to update:
 
