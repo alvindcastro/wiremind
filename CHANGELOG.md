@@ -2,6 +2,57 @@
 
 ## Unreleased
 
+### 2026-05-08 - O5 AI Observability And Quality
+
+What:
+- Implemented the O5 Python AI observability baseline with normalized finding/verdict envelopes, raw and calibrated confidence fields, evidence refs, MITRE refs, tool trace summaries, and critique status.
+- Added deterministic agent trace recorder events for reason, tool call, observation, decision, finding emission, errors, and budget exhaustion.
+- Added tool-call observability for allow/deny decisions, argument validation failures, latency, result size, API error class, and nested Go API shape warnings.
+- Added local finding-quality, RAG, confidence calibration, cost/budget, fallback metadata, and low-cardinality in-process cost metric helpers.
+- Wired specialists, orchestrator state, correlation, reporting, tool registry, Python logging fields, CLI finding logs, and AI Sentry context helpers to the O5 contract while preserving legacy finding fields.
+- Updated specialist and E2E fixtures to use nested Go API wrappers.
+- Documented remaining O5 boundaries: live provider calls, env-backed pricing catalogs, durable API/UI run history, report cost sections, and Prometheus/Grafana AI cost panels remain future work.
+
+Where:
+- `python/src/wiremind/ai_observability.py`
+- `python/src/wiremind/state.py`
+- `python/src/wiremind/agents/specialists.py`
+- `python/src/wiremind/agents/orchestrator.py`
+- `python/src/wiremind/agents/correlation.py`
+- `python/src/wiremind/agents/reporting.py`
+- `python/src/wiremind/tools/base.py`
+- `python/src/wiremind/logger.py`
+- `python/src/wiremind/main.py`
+- `python/tests/test_ai_observability.py`
+- `python/tests/test_specialists.py`
+- `python/tests/test_e2e.py`
+- `docs/OBSERVABILITY_ROADMAP.md`
+- `docs/AI_COSTING.md`
+- `docs/CODEX_PHASE_CHECKLISTS.md`
+- `docs/PHASE3.md`
+- `docs/AI_ROADMAP.md`
+- `docs/ARCHITECTURE.md`
+- `docs/RUNBOOK.md`
+- `docs/PHASE8.md`
+- `docs/PHASE9.md`
+- `docs/CODEX_AGENTS.md`
+- `CHANGELOG.md`
+
+When:
+- 2026-05-08
+
+Why:
+- O5 required AI findings to be explainable, measurable, cost-visible, and safe to inspect before adding more LLM autonomy.
+- Operators needed run/finding correlation, redacted trace events, local quality metrics, budget exhaustion metadata, and fallback/cost visibility without live LLM, Sentry, ChromaDB cloud, or network calls.
+- Python specialists and E2E tests needed to stay aligned with the nested Go API wrapper contract.
+
+How:
+- Ran parallel Codex explorer agents to inspect Python AI seams and documentation sync points.
+- Added failing pytest coverage for the finding envelope, trace recorder, tool observability, quality/RAG/calibration evals, cost budget events, low-cardinality cost metrics, nested specialist fixtures, and nested E2E fixtures before implementation.
+- Implemented a focused `ai_observability` module and adapted existing specialists/tools instead of rewriting the LangGraph flow.
+- Preserved legacy finding fields for correlation/reporting compatibility while adding O5 envelope fields.
+- Syntax-checked touched Python files with `python3 -m py_compile`, installed temporary test dependencies under `/tmp/wiremind-o5-deps`, and ran the full Python pytest suite.
+
 ### 2026-05-08 - O4 Distributed Tracing
 
 What:

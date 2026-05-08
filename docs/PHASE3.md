@@ -47,6 +47,12 @@ This phase focuses on the integration of Large Language Models (LLMs) and LangGr
   - Added `python/src/wiremind/tracing.py` for env-driven OTLP export and in-memory exporter tests.
   - The Python client injects W3C trace headers into Go API calls.
   - Orchestrator, specialist agents, tools, RAG lookup, and report generation now emit spans with run/job/agent/finding metadata and no raw query text.
+- [x] **Step 19: O5 AI Observability Contract**
+  - Added `python/src/wiremind/ai_observability.py` with normalized finding/verdict envelopes, evidence refs, MITRE refs, raw and calibrated confidence fields, tool trace summaries, critique status, and deterministic agent trace events.
+  - Specialist findings now preserve nested Go API wrapper fixtures and include `run_id`, `trace_id`, `finding_id`, `raw_confidence`, evidence refs, MITRE refs, and critique status while keeping legacy fields such as `confidence` for existing correlation/reporting paths.
+  - Added tool-call observability for allow/deny decisions, argument validation failures, latency, result size, API error class, and nested-shape warnings.
+  - Added local deterministic quality, RAG, cost/budget, fallback metadata, and confidence calibration evaluators without live LLM, Sentry, ChromaDB cloud, or network calls.
+  - Added AI Sentry context helpers for run, job, agent, trace, provider, budget state, tool name, and redacted evidence counts.
 
 #### 🏁 Phase 3.5: AI Integration Verification & End-to-End Tests
 - [x] **Step 12: AI Forensics Entry Point**
@@ -79,3 +85,4 @@ This phase focuses on the integration of Large Language Models (LLMs) and LangGr
 - **Human-in-the-Loop:** Interactive CLI/UI for steering agent investigations.
 - **Multimodal Analysis:** Analyzing screenshots of malicious payloads or PCAP-to-Image visualizations.
 - **Provider Fallback Tracing:** Add provider fallback spans once model-provider fallback runtime exists.
+- **Provider Fallback Runtime:** O5 records fallback metadata, retry count, terminal provider, quality delta, and cost delta; live multi-provider routing remains future work.

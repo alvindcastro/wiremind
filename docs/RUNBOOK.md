@@ -289,27 +289,36 @@ python -m wiremind.main --url http://localhost:8765
 
 The orchestrator dispatches to DNS, TLS, HTTP, Lateral Movement, and Beaconing specialists, then produces a correlated report.
 
-### Planned AI Budget Controls
+### AI Budget And Quality Observability
 
-AI costing is planned but not implemented yet. The canonical design is
-[AI_COSTING.md](AI_COSTING.md), and future code tasks must use fake providers and
-failing tests before live model wiring.
+O5 adds local deterministic AI observability scaffolding. The canonical cost
+design remains [AI_COSTING.md](AI_COSTING.md), and future live provider work must
+still use fake providers and failing tests before networked model wiring.
 
-Planned operator behavior:
+Implemented local behavior:
 
-- If a provider/model has no pricing entry, production-like runs should fail
-  closed before making the call.
-- If the remaining run, agent, call, or job budget is insufficient, the
-  orchestrator should skip optional model work and emit structured
-  `budget_exhausted` metadata.
-- Deterministic parser, enrichment, IOC, beacon, and heuristic findings should
-  remain available even when model-backed reasoning is skipped.
-- Cost logs and reports should show provider, model, purpose, prompt tokens,
-  completion tokens, estimated cost, actual cost, pricing version, budget
-  remaining, skipped-call reason, and fallback reason without raw prompts or raw
-  packet evidence.
+- Specialist findings are normalized with `run_id`, `trace_id`, `finding_id`,
+  raw confidence, optional calibrated confidence, evidence refs, MITRE refs,
+  tool trace summary, and critique status.
+- Agent traces record ordered `reason`, `tool_call`, `observation`, `decision`,
+  `finding_emitted`, `error`, and `budget_exhausted` events with redaction.
+- Tool calls record allow/deny decisions, argument validation failures, latency,
+  result size, API error class, and nested-shape warnings.
+- The local budget ledger can reserve estimated spend, reconcile actual spend,
+  fail closed on over-budget or unknown-pricing fake-provider calls, and emit
+  `budget_available`, `reserved`, `reconciled`, `budget_exhausted`,
+  `unknown_pricing`, and `incomplete_usage` events.
+- Cost records include provider, model, purpose, prompt tokens, completion
+  tokens, cached tokens, estimated cost, actual cost, pricing version, budget
+  remaining, skipped-call reason, fallback reason, retry count, terminal
+  provider, quality delta, and cost delta without raw prompts or packet
+  evidence.
+- Local eval helpers cover finding precision/recall, severity correctness,
+  evidence completeness, MITRE mapping correctness, duplicate rate,
+  false-positive suppression impact, RAG recall@k/MRR/empty-store behavior, and
+  confidence calibration Brier score/ECE.
 
-Planned configuration names:
+Reserved future configuration names:
 
 ```bash
 WIREMIND_AI_PRICING_FILE=config/ai_pricing.yaml
@@ -319,8 +328,8 @@ WIREMIND_AI_MAX_ESTIMATED_COST_PER_RUN=5.00
 WIREMIND_AI_UNKNOWN_PRICE_POLICY=deny
 ```
 
-These variables are reserved planning names; do not rely on them until a future
-TDD implementation task lands.
+These variables are still reserved planning names; O5 implements the Python
+ledger and telemetry records, not env/config loading or live provider routing.
 
 ---
 
@@ -431,6 +440,11 @@ curl -s "http://localhost:16686/api/services"
 
 # Compose config sanity
 docker compose config
+
+# O5 Python AI observability tests
+cd python
+python -m pytest tests/test_ai_observability.py tests/test_specialists.py tests/test_e2e.py -v
+python -m pytest tests/ -v
 ```
 
 O2 dashboards are provisioned into the Grafana `Wiremind` folder:
@@ -448,13 +462,13 @@ Initial SLO targets live in [OBSERVABILITY_SLOS.md](OBSERVABILITY_SLOS.md).
 Expected observability hardening over time:
 
 - `/health` now exposes O1 component health for Postgres, Redis, workers, queue depth, disk, and aggregate `up|degraded|down` status. Future health work should extend this contract rather than replacing it.
-- `/metrics` now includes job, queue, worker, parser, enrichment, dependency, threat-intel cache, and SSE metrics without high-cardinality labels such as `job_id`. Auth/rate, delivery, and AI-agent runtime metrics remain future O2/O5/O7 follow-up because those runtime features are not implemented yet.
+- `/metrics` now includes job, queue, worker, parser, enrichment, dependency, threat-intel cache, and SSE metrics without high-cardinality labels such as `job_id`. O5 AI cost metrics currently exist as low-cardinality Python in-process records; Prometheus/Grafana AI cost panels remain future integration work.
 - `/api/v1/jobs/{id}/stream` currently emits raw `Job` snapshots as data-only SSE frames; typed progress event names and percent-complete fields are future telemetry work.
-- Go API and worker logs are JSON records with `request_id`, `trace_id`, `job_id`, `worker_id`, route, method, status, latency, stage, packet/flow counts, and error class where those fields apply. Python `structlog` has compatible redaction and context helpers; `run_id` wiring through agent runs remains O5 work.
+- Go API and worker logs are JSON records with `request_id`, `trace_id`, `job_id`, `worker_id`, route, method, status, latency, stage, packet/flow counts, and error class where those fields apply. Python `structlog` has compatible redaction, agent `run_id`, finding, provider/model, budget, and tool context fields.
 - Loki/Promtail uses Docker stdout discovery through `/var/run/docker.sock` for the `forensics`, `worker`, and `agents` services. The mounted `./logs` directory is not the canonical Loki ingestion path.
 - Jaeger should show O4 job traces across API, queue, worker, parser, enrichment, persistence, and Python agents when `OTEL_ENABLED=true`; n8n delivery trace handoff remains future O7 work.
 - Grafana dashboards, datasource provisioning, and Prometheus alert rules are source-controlled; production readiness still requires compose-level smoke evidence in the target environment.
-- API panic and worker failure Sentry capture are covered by fake-transport tests. Live Sentry delivery still requires `SENTRY_ENABLED=true` and `SENTRY_DSN`; AI provider budget-exhaustion drills remain placeholders until O5/C3 cost telemetry lands.
+- API panic and worker failure Sentry capture are covered by fake-transport tests. Live Sentry delivery still requires `SENTRY_ENABLED=true` and `SENTRY_DSN`; O5 adds AI Sentry context helpers for run, job, agent, trace, provider, budget state, tool name, and redacted evidence count.
 
 ### O2 Alert Triage
 

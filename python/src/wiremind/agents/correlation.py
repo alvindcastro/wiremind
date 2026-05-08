@@ -44,7 +44,7 @@ class AttackChainConstructor:
                 source_ip=finding.get("source_ip"),
                 dest_ip=finding.get("dest_ip"),
                 description=finding.get("description", ""),
-                mitre_attack_id=finding.get("mitre_attack_id"),
+                mitre_attack_id=finding.get("mitre_attack_id") or self._first_mitre_ref(finding),
                 severity=finding.get("severity", "low"),
                 finding_ref=i
             )
@@ -74,6 +74,15 @@ class AttackChainConstructor:
             "BeaconingAgent": "COMMAND_AND_CONTROL"
         }
         return mapping.get(agent, "UNKNOWN_ACTIVITY")
+
+    def _first_mitre_ref(self, finding: Dict[str, Any]) -> Optional[str]:
+        refs = finding.get("mitre_refs") or []
+        if not refs:
+            return None
+        first = refs[0]
+        if isinstance(first, dict):
+            return first.get("technique_id")
+        return getattr(first, "technique_id", None)
 
     def _should_link(self, n1: AttackChainNode, n2: AttackChainNode) -> bool:
         # Link if they share an IP (source or dest)

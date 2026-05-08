@@ -22,7 +22,7 @@ class SummaryGenerator:
             ]
         
             # Max severity
-            severities = [n.severity for n in chain.nodes]
+            severities = [n.severity.lower() for n in chain.nodes]
             max_severity = "low"
             if "critical" in severities:
                 max_severity = "CRITICAL"

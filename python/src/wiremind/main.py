@@ -31,7 +31,15 @@ async def run_analysis(base_url: str):
             severity = finding.get('severity', 'UNKNOWN')
             agent = finding.get('agent', 'Unknown')
             description = finding.get('description', 'No description')
-            logger.info("finding_detected", severity=severity, agent=agent, description=description)
+            logger.info(
+                "finding_detected",
+                run_id=final_state.get("run_id"),
+                finding_id=finding.get("finding_id"),
+                severity=severity,
+                agent=agent,
+                description=description,
+                budget_state=(final_state.get("cost_summary") or {}).get("budget_state"),
+            )
             
     except Exception as e:
         logger.error("analysis_failed", error=str(e))

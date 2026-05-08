@@ -25,12 +25,12 @@ roadmap, TDD gates, and future prompts live in
 
 ### 👁️ Observability & Monitoring
 - [x] **Step 7: Basic Health Checks** — `/health` endpoint checking API status and PostgreSQL state when enabled.
-- [x] **Step 8: Logging library baseline** — Go containers now use JSON `slog` with shared redaction, API/worker correlation fields, and Python `structlog` redaction/context helpers; Python agent `run_id` wiring remains O5 work.
+- [x] **Step 8: Logging library baseline** — Go containers now use JSON `slog` with shared redaction, API/worker correlation fields, and Python `structlog` redaction/context helpers; O5 adds Python agent `run_id`, finding, provider/model, budget, and tool context fields.
 - [x] **Step 9: Prometheus Metrics** — `/metrics` endpoint for low-cardinality API, job, queue, parser, enrichment, dependency, threat-intel cache, and SSE metrics.
 - [x] **Step 10: Jaeger and OpenTelemetry tracing** — Compose exposes Jaeger/OTLP ports; O4 now exports application spans across Go API/queue/worker and Python agents. Delivery handoff spans remain O7 work.
 - [x] **Step 11: OpenAPI/Swagger Specification** — Defined `docs/openapi.yaml` for all API endpoints. ✓
 - [x] **Step 24: SSE Progress Streaming** — Real-time status updates for long-running jobs. ✓
-- [x] **Step 12: Sentry SDK/config baseline** — SDK/config wiring exists; O3 adds fake-transport-tested API panic capture, worker failure capture, stable fingerprints, and redaction. AI agent context capture remains O5 work.
+- [x] **Step 12: Sentry SDK/config baseline** — SDK/config wiring exists; O3 adds fake-transport-tested API panic capture, worker failure capture, stable fingerprints, and redaction. O5 adds AI Sentry context helpers for run, job, agent, trace, provider, budget state, tool name, and redacted evidence counts.
 - [x] **Step 20: Grafana service baseline** — Compose includes Grafana with O2 source-controlled datasource and dashboard provisioning.
 - [ ] **Step 23: Continuous Profiling (Pyroscope)** — Real-time performance profiling for Go and Python.
 
@@ -40,7 +40,7 @@ roadmap, TDD gates, and future prompts live in
 - [x] **O2: Metrics, dashboards, alerts, and SLOs** — added Go runtime metrics, Prometheus alert rules, Grafana provisioning/dashboards, and initial SLO docs. Auth/rate, delivery, and AI runtime metrics remain future feature-specific work.
 - [ ] **O3: Logs, correlation, audit, and Sentry** — core API/worker logging, correlation, Docker stdout Loki ingestion config, redaction, and Sentry capture are implemented; auth audit and AI agent/run context remain feature-dependent follow-up work.
 - [x] **O4: Distributed tracing** — trace API → queue → worker → parser/enrichment → persistence → Python agents. Delivery handoff spans remain blocked until the O7 delivery contract exists.
-- [ ] **O5: AI observability and quality** — add agent traces, eval metrics, token/cost telemetry, fallback visibility, and confidence calibration; cost policy is detailed in [AI_COSTING.md](AI_COSTING.md).
+- [x] **O5: AI observability and quality** — added normalized finding envelopes, deterministic agent traces, tool-call telemetry, local eval metrics, token/cost telemetry scaffolding, fallback metadata, confidence calibration metrics, and AI Sentry context helpers; cost policy is detailed in [AI_COSTING.md](AI_COSTING.md).
 - [ ] **O6: Profiling and resource visibility** — gate pprof/Pyroscope and document safe profiling.
 - [ ] **O7: Delivery observability** — track n8n workflow runs, HITL decisions, delivery attempts, artifacts, and failures.
 - [ ] **O8: Smoke and operations** — add exact smoke checks and failure drills.
@@ -67,14 +67,14 @@ roadmap, TDD gates, and future prompts live in
 - **Runtime metrics**: O2 records API request count/duration; job submitted, claimed, started, completed, and failed events; parser packets, bytes, flows, protocol packet/event counts, and duration; enrichment record counts and duration; queue depth, in-flight, retry, dead-letter, oldest job age, active workers, and stale workers; dependency latency/errors; threat-intel cache hit/miss; and SSE stream activity, duration, events, disconnects, and errors.
 - **Provisioning**: Prometheus loads `deploy/prometheus/rules/wiremind-alerts.yml`; Grafana loads Prometheus/Loki datasources and dashboards from `deploy/grafana/`.
 - **SLOs**: Initial API availability, job completion success, queue latency, parse throughput, agent/report latency, and delivery completion targets live in [OBSERVABILITY_SLOS.md](OBSERVABILITY_SLOS.md).
-- **Remaining O2 boundaries**: retry/dead-letter transition counters need durable queue semantics; auth/rate metrics need Phase 9A auth and rate limiting; delivery metrics need O7 delivery state; AI runtime panels remain empty until O5 adds Python agent metrics.
+- **Remaining O2 boundaries**: retry/dead-letter transition counters need durable queue semantics; auth/rate metrics need Phase 9A auth and rate limiting; delivery metrics need O7 delivery state; AI runtime panels need future Prometheus/Grafana wiring for the O5 Python cost/eval records.
 
 ### Logs, Correlation, Loki, And Sentry
 - **Go log format**: `forensics`, `worker`, and CLI paths use JSON `slog` with redaction for full PCAP paths, API keys, tokens, passwords, secrets, payloads, and raw evidence fields.
 - **Correlation**: API middleware emits `X-Request-ID` and `X-Trace-ID`, logs request method/route/status/latency, and propagates IDs into Redis queue payloads. Workers include those IDs plus `job_id`, `worker_id`, stage, packet/flow counts, and error class.
 - **Loki path**: Promtail uses Docker stdout discovery via `/var/run/docker.sock` and keeps `forensics`, `worker`, and `agents` logs. Mounted `./logs` files are not the canonical Loki source.
 - **Sentry**: API panics and worker job failures are captured with stable fingerprints and redacted context using fake-transport-tested helpers.
-- **Remaining O3 boundaries**: auth audit logs require Phase 9A auth; Python orchestrator/specialist `run_id` and AI Sentry context require the O5 AI run/finding contract.
+- **Remaining O3 boundaries**: auth audit logs require Phase 9A auth; O5 provides Python orchestrator/specialist `run_id` fields and AI Sentry context helpers, but live Sentry delivery still requires deployment config.
 
 ### Distributed Tracing (OpenTelemetry)
 Trace the lifecycle of a `job_id`:
@@ -96,6 +96,22 @@ Remaining boundaries:
 - Redis ack/fail/retry/dead-letter spans require future durable queue semantics.
 - Provider fallback spans require future model-provider fallback runtime.
 - n8n workflow handoff spans require the O7 delivery workflow contract.
+
+### AI Observability And Quality
+- **Finding envelope**: specialists normalize findings with `trace_id`,
+  `run_id`, `job_id`, `agent`, `finding_id`, severity, raw confidence,
+  optional calibrated confidence, evidence refs, MITRE refs, tool trace summary,
+  and critique status.
+- **Agent trace**: Python records deterministic `reason`, `tool_call`,
+  `observation`, `decision`, `finding_emitted`, `error`, and
+  `budget_exhausted` events with redacted payload summaries.
+- **Quality and cost**: local evaluators cover finding precision/recall, evidence
+  completeness, MITRE correctness, duplicate rate, false-positive suppression
+  impact, RAG recall@k/MRR, Brier score, ECE, token/cost records, budget state
+  events, and fallback metadata.
+- **Remaining O5 boundaries**: live provider calls, env-backed pricing catalogs,
+  durable API/UI run history, report cost sections, and Prometheus/Grafana AI
+  cost panels remain future work.
 
 ### Refined Caching
 Current Threat Intel cache is in-memory.
@@ -138,3 +154,4 @@ Correlating fragmented observations into unified entities.
 17. **O2 Metrics, Dashboards, Alerts, and SLOs** (runtime metrics, Prometheus rules, Grafana provisioning, SLO docs)
 18. **O3 Core Logging and Error Reporting** (JSON logs, API/worker correlation, Docker stdout Promtail config, redaction, API panic and worker failure Sentry capture)
 19. **O4 Distributed Tracing** (OpenTelemetry config, W3C queue propagation, Go API/worker spans, Python agent/RAG/report spans, Jaeger OTLP export)
+20. **O5 AI Observability And Quality** (normalized finding envelope, deterministic agent trace recorder, tool-call telemetry, local quality/RAG/cost/calibration evaluators, fallback metadata, and AI Sentry context helpers)

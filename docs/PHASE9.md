@@ -143,17 +143,17 @@ must use fake providers first and follow [TDD_RULES.md](TDD_RULES.md).
 
 ### Tasks
 
-- [ ] **LLM cost controls** — provider-neutral pricing catalog, budget config, pre-call estimation, hard caps before each model call, and structured `budget_exhausted` metadata
+- [ ] **LLM cost controls** — O5 implements provider-neutral cost records, local budget ledger behavior, pre-call budget denial for fake providers, and structured `budget_exhausted` metadata; pricing catalog/config loading and live provider enforcement remain future work.
   - Pricing catalog: provider, model, currency, unit size, input/output token rates, optional cached-token rates, fixed call cost, and effective date
   - Budget scopes: per call, per agent, per run, per job, and future daily/monthly operator limits
   - Guard behavior: fail closed on unknown pricing, skip optional critique/fallback calls when budget is exhausted, preserve deterministic findings
   - Accounting: reconcile estimated cost with provider-reported usage from fake-provider tests before live provider wiring
   - Observability: expose selected provider, model, prompt tokens, completion tokens, estimated cost, actual cost, budget remaining, skipped-call reason, fallback reason, and pricing version
 - [ ] **Analyst feedback loop** — HITL corrections fed back into ChromaDB as negative examples
-- [ ] **False positive suppression** — agent confidence scores adjusted based on historical accuracy per rule
-- [ ] **Multi-LLM fallback** — GPT-4o as fallback when Claude API is unavailable; `LLM_PROVIDER` env var
+- [ ] **False positive suppression** — O5 adds local false-positive suppression impact metrics; runtime adjustment based on historical accuracy per rule remains future work.
+- [ ] **Multi-LLM fallback** — O5 records fallback reason, retry count, terminal provider, quality delta, and cost delta; live fallback routing and `LLM_PROVIDER` env handling remain future work.
 - [ ] **MITRE ATT&CK Navigator export** — generate `layer.json` files importable into ATT&CK Navigator
-- [ ] **Confidence calibration** — Platt scaling on agent confidence scores using labelled investigation history
+- [ ] **Confidence calibration** — O5 preserves raw versus calibrated confidence and reports Brier score/ECE; Platt scaling over labelled investigation history remains future work.
 - [ ] **Agent self-critique** — add a "red-team" LLM pass that challenges each finding before reporting
 
 AI observability details are tracked in [OBSERVABILITY_ROADMAP.md](OBSERVABILITY_ROADMAP.md#o5---ai-observability-and-quality).

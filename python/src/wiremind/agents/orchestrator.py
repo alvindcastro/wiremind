@@ -9,6 +9,7 @@ from wiremind.agents.correlation import AttackChainConstructor
 from wiremind.agents.reporting import SummaryGenerator
 from wiremind.knowledge.consultant import SecurityConsultant
 from wiremind import tracing
+from wiremind.ai_observability import attach_sentry_ai_context
 
 class Orchestrator:
     """
@@ -137,12 +138,20 @@ class Orchestrator:
                 summary=""
             )
         initial_state.setdefault("run_id", str(uuid.uuid4()))
+        initial_state.setdefault("agent_trace", [])
+        initial_state.setdefault("cost_summary", {})
         
         with tracing.start_span("orchestrator_run", {
             "run.id": initial_state.get("run_id"),
             "job.id": initial_state.get("job_id"),
             "trace.id": initial_state.get("trace_id"),
         }) as span:
+            attach_sentry_ai_context(
+                run_id=initial_state.get("run_id"),
+                job_id=initial_state.get("job_id"),
+                trace_id=initial_state.get("trace_id"),
+                agent="orchestrator",
+            )
             # Initial data fetch
             if not initial_state.get("flows"):
                 try:

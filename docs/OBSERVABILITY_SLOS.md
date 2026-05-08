@@ -65,15 +65,17 @@ Signals:
 
 ## Agent And Report Latency
 
-Target: AI agent and report latency dashboards exist as starter panels, with
-runtime metrics to be wired during O5 AI observability.
+Target: AI agent and report latency dashboards exist as starter panels. O5 now
+provides local Python finding, cost, RAG, quality, and calibration records; a
+future Prometheus integration should export those records into dashboard panels.
 
 Planned signals:
 - `wiremind_ai_agent_duration_seconds`
 - `wiremind_ai_findings_total`
 - `wiremind_ai_budget_exhausted_total`
 
-Boundary: these panels may be empty until O5 adds Python agent metrics.
+Boundary: these panels may be empty until the O5 Python records are wired into
+Prometheus/Grafana.
 
 ## Delivery Completion
 

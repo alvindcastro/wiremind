@@ -149,6 +149,27 @@ injects W3C trace headers into Go API calls, the orchestrator records
 `tool_call` spans, and RAG queries record `rag_lookup` spans without storing raw
 query text.
 
+O5 AI observability lives in `python/src/wiremind/ai_observability.py`. It
+defines the normalized finding/verdict envelope used by specialists:
+`trace_id`, `run_id`, `job_id`, `agent`, `finding_id`, severity, raw confidence,
+optional calibrated confidence, evidence refs, MITRE refs, tool trace summary,
+and critique status. The adapter preserves legacy fields such as `confidence`,
+`type`, `description`, `src_ip`, and `dest_ip` so correlation and reporting
+continue to work while the richer contract is adopted.
+
+The O5 agent trace recorder appends deterministic `reason`, `tool_call`,
+`observation`, `decision`, `finding_emitted`, `error`, and `budget_exhausted`
+events to `ForensicsState.agent_trace` with monotonic sequence numbers and
+redacted payload summaries. The tool decorator records allow/deny decisions,
+argument validation failures, latency, result size, API error class, and
+nested-shape warnings without using raw packet payloads or full PCAP paths.
+
+O5 also adds local deterministic quality helpers for finding precision/recall,
+severity correctness, evidence completeness, MITRE mapping correctness,
+duplicate rate, false-positive suppression impact, RAG recall@k/MRR/empty-store
+behavior, and confidence calibration metrics. These are local test/runtime
+helpers, not external RAGAS or Vertex AI Evaluation integrations.
+
     | Agent | API endpoint | Key fields read |
     |---|---|---|
     | `DNSAgent` | `/api/v1/dns` | `event.questions[].name`, `event.rcode` |
@@ -164,23 +185,34 @@ query text.
     - `LateralMovementAgent`: Internal RFC1918→RFC1918 flows on SMB/RPC ports (445/135/139), IOC-matched destination IPs.
     - `BeaconingAgent`: Flows flagged `is_beacon=true` by the Go engine; confidence derived from `beacon_jitter` (lower jitter = more regular = higher confidence).
 
-### Planned AI Cost Accounting
+### AI Cost Accounting
 
 The current specialists are mostly deterministic heuristics over Go API data.
-Future model-backed reasoning, RAG, critique, report, and fallback calls must use
-the provider-neutral cost plan in [AI_COSTING.md](AI_COSTING.md).
+O5 adds local provider-neutral cost telemetry scaffolding in Python. Future
+model-backed reasoning, RAG, critique, report, and fallback calls must continue
+to use the provider-neutral cost plan in [AI_COSTING.md](AI_COSTING.md).
 
-Planned boundaries:
+Implemented O5 boundaries:
 
-- The Python runtime estimates token and cost impact before each provider call.
-- Pricing is loaded from config or a versioned catalog by provider, model,
-  currency, unit size, and effective date instead of hardcoded vendor prices.
-- Budget guards fail closed before network access when pricing is unknown or the
-  run, agent, call, or job budget is exhausted.
-- Provider usage is reconciled after successful calls and summarized by run,
-  job, agent, provider, model, and purpose.
-- Cost telemetry must avoid raw prompts, raw packet payloads, secrets, full PCAP
-  paths, and high-cardinality metric labels.
+- The Python `BudgetLedger` reserves estimated spend, emits
+  `budget_available`, `reserved`, `reconciled`, `budget_exhausted`,
+  `unknown_pricing`, and `incomplete_usage` events, and fails closed for
+  over-budget or unknown-pricing fake-provider calls.
+- Cost records include provider, model, model tier, purpose, prompt tokens,
+  completion tokens, cached tokens, estimated cost, actual cost, pricing
+  version, budget remaining, skipped-call reason, fallback reason, retry count,
+  terminal provider, quality delta, and cost delta.
+- The local cost metrics recorder uses low-cardinality labels:
+  provider, model tier, agent class, and purpose. It deliberately excludes
+  `job_id`, raw IPs, domains, paths, prompts, and packet evidence.
+- AI Sentry context helpers attach run, job, agent, trace, provider, budget
+  state, tool name, and redacted evidence counts.
+
+Remaining boundaries:
+
+- Pricing catalog/config loading, live provider calls, durable Postgres/API
+  cost history, report/UI exposure, and Grafana/Prometheus AI cost panels remain
+  future work.
 
 ---
 

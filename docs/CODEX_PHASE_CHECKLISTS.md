@@ -189,13 +189,13 @@ Docs to update:
 
 Owner profile: Agent 2 Python AI Agents.
 
-- [ ] Normalized Pydantic finding/verdict contract.
-- [ ] Deterministic ReAct loops with max-iteration guards and trace persistence.
-- [ ] Tool registry, typed arguments, denied/unknown tools, and unsupported deep-dive tools.
-- [ ] RAG evaluation harness with local deterministic metrics.
-- [ ] LLM cost controls and budget-exhausted metadata; detailed work is split in Phase 8B and `docs/AI_COSTING.md`.
-- [ ] Analyst feedback, false positive suppression, and confidence calibration.
-- [ ] Multi-LLM fallback, self-critique, and ATT&CK Navigator export.
+- [x] Normalized Pydantic finding/verdict contract.
+- [ ] Deterministic ReAct loops with max-iteration guards. O5 adds deterministic trace-event persistence, but full ReAct loops remain future work.
+- [x] Tool registry, typed arguments, denied/unknown tools, and observable argument validation.
+- [x] RAG evaluation harness with local deterministic metrics.
+- [x] LLM cost controls and budget-exhausted metadata baseline; detailed work is split in Phase 8B and `docs/AI_COSTING.md`.
+- [ ] Analyst feedback and false-positive suppression runtime. O5 adds local false-positive suppression impact and confidence calibration metrics.
+- [ ] Multi-LLM fallback, self-critique, and ATT&CK Navigator export. O5 adds fallback metadata but not live provider fallback.
 - [ ] AI observability details are tracked in `docs/OBSERVABILITY_ROADMAP.md` phase O5.
 
 Required checks:
@@ -219,7 +219,7 @@ Owner profiles: Agent 4 Runtime and Observability, Agent 1 Go Core Backend, Agen
 - [x] O2 Metrics/dashboards/alerts/SLOs: core Go runtime metrics, Prometheus alert rules, Grafana provisioning/dashboards, and SLO docs. Auth/rate, delivery, and AI runtime metrics remain feature-specific follow-up work.
 - [ ] O3 Logs/Sentry/correlation: core API/worker request IDs, trace IDs, job IDs, JSON/container logs, Docker stdout Promtail config, redaction, API panic capture, and worker failure capture are implemented; auth audit logs and AI agent/run Sentry context remain future feature-dependent work.
 - [x] O4 Distributed tracing: API, Redis publish/claim, worker, parser, enrichment, Postgres, Python agents, RAG, tools, and report generation. Durable ack/fail spans, provider fallback spans, and delivery handoff spans remain blocked by future feature contracts.
-- [ ] O5 AI observability: finding envelope, agent trace recorder, tool-call telemetry, evals, RAG metrics, cost, fallback, calibration.
+- [x] O5 AI observability: finding envelope, agent trace recorder, tool-call telemetry, evals, RAG metrics, cost, fallback metadata, calibration metrics, and AI Sentry context helpers.
 - [ ] O6 Profiling/resource visibility: pprof gate, Pyroscope plan, CPU/memory, LLM token budget panels.
 - [ ] O7 Delivery/workflow observability: workflow run IDs, delivery attempts, HITL state, artifact paths, delivery metrics.
 - [ ] O8 Smoke/operations: exact health/metrics/logs/tracing/dashboard/failure-drill commands.
@@ -246,15 +246,15 @@ Owner profiles: Agent 2 Python AI Agents, Agent 4 Runtime and Observability, Age
 
 Canonical plan: `docs/AI_COSTING.md`.
 
-- [ ] Cost contract and policy: define run/job/agent/provider/model/purpose fields, pricing version, budget scopes, redaction rules, and fail-closed behavior.
+- [x] Cost contract and policy: define run/job/agent/provider/model/purpose fields, pricing version, budget scopes, redaction rules, and fail-closed behavior.
 - [ ] Provider-neutral pricing catalog with model, currency, input/output token rates, optional cache token rates, provider fixed call cost, unit size, and effective date.
-- [ ] Budget config: max tokens per call, per agent, and per run; max estimated cost per call/run/job; default fail-closed behavior for unknown pricing.
+- [ ] Budget config: max tokens per call, per agent, and per run; max estimated cost per call/run/job; default fail-closed behavior for unknown pricing. O5 implements ledger behavior; env/config wiring remains future.
 - [ ] Preflight token and cost estimation before model calls, including top-N evidence compaction and deterministic downgrade paths.
-- [ ] Pre-call budget guard that blocks model calls when remaining budget is insufficient and proves no fake provider call occurs.
-- [ ] Actual usage accounting from fake provider responses: prompt tokens, completion tokens, cached tokens, stop reason, retry count, fallback reason, estimate reconciliation, and run totals.
-- [ ] Structured `budget_exhausted` metadata preserved in agent traces, findings, reports, logs, and future API/UI contracts.
-- [ ] Cost telemetry: provider, model, purpose, prompt tokens, completion tokens, estimated cost, actual cost, budget remaining, skipped-call reason, fallback reason, and pricing version.
-- [ ] Provider fallback policy that considers availability, budget ceiling, model capability, explicit fallback reason, and estimated cost delta.
+- [x] Pre-call budget guard that blocks model calls when remaining budget is insufficient and proves no fake provider call occurs.
+- [x] Actual usage accounting from fake provider responses: prompt tokens, completion tokens, cached tokens, retry count, fallback reason, estimate reconciliation, and local run totals. Stop-reason support remains future provider-runtime work.
+- [x] Structured `budget_exhausted` metadata preserved in agent traces, findings, logs, and future API/UI contracts. Report-specific surfacing remains future work.
+- [x] Cost telemetry: provider, model, purpose, prompt tokens, completion tokens, estimated cost, actual cost, budget remaining, skipped-call reason, fallback reason, and pricing version.
+- [ ] Provider fallback policy that considers availability, budget ceiling, model capability, explicit fallback reason, and estimated cost delta. O5 records fallback metadata; live policy/routing remains future.
 - [ ] Report, runbook, dashboard, and delivery guidance for budget exhaustion, skipped AI work, and provider fallback.
 - [ ] Cost optimization backlog: prompt compaction, repeated-context caching, deterministic-first routing, optional critique budgeting, local LLM routing, and cost-per-confirmed-finding metrics.
 

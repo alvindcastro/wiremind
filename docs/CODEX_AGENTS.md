@@ -21,7 +21,7 @@ produce correlated findings and reports.
 
 Current status:
 
-- Complete: Go parser, enrichment, Postgres persistence, Redis jobs, REST API, OpenAPI, Python specialists, orchestration, correlation, reports, ChromaDB, health, core metrics, Grafana provisioning, SSE job streams, O3 core API/worker logging plus Sentry capture, and O4 OpenTelemetry tracing across Go API/worker and Python agent paths. Full AI observability, auth audit, durable queue transition tracing, provider fallback tracing, and delivery observability remain tracked follow-up work.
+- Complete: Go parser, enrichment, Postgres persistence, Redis jobs, REST API, OpenAPI, Python specialists, orchestration, correlation, reports, ChromaDB, health, core metrics, Grafana provisioning, SSE job streams, O3 core API/worker logging plus Sentry capture, O4 OpenTelemetry tracing across Go API/worker and Python agent paths, and O5 local AI observability/quality scaffolding. Auth audit, durable queue transition tracing, live provider fallback routing/tracing, API/UI AI run history, and delivery observability remain tracked follow-up work.
 - In progress: auth, API keys, RBAC, rate limiting, Redis-backed threat intel cache, worker scaling, resource limits, pruning, n8n delivery, and UI phases after core tables.
 - Frontend: detailed plan is `docs/UI_PLAN_WS.md`; the actual React repo is separate as `wiremind-ui`.
 
@@ -90,6 +90,7 @@ Keep in mind:
   - Lateral: `flow.src_ip`, `flow.dst_ip`, `flow.dst_port`, `dst_threat.is_malicious`
   - Beacon: top-level `is_beacon`, `beacon_interval_s`, `beacon_jitter`
 - Keep findings structured with severity, confidence, evidence, and MITRE context.
+- O5 findings should include the normalized envelope fields from `python/src/wiremind/ai_observability.py`: `run_id`, `trace_id`, `finding_id`, raw confidence, optional calibrated confidence, evidence refs, MITRE refs, tool trace summary, and critique status.
 - The knowledge store has a lightweight keyword fallback for local compatibility.
 - Future provider calls, token accounting, fallback, and budget behavior must follow `docs/AI_COSTING.md`.
 

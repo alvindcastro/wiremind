@@ -3,6 +3,12 @@ from wiremind.client import WiremindClient
 from wiremind.state import ForensicsState
 from wiremind.knowledge.consultant import SecurityConsultant
 from wiremind import tracing
+from wiremind.ai_observability import attach_sentry_ai_context, normalize_findings, recorder_from_state
+
+
+def _finish_findings(agent: str, state: ForensicsState, findings: List[Dict[str, Any]], recorder):
+    recorder.decision("emit_findings", {"finding_count": len(findings)})
+    return normalize_findings(findings, state=state, agent=agent, recorder=recorder)
 
 class DNSAgent:
     def __init__(self, client: WiremindClient, consultant: Optional[SecurityConsultant] = None):
@@ -13,8 +19,12 @@ class DNSAgent:
         """
         Analyzes DNS logs for potential threats.
         """
+        recorder = recorder_from_state(state, "DNSAgent")
+        attach_sentry_ai_context(run_id=state.get("run_id"), job_id=state.get("job_id"), trace_id=state.get("trace_id"), agent="DNSAgent")
+        recorder.reason("analyze_dns_records")
         with tracing.start_span("specialist_agent", {"agent": "DNSAgent"}) as span:
             dns_logs = await self.client.get_dns()
+            recorder.observation("dns_records_loaded", {"count": len(dns_logs)})
             findings = []
 
             # API returns EnrichedDNSEvent: {"event": {"questions": [{"name": ...}], "rcode": ..., ...}, ...}
@@ -55,6 +65,7 @@ class DNSAgent:
                     })
 
             span.set_attribute("finding.count", len(findings))
+            findings = _finish_findings("DNSAgent", state, findings, recorder)
             return {"findings": findings}
 
 class TLSAgent:
@@ -66,8 +77,12 @@ class TLSAgent:
         """
         Analyzes TLS handshakes for anomalies.
         """
+        recorder = recorder_from_state(state, "TLSAgent")
+        attach_sentry_ai_context(run_id=state.get("run_id"), job_id=state.get("job_id"), trace_id=state.get("trace_id"), agent="TLSAgent")
+        recorder.reason("analyze_tls_handshakes")
         with tracing.start_span("specialist_agent", {"agent": "TLSAgent"}) as span:
             tls_logs = await self.client.get_tls()
+            recorder.observation("tls_records_loaded", {"count": len(tls_logs)})
             findings = []
 
         # API returns EnrichedTLSEvent: {"event": {"sni": ..., "cipher_suites": [...], ...}, ...}
@@ -103,6 +118,7 @@ class TLSAgent:
                     })
 
             span.set_attribute("finding.count", len(findings))
+            findings = _finish_findings("TLSAgent", state, findings, recorder)
             return {"findings": findings}
 
 class HTTPAgent:
@@ -114,8 +130,12 @@ class HTTPAgent:
         """
         Analyzes HTTP requests for suspicious patterns.
         """
+        recorder = recorder_from_state(state, "HTTPAgent")
+        attach_sentry_ai_context(run_id=state.get("run_id"), job_id=state.get("job_id"), trace_id=state.get("trace_id"), agent="HTTPAgent")
+        recorder.reason("analyze_http_requests")
         with tracing.start_span("specialist_agent", {"agent": "HTTPAgent"}) as span:
             http_logs = await self.client.get_http()
+            recorder.observation("http_records_loaded", {"count": len(http_logs)})
             findings = []
 
         # API returns EnrichedHTTPEvent: {"event": {"user_agent": ..., "host": ..., "method": ..., "url": ...}, ...}
@@ -150,6 +170,7 @@ class HTTPAgent:
                     })
 
             span.set_attribute("finding.count", len(findings))
+            findings = _finish_findings("HTTPAgent", state, findings, recorder)
             return {"findings": findings}
 
 class LateralMovementAgent:
@@ -161,8 +182,12 @@ class LateralMovementAgent:
         """
         Analyzes internal flows for lateral movement signatures.
         """
+        recorder = recorder_from_state(state, "LateralMovementAgent")
+        attach_sentry_ai_context(run_id=state.get("run_id"), job_id=state.get("job_id"), trace_id=state.get("trace_id"), agent="LateralMovementAgent")
+        recorder.reason("analyze_lateral_movement_flows")
         with tracing.start_span("specialist_agent", {"agent": "LateralMovementAgent"}) as span:
             flows = await self.client.get_flows()
+            recorder.observation("flow_records_loaded", {"count": len(flows)})
             findings = []
 
         # API returns EnrichedFlow: {"flow": {"src_ip": ..., "dst_ip": ..., "dst_port": ..., ...}, ...}
@@ -202,6 +227,7 @@ class LateralMovementAgent:
                     })
 
             span.set_attribute("finding.count", len(findings))
+            findings = _finish_findings("LateralMovementAgent", state, findings, recorder)
             return {"findings": findings}
 
 class BeaconingAgent:
@@ -213,8 +239,12 @@ class BeaconingAgent:
         """
         Validates beaconing scores from the Go engine.
         """
+        recorder = recorder_from_state(state, "BeaconingAgent")
+        attach_sentry_ai_context(run_id=state.get("run_id"), job_id=state.get("job_id"), trace_id=state.get("trace_id"), agent="BeaconingAgent")
+        recorder.reason("analyze_beaconing_scores")
         with tracing.start_span("specialist_agent", {"agent": "BeaconingAgent"}) as span:
             flows = await self.client.get_flows()
+            recorder.observation("flow_records_loaded", {"count": len(flows)})
             findings = []
 
         # API returns EnrichedFlow: top-level "is_beacon", "beacon_interval_s", "beacon_jitter"
@@ -240,4 +270,5 @@ class BeaconingAgent:
                     })
 
             span.set_attribute("finding.count", len(findings))
+            findings = _finish_findings("BeaconingAgent", state, findings, recorder)
             return {"findings": findings}
