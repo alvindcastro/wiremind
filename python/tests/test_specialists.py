@@ -23,8 +23,8 @@ def empty_state():
 @pytest.mark.asyncio
 async def test_dns_agent(mock_client, empty_state):
     mock_client.get_dns.return_value = [
-        {"query": "extremelylongdganameprobalytoolong.com", "status": "NOERROR"},
-        {"query": "legit.com", "status": "NXDOMAIN"}
+        {"event": {"questions": [{"name": "extremelylongdganameprobalytoolong.com"}], "rcode": "NOERROR"}},
+        {"event": {"questions": [{"name": "legit.com"}], "rcode": "NXDOMAIN"}}
     ]
     agent = DNSAgent(mock_client)
     result = await agent.run(empty_state)
@@ -36,7 +36,7 @@ async def test_dns_agent(mock_client, empty_state):
 @pytest.mark.asyncio
 async def test_tls_agent(mock_client, empty_state):
     mock_client.get_tls.return_value = [
-        {"sni": "google.com", "cipher_suite": "TLS_RSA_WITH_RC4_128_SHA"}
+        {"event": {"sni": "google.com", "cipher_suites": ["TLS_RSA_WITH_RC4_128_SHA"]}}
     ]
     agent = TLSAgent(mock_client)
     result = await agent.run(empty_state)
@@ -47,7 +47,7 @@ async def test_tls_agent(mock_client, empty_state):
 @pytest.mark.asyncio
 async def test_http_agent(mock_client, empty_state):
     mock_client.get_http.return_value = [
-        {"user_agent": "curl/7.68.0"}
+        {"event": {"user_agent": "curl/7.68.0"}}
     ]
     agent = HTTPAgent(mock_client)
     result = await agent.run(empty_state)
@@ -58,7 +58,7 @@ async def test_http_agent(mock_client, empty_state):
 @pytest.mark.asyncio
 async def test_lateral_movement_agent(mock_client, empty_state):
     mock_client.get_flows.return_value = [
-        {"src_ip": "192.168.1.10", "dest_ip": "10.0.0.5", "dest_port": 445}
+        {"flow": {"src_ip": "192.168.1.10", "dst_ip": "10.0.0.5", "dst_port": 445}}
     ]
     agent = LateralMovementAgent(mock_client)
     result = await agent.run(empty_state)
@@ -70,9 +70,10 @@ async def test_lateral_movement_agent(mock_client, empty_state):
 async def test_beaconing_agent(mock_client, empty_state):
     mock_client.get_flows.return_value = [
         {
-            "src_ip": "1.1.1.1", 
-            "dest_ip": "8.8.8.8", 
-            "enriched": {"beacon": True, "beacon_score": 0.95}
+            "flow": {"src_ip": "1.1.1.1", "dst_ip": "8.8.8.8"},
+            "is_beacon": True,
+            "beacon_interval_s": 60,
+            "beacon_jitter": 0.05
         }
     ]
     agent = BeaconingAgent(mock_client)

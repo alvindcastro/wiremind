@@ -173,7 +173,7 @@ Use the Standard TDD Preamble. Verify or extend Go/runtime health aggregation. F
 ### Observability O2 - Metrics
 
 ```text
-Use the Standard TDD Preamble. Expand Prometheus metrics for Go runtime observability. First add failing prometheus/testutil coverage for job submitted/claimed/started/completed/failed/retried/dead-lettered counters, parse/enrich duration histograms, packet/flow/protocol counters, queue depth gauges, worker count gauges, dependency latency metrics, cache hit/miss metrics, and SSE stream metrics. Then implement scoped collectors without duplicate global registration failures in tests. Run go test ./internal/api ./internal/queue ./internal/worker ./internal/enrichment ./config and go test ./... . Update deploy/prometheus.yml, docs/RUNBOOK.md, and docs/OBSERVABILITY_ROADMAP.md.
+Use the Standard TDD Preamble. Expand Prometheus metrics for Go runtime observability. First add failing prometheus/testutil coverage for job submitted/claimed/started/completed/failed/retried/dead-lettered counters, parse/enrich duration histograms, packet/flow/protocol counters, queue depth gauges, worker count gauges, dependency latency metrics, cache hit/miss metrics, and SSE stream metrics. Then implement scoped collectors without duplicate global registration failures in tests. Run go test ./internal/api ./internal/queue ./cmd/forensics ./internal/enrichment ./config and go test ./... when libpcap headers are available. Update deploy/prometheus.yml, docs/RUNBOOK.md, and docs/OBSERVABILITY_ROADMAP.md.
 ```
 
 ### Observability O2 - Dashboards Alerts SLOs
@@ -197,7 +197,7 @@ Use the Standard TDD Preamble. Extend API/worker Sentry observability. First add
 ### Observability O4 - Go Tracing
 
 ```text
-Use the Standard TDD Preamble. Add OpenTelemetry tracing for the Go API and worker. First add tests with an in-memory exporter proving spans exist for submit_job, redis_publish, worker_consume, parse, enrich, postgres_persist, output_write, and job_complete, with job_id and error status attributes. Then wire configurable OTLP export to Jaeger. Run go test ./internal/api ./internal/queue ./internal/worker ./config and a Jaeger/OTLP compose smoke. Update docs/ARCHITECTURE.md, docs/RUNBOOK.md, and docs/OBSERVABILITY_ROADMAP.md.
+Use the Standard TDD Preamble. Regress OpenTelemetry tracing for the Go API and worker. First add tests with an in-memory exporter proving spans exist for submit_job, redis_publish, worker_consume, parse, enrich, postgres_persist, output_write, and job_complete, with job_id and error status attributes. Then verify configurable OTLP export to Jaeger. Run go test ./internal/api ./internal/queue ./cmd/forensics ./config when libpcap headers are available and a Jaeger/OTLP compose smoke in the target environment. Update docs/ARCHITECTURE.md, docs/RUNBOOK.md, and docs/OBSERVABILITY_ROADMAP.md.
 ```
 
 ### Observability O4 - Python Tracing

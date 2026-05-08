@@ -64,6 +64,13 @@ type SentryConfig struct {
 	Enabled     bool   `yaml:"enabled"`
 }
 
+type TracingConfig struct {
+	Enabled      bool    `yaml:"enabled"`
+	ServiceName  string  `yaml:"service_name"`
+	OTLPEndpoint string  `yaml:"otlp_endpoint"`
+	SampleRatio  float64 `yaml:"sample_ratio"`
+}
+
 type CORSConfig struct {
 	AllowedOrigins []string `yaml:"allowed_origins"` // e.g. ["*"] or ["http://localhost:3000"]
 }
@@ -79,6 +86,7 @@ type Config struct {
 	Postgres       PostgresConfig    `yaml:"postgres"`
 	Redis          RedisConfig       `yaml:"redis"`
 	Sentry         SentryConfig      `yaml:"sentry"`
+	Tracing        TracingConfig     `yaml:"tracing"`
 	CORS           CORSConfig        `yaml:"cors"`
 }
 
@@ -166,6 +174,20 @@ func applyEnvOverrides(cfg *Config) {
 	}
 	if v := os.Getenv("SENTRY_ENABLED"); v != "" {
 		cfg.Sentry.Enabled = (v == "true" || v == "1")
+	}
+	if v := os.Getenv("OTEL_ENABLED"); v != "" {
+		cfg.Tracing.Enabled = (v == "true" || v == "1")
+	}
+	if v := os.Getenv("OTEL_SERVICE_NAME"); v != "" {
+		cfg.Tracing.ServiceName = v
+	}
+	if v := os.Getenv("OTEL_EXPORTER_OTLP_ENDPOINT"); v != "" {
+		cfg.Tracing.OTLPEndpoint = v
+	}
+	if v := os.Getenv("OTEL_TRACES_SAMPLER_ARG"); v != "" {
+		if ratio, err := strconv.ParseFloat(v, 64); err == nil {
+			cfg.Tracing.SampleRatio = ratio
+		}
 	}
 	if v := os.Getenv("VIRUSTOTAL_API_KEY"); v != "" {
 		// keys are used directly from env in enrichment/threatintel.go

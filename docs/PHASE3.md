@@ -43,6 +43,10 @@ This phase focuses on the integration of Large Language Models (LLMs) and LangGr
 - [x] **Step 11: Tooling Interface**
   - Create a standardized `WiremindTool` decorator for all agent actions.
   - Implement a "Search" tool for agents to deep-dive into specific flows.
+- [x] **Step 18: OpenTelemetry Agent Tracing**
+  - Added `python/src/wiremind/tracing.py` for env-driven OTLP export and in-memory exporter tests.
+  - The Python client injects W3C trace headers into Go API calls.
+  - Orchestrator, specialist agents, tools, RAG lookup, and report generation now emit spans with run/job/agent/finding metadata and no raw query text.
 
 #### 🏁 Phase 3.5: AI Integration Verification & End-to-End Tests
 - [x] **Step 12: AI Forensics Entry Point**
@@ -74,3 +78,4 @@ This phase focuses on the integration of Large Language Models (LLMs) and LangGr
 - **Active Response:** Suggesting firewall rules or EDR isolation.
 - **Human-in-the-Loop:** Interactive CLI/UI for steering agent investigations.
 - **Multimodal Analysis:** Analyzing screenshots of malicious payloads or PCAP-to-Image visualizations.
+- **Provider Fallback Tracing:** Add provider fallback spans once model-provider fallback runtime exists.

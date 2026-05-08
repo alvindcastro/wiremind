@@ -14,6 +14,7 @@ import (
 	"github.com/getsentry/sentry-go"
 	"github.com/google/uuid"
 	"github.com/spf13/cobra"
+	"go.opentelemetry.io/otel/attribute"
 
 	"wiremind/config"
 	"wiremind/internal/api"
@@ -47,6 +48,18 @@ func initSentry(cfg config.SentryConfig) {
 	} else {
 		slog.Info("sentry initialized")
 	}
+}
+
+func initTracing(ctx context.Context, cfg config.TracingConfig) func(context.Context) error {
+	shutdown, err := observability.InitTracing(ctx, cfg)
+	if err != nil {
+		slog.Error("tracing initialization failed", "err", err)
+		return func(context.Context) error { return nil }
+	}
+	if cfg.Enabled {
+		slog.Info("tracing initialized", "service_name", cfg.ServiceName, "otlp_endpoint", cfg.OTLPEndpoint)
+	}
+	return shutdown
 }
 
 var rootCmd = &cobra.Command{
@@ -189,6 +202,9 @@ func runParse(cmd *cobra.Command, args []string) error {
 	}
 	observability.ConfigureDefaultLogger(os.Stdout, "json", cfg.LogLevel)
 
+	shutdownTracing := initTracing(context.Background(), cfg.Tracing)
+	defer shutdownTracing(context.Background())
+
 	initSentry(cfg.Sentry)
 	defer sentry.Flush(2 * time.Second)
 
@@ -222,10 +238,19 @@ func runParse(cmd *cobra.Command, args []string) error {
 			TraceID:    observability.NewCorrelationID(),
 			CreatedAt:  time.Now(),
 		}
+		jobCtx, publishSpan := observability.StartSpan(context.Background(), "redis_publish",
+			attribute.String("job.id", job.ID),
+			attribute.String("messaging.system", "redis"),
+			attribute.String("messaging.destination.name", queue.QueueName),
+		)
+		job.InjectTraceContext(jobCtx)
 
-		if err := q.PublishJob(context.Background(), job); err != nil {
+		if err := q.PublishJob(jobCtx, job); err != nil {
+			observability.RecordSpanError(publishSpan, err)
+			publishSpan.End()
 			return fmt.Errorf("publish job: %w", err)
 		}
+		publishSpan.End()
 
 		slog.Info("job published to redis", "job_id", job.ID, "file", flagFile)
 		return nil
@@ -246,7 +271,7 @@ func runParse(cmd *cobra.Command, args []string) error {
 	defer src.Close()
 
 	// --- parse -------------------------------------------------------------
-	result := parser.Parse(src, cfg)
+	result := parser.ParseContext(context.Background(), src, cfg)
 
 	// --- enrichment --------------------------------------------------------
 	ep, err := enrichment.NewPipeline(cfg)
@@ -255,7 +280,7 @@ func runParse(cmd *cobra.Command, args []string) error {
 	}
 	defer ep.Close()
 
-	enriched := ep.Enrich(result)
+	enriched := ep.EnrichContext(context.Background(), result)
 
 	// --- persistence -------------------------------------------------------
 	var db *store.PostgresStore
@@ -269,18 +294,18 @@ func runParse(cmd *cobra.Command, args []string) error {
 	}
 
 	// --- write -------------------------------------------------------------
-	if err := output.WriteJSON(result, cfg.OutputDir); err != nil {
+	if err := output.WriteJSONContext(context.Background(), result, cfg.OutputDir); err != nil {
 		return fmt.Errorf("write raw output: %w", err)
 	}
 
 	// Write enriched results to filesystem
-	if err := output.WriteEnrichedJSON(enriched, filepath.Join(cfg.OutputDir, "enriched")); err != nil {
+	if err := output.WriteEnrichedJSONContext(context.Background(), enriched, filepath.Join(cfg.OutputDir, "enriched")); err != nil {
 		slog.Warn("failed to write enriched results", "err", err)
 	}
 
 	// Persist to Postgres if enabled
 	if db != nil {
-		if err := output.WriteToPostgres(enriched, db); err != nil {
+		if err := output.WriteToPostgresContext(context.Background(), enriched, db); err != nil {
 			slog.Warn("failed to persist to postgres", "err", err)
 		}
 	}
@@ -318,6 +343,9 @@ func runWorker(cmd *cobra.Command, args []string) error {
 		return fmt.Errorf("load config: %w", err)
 	}
 	observability.ConfigureDefaultLogger(os.Stdout, "json", cfg.LogLevel)
+
+	shutdownTracing := initTracing(context.Background(), cfg.Tracing)
+	defer shutdownTracing(context.Background())
 
 	initSentry(cfg.Sentry)
 	defer sentry.Flush(2 * time.Second)
@@ -405,6 +433,12 @@ func runWorker(cmd *cobra.Command, args []string) error {
 			heartbeatState.set(queue.WorkerStatusBusy, job.ID)
 			registerHeartbeat()
 			observability.DefaultMetrics().RecordJobLifecycle(observability.JobStarted)
+			jobCtx := observability.ExtractTraceContext(ctx, job.TraceCarrier())
+			jobCtx = observability.WithCorrelationIDs(jobCtx, job.RequestID, job.TraceID)
+			jobCtx, jobSpan := observability.StartSpan(jobCtx, "job_process",
+				attribute.String("job.id", job.ID),
+				attribute.String("worker.id", workerID),
+			)
 
 			processStarted := time.Now()
 			slog.Info("processing job",
@@ -429,6 +463,8 @@ func runWorker(cmd *cobra.Command, args []string) error {
 				FilePath: job.InputPath,
 			})
 			if err != nil {
+				observability.RecordSpanError(jobSpan, err)
+				jobSpan.End()
 				recordWorkerFailure(db, workerID, job, "create_source", err, 0, 0)
 				heartbeatState.set(queue.WorkerStatusIdle, "")
 				registerHeartbeat()
@@ -436,16 +472,18 @@ func runWorker(cmd *cobra.Command, args []string) error {
 			}
 
 			if err := src.Open(); err != nil {
+				observability.RecordSpanError(jobSpan, err)
+				jobSpan.End()
 				recordWorkerFailure(db, workerID, job, "open_source", err, 0, 0)
 				heartbeatState.set(queue.WorkerStatusIdle, "")
 				registerHeartbeat()
 				continue
 			}
 
-			result := parser.Parse(src, cfg)
+			result := parser.ParseContext(jobCtx, src, cfg)
 			src.Close()
 
-			enriched := ep.Enrich(result)
+			enriched := ep.EnrichContext(jobCtx, result)
 
 			// Write output
 			outDir := job.OutputPath
@@ -454,18 +492,26 @@ func runWorker(cmd *cobra.Command, args []string) error {
 			}
 
 			jobFailed := false
-			if err := output.WriteJSON(result, outDir); err != nil {
+			var firstJobErr error
+			if err := output.WriteJSONContext(jobCtx, result, outDir); err != nil {
 				recordWorkerFailure(db, workerID, job, "write_raw_output", err, result.Stats.TotalPackets, len(result.Flows))
 				jobFailed = true
+				firstJobErr = err
 			}
-			if err := output.WriteEnrichedJSON(enriched, filepath.Join(outDir, "enriched")); err != nil {
+			if err := output.WriteEnrichedJSONContext(jobCtx, enriched, filepath.Join(outDir, "enriched")); err != nil {
 				recordWorkerFailure(db, workerID, job, "write_enriched_output", err, result.Stats.TotalPackets, len(result.Flows))
 				jobFailed = true
+				if firstJobErr == nil {
+					firstJobErr = err
+				}
 			}
 			if db != nil {
-				if err := output.WriteToPostgres(enriched, db); err != nil {
+				if err := output.WriteToPostgresContext(jobCtx, enriched, db); err != nil {
 					recordWorkerFailure(db, workerID, job, "postgres_persist", err, result.Stats.TotalPackets, len(result.Flows))
 					jobFailed = true
+					if firstJobErr == nil {
+						firstJobErr = err
+					}
 				}
 
 				// Update job status to completed
@@ -482,8 +528,17 @@ func runWorker(cmd *cobra.Command, args []string) error {
 			heartbeatState.set(queue.WorkerStatusIdle, "")
 			registerHeartbeat()
 			if jobFailed {
+				observability.RecordSpanError(jobSpan, firstJobErr)
+				jobSpan.End()
 				continue
 			}
+			_, completeSpan := observability.StartSpan(jobCtx, "job_complete",
+				attribute.String("job.id", job.ID),
+				attribute.Int("packet.count", result.Stats.TotalPackets),
+				attribute.Int("flow.count", len(result.Flows)),
+			)
+			completeSpan.End()
+			jobSpan.End()
 			observability.DefaultMetrics().RecordJobLifecycle(observability.JobCompleted)
 
 			slog.Info("job completed",
@@ -508,6 +563,9 @@ func runServe(cmd *cobra.Command, args []string) error {
 		return fmt.Errorf("load config: %w", err)
 	}
 	observability.ConfigureDefaultLogger(os.Stdout, "json", cfg.LogLevel)
+
+	shutdownTracing := initTracing(context.Background(), cfg.Tracing)
+	defer shutdownTracing(context.Background())
 
 	initSentry(cfg.Sentry)
 	defer sentry.Flush(2 * time.Second)

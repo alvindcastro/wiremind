@@ -84,6 +84,12 @@ The public `GET /metrics` route exposes O2 Prometheus metrics through scoped col
 
 O3 middleware wraps API routes with request correlation, access logging, and panic recovery. API responses include `X-Request-ID` and `X-Trace-ID`; `POST /api/v1/jobs` propagates those IDs into Redis queue payloads so worker logs and Sentry events can be joined back to the submitting request. Access logs are JSON `slog` records with route, method, status, latency, stage, and redacted fields.
 
+O4 OpenTelemetry tracing is configurable through the `tracing` config block or
+`OTEL_*` environment variables. The API extracts W3C `traceparent`/`tracestate`
+headers while preserving the existing `X-Request-ID`/`X-Trace-ID` correlation
+contract, and emits spans for job submission, Redis publish, and SSE
+subscription lifecycle.
+
 Also hosts two documentation endpoints:
 - `GET /openapi.yaml` — serves the OpenAPI 3.0.3 spec embedded from `docs/openapi.yaml`
 - `GET /docs` — Swagger UI (interactive browser, Swagger UI v5 via CDN)
@@ -104,16 +110,28 @@ Queue publish/consume paths emit O2 job lifecycle metrics for submitted and clai
 
 O3 queue payloads include optional `request_id` and `trace_id` fields. They are internal correlation metadata, not public API response fields, and are used by workers for structured logs and error reporting.
 
+O4 queue payloads also include optional W3C `traceparent` and `tracestate`
+metadata. Redis publish and worker consume paths use this metadata for trace
+continuity without exposing job IDs in Prometheus labels.
+
 ### `internal/observability`
 Prometheus collector definitions and helper methods for O2 runtime metrics. The package supports custom registries in tests and a default registry for runtime wiring, so tests can assert counters/gauges/histograms without duplicate global registration failures.
 
 O3 adds shared JSON `slog` handler setup, correlation context helpers, redaction for paths/secrets/payload/evidence fields, low-cardinality error classification, and Sentry event helpers for API panics and worker failures. Sentry tests use fake transports and do not make live network calls.
+
+O4 adds OpenTelemetry setup helpers, in-memory exporter test support, W3C
+propagation helpers, and span error helpers. Runtime OTLP export targets Jaeger
+through HTTP (`http://jaeger:4318/v1/traces` in Compose).
 
 ### `cmd/forensics`
 Cobra CLI:
 - `parse`: Run synchronous or asynchronous (`--async`) processing. Use `--serve` to also start the API after parsing.
 - `worker`: Background worker listening to Redis for new jobs.
 - `serve`: Start the API server standalone — no PCAP required. Used by Docker Compose.
+
+O4 initializes tracing in `parse`, `worker`, and `serve`. The worker extracts
+queue trace context and emits child spans for job processing, parser,
+enrichment, output writes, Postgres persistence, and job completion.
 
 ---
 
@@ -124,6 +142,12 @@ Located in `python/src/wiremind/`:
 - **`client.py`**: Async Python client for the Go REST API.
 - **`state.py`**: `ForensicsState` definition for LangGraph orchestration.
 - **`agents/specialists.py`**: Each agent reads from its dedicated API endpoint. The Go API returns enriched wrapper structs — protocol events are nested under an `event` key, and flow details are nested under `flow`. Specialists must read these nested paths:
+
+O4 Python tracing lives in `python/src/wiremind/tracing.py`. The Python client
+injects W3C trace headers into Go API calls, the orchestrator records
+`orchestrator_run` plus specialist/correlation/report spans, tools record
+`tool_call` spans, and RAG queries record `rag_lookup` spans without storing raw
+query text.
 
     | Agent | API endpoint | Key fields read |
     |---|---|---|

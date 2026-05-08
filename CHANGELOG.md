@@ -2,6 +2,75 @@
 
 ## Unreleased
 
+### 2026-05-08 - O4 Distributed Tracing
+
+What:
+- Implemented O4 OpenTelemetry tracing for the Go API, Redis queue handoff, worker processing path, parser, enrichment, output writes, Postgres persistence, threat-intel lookups, SSE subscriptions, and Python agent runtime.
+- Added configurable tracing with `tracing` YAML fields and `OTEL_*` environment overrides.
+- Added W3C trace propagation through API requests and Redis job payloads using optional `traceparent` and `tracestate` fields while preserving `X-Request-ID` and `X-Trace-ID`.
+- Added Python tracing hooks for API client calls, orchestrator runs, specialist agents, tools, RAG lookup, and report generation.
+- Updated stale Python fixtures to preserve nested Go API wrapper shapes.
+- Wired Compose services to export OTLP HTTP traces to Jaeger.
+- Documented remaining O4 boundaries: durable Redis ack/fail/retry spans, provider fallback spans, and n8n delivery handoff spans need future feature contracts.
+
+Where:
+- `config/config.go`
+- `config/config.yaml`
+- `config/config_test.go`
+- `internal/observability/tracing.go`
+- `internal/observability/tracing_test.go`
+- `internal/api/middleware.go`
+- `internal/api/server.go`
+- `internal/api/server_tracing_test.go`
+- `internal/queue/redis.go`
+- `internal/parser/pcap.go`
+- `internal/enrichment/pipeline.go`
+- `internal/enrichment/threatintel.go`
+- `internal/output/writer.go`
+- `cmd/forensics/main.go`
+- `docker-compose.yaml`
+- `go.mod`
+- `go.sum`
+- `python/pyproject.toml`
+- `python/src/wiremind/tracing.py`
+- `python/src/wiremind/client.py`
+- `python/src/wiremind/agents/orchestrator.py`
+- `python/src/wiremind/agents/specialists.py`
+- `python/src/wiremind/agents/reporting.py`
+- `python/src/wiremind/knowledge/vectorstore.py`
+- `python/src/wiremind/tools/base.py`
+- `python/src/wiremind/tools/core.py`
+- `python/src/wiremind/main.py`
+- `python/tests/test_tracing.py`
+- `python/tests/test_client.py`
+- `python/tests/test_orchestrator.py`
+- `python/tests/test_specialists.py`
+- `docs/ARCHITECTURE.md`
+- `docs/RUNBOOK.md`
+- `docs/OBSERVABILITY_ROADMAP.md`
+- `docs/PHASE8.md`
+- `docs/PHASE3.md`
+- `docs/CODEX_AGENTS.md`
+- `docs/CODEX_PHASE_CHECKLISTS.md`
+- `docs/CODEX_TASK_PROMPTS.md`
+- `CHANGELOG.md`
+
+When:
+- 2026-05-08
+
+Why:
+- O4 required a verifiable trace for one investigation across API submission, queue propagation, worker processing, parser/enrichment, persistence, and Python agent analysis.
+- Operators needed Jaeger smoke steps and env-driven OTLP config instead of a Jaeger container with no application spans.
+- Tests needed in-memory exporters so span names, attributes, propagation, and error status are proven without live Jaeger or network calls.
+
+How:
+- Ran parallel Codex explorer agents for Go and Python tracing implementation maps.
+- Added failing Go config/observability/API tracing tests and failing Python tracing tests before implementation.
+- Added Go tracing helpers with OTLP HTTP export, in-memory test setup, W3C propagation, and span error helpers.
+- Wrapped API, queue, parser, enrichment, threat-intel, output, Postgres, SSE, and worker call sites with low-cardinality span attributes.
+- Added Python tracing utilities and hooked the client, LangGraph orchestrator, specialists, tool decorator, vector store, and report generator.
+- Updated Compose OTEL env, runbook smoke commands, architecture notes, phase status, and active checklists after focused tests passed.
+
 ### 2026-05-08 - O3 Logs Correlation Loki And Sentry
 
 What:

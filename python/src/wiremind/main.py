@@ -6,6 +6,7 @@ from wiremind.client import WiremindClient
 from wiremind.agents.orchestrator import Orchestrator
 from wiremind.state import ForensicsState
 from wiremind.logger import configure_logger, get_logger
+from wiremind.tracing import configure_tracing
 
 logger = get_logger("wiremind.main")
 
@@ -14,6 +15,7 @@ async def run_analysis(base_url: str):
     Run a full forensics analysis using the AI orchestrator.
     """
     configure_logger()
+    configure_tracing()
     client = WiremindClient(base_url)
     orchestrator = Orchestrator(client)
 

@@ -2,6 +2,7 @@ from typing import Any, Callable, Dict, List, Optional, Type
 from pydantic import BaseModel, Field
 import functools
 import inspect
+from wiremind import tracing
 
 class WiremindTool:
     """
@@ -21,7 +22,10 @@ class WiremindTool:
     def __call__(self, func: Callable) -> Callable:
         @functools.wraps(func)
         async def wrapper(*args, **kwargs):
-            return await func(*args, **kwargs)
+            with tracing.start_span("tool_call", {"tool.name": self.name}) as span:
+                result = await func(*args, **kwargs)
+                span.set_attribute("result.count", tracing.count_result(result))
+                return result
         
         wrapper._is_wiremind_tool = True
         wrapper.name = self.name

@@ -25,15 +25,18 @@ class CoreTools:
         flows = await self.client.get_flows()
         
         filtered = []
-        for flow in flows:
-            if query.ip and (flow.get("src_ip") == query.ip or flow.get("dest_ip") == query.ip):
-                filtered.append(flow)
+        for enriched in flows:
+            flow = enriched.get("flow", enriched)
+            dst_ip = flow.get("dst_ip", flow.get("dest_ip"))
+            dst_port = flow.get("dst_port", flow.get("dest_port"))
+            if query.ip and (flow.get("src_ip") == query.ip or dst_ip == query.ip):
+                filtered.append(enriched)
                 continue
-            if query.port and (flow.get("src_port") == query.port or flow.get("dest_port") == query.port):
-                filtered.append(flow)
+            if query.port and (flow.get("src_port") == query.port or dst_port == query.port):
+                filtered.append(enriched)
                 continue
             if query.protocol and flow.get("protocol") == query.protocol:
-                filtered.append(flow)
+                filtered.append(enriched)
                 continue
             
             # For SNI we need to check if it's enriched or check TLS logs (simplified here)
@@ -69,15 +72,18 @@ class CoreTools:
         
         # This is a bit heavy-weight, but standard for a forensics 'deep dive'
         all_flows = await self.client.get_flows()
-        evidence["flows"] = [f for f in all_flows if f.get("src_ip") == ip or f.get("dest_ip") == ip]
+        evidence["flows"] = [
+            f for f in all_flows
+            if (f.get("flow", f).get("src_ip") == ip or f.get("flow", f).get("dst_ip", f.get("flow", f).get("dest_ip")) == ip)
+        ]
         
         all_dns = await self.client.get_dns()
-        evidence["dns"] = [d for d in all_dns if ip in (d.get("client_ip", ""), d.get("server_ip", ""))]
+        evidence["dns"] = [d for d in all_dns if ip in (d.get("event", d).get("client_ip", ""), d.get("event", d).get("server_ip", ""))]
         
         all_tls = await self.client.get_tls()
-        evidence["tls"] = [t for t in all_tls if ip in (t.get("src_ip", ""), t.get("dest_ip", ""))]
+        evidence["tls"] = [t for t in all_tls if ip in (t.get("event", t).get("src_ip", ""), t.get("event", t).get("dst_ip", t.get("event", t).get("dest_ip", "")))]
         
         all_http = await self.client.get_http()
-        evidence["http"] = [h for h in all_http if ip in (h.get("src_ip", ""), h.get("dest_ip", ""))]
+        evidence["http"] = [h for h in all_http if ip in (h.get("event", h).get("src_ip", ""), h.get("event", h).get("dst_ip", h.get("event", h).get("dest_ip", "")))]
         
         return evidence

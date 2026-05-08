@@ -11,6 +11,8 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/codes"
 	"wiremind/config"
 	"wiremind/docs"
 	"wiremind/internal/models"
@@ -113,7 +115,7 @@ func corsMiddleware(allowedOrigins []string) func(http.Handler) http.Handler {
 			}
 
 			w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PATCH, DELETE, OPTIONS")
-			w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization, X-API-Key")
+			w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization, X-API-Key, X-Request-ID, X-Trace-ID, traceparent, tracestate")
 			w.Header().Set("Access-Control-Max-Age", "86400")
 
 			if r.Method == http.MethodOptions {
@@ -139,13 +141,26 @@ func (s *Server) instrument(endpoint string, handler http.HandlerFunc) http.Hand
 	return func(w http.ResponseWriter, r *http.Request) {
 		start := time.Now()
 		rw := &responseWriter{ResponseWriter: w, status: http.StatusOK}
+		ctx, span := observability.StartSpan(r.Context(), endpoint,
+			attribute.String("http.request.method", r.Method),
+			attribute.String("http.route", routePattern(r)),
+		)
+		r = r.WithContext(ctx)
 
 		defer func() {
 			if recovered := recover(); recovered != nil {
 				rw.status = http.StatusInternalServerError
+				span.SetAttributes(attribute.Int("http.response.status_code", rw.status))
+				observability.SetSpanErrorClass(span, "panic")
+				span.End()
 				s.metrics.ObserveAPIRequest(r.Method, endpoint, rw.status, time.Since(start))
 				panic(recovered)
 			}
+			span.SetAttributes(attribute.Int("http.response.status_code", rw.status))
+			if rw.status >= http.StatusInternalServerError {
+				span.SetStatus(codes.Error, "http_5xx")
+			}
+			span.End()
 			s.metrics.ObserveAPIRequest(r.Method, endpoint, rw.status, time.Since(start))
 		}()
 
@@ -358,9 +373,15 @@ func (s *Server) handleGetJob(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleJobStream(w http.ResponseWriter, r *http.Request) {
+	_, span := observability.StartSpan(r.Context(), "sse_subscription",
+		attribute.String("sse.stream", "job_status"),
+	)
+	defer span.End()
+
 	endStream := s.metrics.StartSSEStream("job_status")
 	streamStatus := observability.SSECompleted
 	defer func() {
+		span.SetAttributes(attribute.String("sse.status", string(streamStatus)))
 		endStream(streamStatus)
 	}()
 
@@ -378,6 +399,7 @@ func (s *Server) handleJobStream(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "missing job id", http.StatusBadRequest)
 		return
 	}
+	span.SetAttributes(attribute.String("job.id", id))
 
 	flusher, ok := w.(http.Flusher)
 	if !ok {
@@ -452,6 +474,7 @@ func (s *Server) handleSubmitJob(w http.ResponseWriter, r *http.Request) {
 		TraceID:    observability.TraceID(r.Context()),
 		CreatedAt:  time.Now(),
 	}
+	job.InjectTraceContext(r.Context())
 
 	// Persist job as pending if DB enabled
 	if s.store != nil {
@@ -467,11 +490,19 @@ func (s *Server) handleSubmitJob(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	if err := s.queue.PublishJob(r.Context(), job); err != nil {
+	publishCtx, publishSpan := observability.StartSpan(r.Context(), "redis_publish",
+		attribute.String("job.id", job.ID),
+		attribute.String("messaging.system", "redis"),
+		attribute.String("messaging.destination.name", queue.QueueName),
+	)
+	if err := s.queue.PublishJob(publishCtx, job); err != nil {
+		observability.RecordSpanError(publishSpan, err)
+		publishSpan.End()
 		slog.Error("failed to publish job", "err", err, "job_id", jobID)
 		http.Error(w, "failed to enqueue job", http.StatusInternalServerError)
 		return
 	}
+	publishSpan.End()
 
 	s.writeJSON(w, map[string]string{
 		"job_id": jobID,

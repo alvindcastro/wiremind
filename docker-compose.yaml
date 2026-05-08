@@ -12,6 +12,9 @@ services:
       - DB_NAME=wiremind
       - REDIS_ENABLED=true
       - REDIS_HOST=redis
+      - OTEL_ENABLED=true
+      - OTEL_SERVICE_NAME=wiremind-forensics
+      - OTEL_EXPORTER_OTLP_ENDPOINT=http://jaeger:4318/v1/traces
     depends_on:
       postgres:
         condition: service_healthy
@@ -36,6 +39,9 @@ services:
       - DB_NAME=wiremind
       - REDIS_ENABLED=true
       - REDIS_HOST=redis
+      - OTEL_ENABLED=true
+      - OTEL_SERVICE_NAME=wiremind-worker
+      - OTEL_EXPORTER_OTLP_ENDPOINT=http://jaeger:4318/v1/traces
     depends_on:
       postgres:
         condition: service_healthy
@@ -54,6 +60,9 @@ services:
     environment:
       - WIREMIND_API_URL=http://forensics:8765
       - ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY}
+      - OTEL_ENABLED=true
+      - OTEL_SERVICE_NAME=wiremind-agents
+      - OTEL_EXPORTER_OTLP_ENDPOINT=http://jaeger:4318/v1/traces
     depends_on:
       - forensics
 

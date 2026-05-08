@@ -28,8 +28,8 @@ Known gaps to close before calling observability production-grade:
 - [x] Promtail/log paths match the selected ingestion path: Promtail uses Docker stdout discovery through the read-only Docker socket and keeps `forensics`, `worker`, and `agents` container logs.
 - [x] Concrete Loki gap resolved for Compose config: Docker stdout is the canonical O3 ingestion path instead of unproven mounted `/var/log/wiremind/*.log` files.
 - [x] Grafana dashboards, datasource provisioning, and Prometheus alert rules have source-controlled O2 definitions.
-- [ ] OpenTelemetry spans need verifiable API -> queue -> worker -> parser -> enrichment -> persistence -> agent flow.
-- [ ] Python AI agents need trace, tool-call, eval, token/cost, fallback, confidence, and Sentry context telemetry; cost policy details live in [AI_COSTING.md](AI_COSTING.md).
+- [x] OpenTelemetry spans now cover the verifiable API -> queue -> worker -> parser -> enrichment -> persistence -> Python agent flow.
+- [ ] Python AI agents still need eval, token/cost, fallback, confidence, and Sentry context telemetry; cost policy details live in [AI_COSTING.md](AI_COSTING.md).
 - [ ] n8n delivery needs workflow run IDs, delivery attempts, HITL state, and artifact observability.
 
 ## O0 - Contract And Baseline
@@ -123,7 +123,7 @@ Implemented O2 source files:
 Future prompts:
 
 ```text
-Use the Standard TDD Preamble. Expand Prometheus metrics for Go runtime observability. First add failing prometheus/testutil coverage for job submitted/claimed/started/completed/failed/retried/dead-lettered counters, parse/enrich duration histograms, packet/flow/protocol counters, queue depth gauges, worker count gauges, dependency latency metrics, cache hit/miss metrics, and SSE stream metrics. Then implement scoped collectors without duplicate global registration failures in tests. Run go test ./internal/api ./internal/queue ./internal/worker ./internal/enrichment ./config and go test ./... . Update deploy/prometheus.yml, docs/RUNBOOK.md, and docs/OBSERVABILITY_ROADMAP.md.
+Use the Standard TDD Preamble. Expand Prometheus metrics for Go runtime observability. First add failing prometheus/testutil coverage for job submitted/claimed/started/completed/failed/retried/dead-lettered counters, parse/enrich duration histograms, packet/flow/protocol counters, queue depth gauges, worker count gauges, dependency latency metrics, cache hit/miss metrics, and SSE stream metrics. Then implement scoped collectors without duplicate global registration failures in tests. Run go test ./internal/api ./internal/queue ./cmd/forensics ./internal/enrichment ./config and go test ./... when libpcap headers are available. Update deploy/prometheus.yml, docs/RUNBOOK.md, and docs/OBSERVABILITY_ROADMAP.md.
 ```
 
 ```text
@@ -178,26 +178,63 @@ Use the Standard TDD Preamble. Extend API/worker Sentry observability. First add
 
 Goal: trace a single investigation across API, Redis, worker, parser, enrichment, Postgres, Python agents, report generation, and delivery.
 
-- [ ] Add OpenTelemetry config: service name, endpoint, sampling, enabled flag.
-- [ ] Trace `POST /api/v1/jobs`.
-- [ ] Propagate trace/job context through queue payload or metadata.
-- [ ] Trace Redis publish/claim/ack/fail.
-- [ ] Trace worker consume, parser, enrichment, output write, and Postgres persist.
-- [ ] Trace threat-intel lookups and mark external-provider errors.
-- [ ] Trace SSE subscription lifecycle.
-- [ ] Trace Python orchestrator, specialist agents, tool calls, RAG lookup, report generation, and provider fallback.
+- [x] Add OpenTelemetry config: service name, endpoint, sampling, enabled flag.
+- [x] Trace `POST /api/v1/jobs`.
+- [x] Propagate trace/job context through queue payload or metadata.
+- [x] Trace Redis publish/claim. Ack/fail spans remain blocked by future durable queue transitions.
+- [x] Trace worker consume, parser, enrichment, output write, and Postgres persist.
+- [x] Trace threat-intel lookups and mark external-provider errors.
+- [x] Trace SSE subscription lifecycle.
+- [x] Trace Python orchestrator, specialist agents, tool calls, RAG lookup, and report generation. Provider fallback spans remain blocked until provider fallback runtime exists.
 - [ ] Trace n8n delivery handoff with workflow run ID when available.
-- [ ] Keep Jaeger compose ports and runbook smoke checks aligned.
-- [ ] Treat the current Jaeger container as a service baseline only until in-memory exporter tests prove application spans and OTLP smoke proves export.
+- [x] Keep Jaeger compose ports and runbook smoke checks aligned.
+- [x] Prove application spans with in-memory exporter tests before relying on Jaeger.
+- [ ] Run a target-environment OTLP smoke proving exported spans appear in Jaeger after compose startup.
 
 TDD gate:
 
-- [ ] Use an in-memory OpenTelemetry exporter to assert span names, attributes, parent/child linkage, and error status before OTLP rollout.
+- [x] Use an in-memory OpenTelemetry exporter to assert span names, attributes, parent/child linkage, and error status before OTLP rollout.
+
+Implemented O4 source files:
+
+- `config/config.go`
+- `config/config_test.go`
+- `internal/observability/tracing.go`
+- `internal/observability/tracing_test.go`
+- `internal/api/server.go`
+- `internal/api/server_tracing_test.go`
+- `internal/api/middleware.go`
+- `internal/queue/redis.go`
+- `internal/parser/pcap.go`
+- `internal/enrichment/pipeline.go`
+- `internal/enrichment/threatintel.go`
+- `internal/output/writer.go`
+- `cmd/forensics/main.go`
+- `python/src/wiremind/tracing.py`
+- `python/src/wiremind/client.py`
+- `python/src/wiremind/agents/orchestrator.py`
+- `python/src/wiremind/agents/specialists.py`
+- `python/src/wiremind/agents/reporting.py`
+- `python/src/wiremind/tools/base.py`
+- `python/src/wiremind/tools/core.py`
+- `python/src/wiremind/knowledge/vectorstore.py`
+- `python/src/wiremind/main.py`
+- `python/tests/test_client.py`
+- `python/tests/test_tracing.py`
+- `python/tests/test_orchestrator.py`
+- `python/tests/test_specialists.py`
+- `docker-compose.yaml`
+
+Remaining O4 boundaries:
+
+- Durable Redis ack/fail/retry/dead-letter spans require the future queue reliability work.
+- Provider fallback spans require provider fallback runtime.
+- n8n delivery handoff spans require a delivery workflow/run contract.
 
 Future prompts:
 
 ```text
-Use the Standard TDD Preamble. Add OpenTelemetry tracing for the Go API and worker. First add tests with an in-memory exporter proving spans exist for submit_job, redis_publish, worker_consume, parse, enrich, postgres_persist, output_write, and job_complete, with job_id and error status attributes. Then wire configurable OTLP export to Jaeger. Run go test ./internal/api ./internal/queue ./internal/worker ./config and a Jaeger/OTLP compose smoke. Update docs/ARCHITECTURE.md, docs/RUNBOOK.md, and docs/OBSERVABILITY_ROADMAP.md.
+Use the Standard TDD Preamble. Regress OpenTelemetry tracing for the Go API and worker. First add tests with an in-memory exporter proving spans exist for submit_job, redis_publish, worker_consume, parse, enrich, postgres_persist, output_write, and job_complete, with job_id and error status attributes. Then verify configurable OTLP export to Jaeger. Run go test ./internal/api ./internal/queue ./cmd/forensics ./config when libpcap headers are available and a Jaeger/OTLP compose smoke in the target environment. Update docs/ARCHITECTURE.md, docs/RUNBOOK.md, and docs/OBSERVABILITY_ROADMAP.md.
 ```
 
 ```text

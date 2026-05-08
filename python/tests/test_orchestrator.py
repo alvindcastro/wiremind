@@ -10,17 +10,17 @@ from wiremind.tools.base import ToolRegistry
 def mock_client():
     client = MagicMock(spec=WiremindClient)
     client.get_flows = AsyncMock(return_value=[
-        {"src_ip": "10.0.0.1", "dest_ip": "8.8.8.8", "protocol": "udp", "dest_port": 53},
-        {"src_ip": "10.0.0.1", "dest_ip": "10.0.0.2", "protocol": "tcp", "dest_port": 445}
+        {"flow": {"src_ip": "10.0.0.1", "dst_ip": "8.8.8.8", "protocol": "udp", "dst_port": 53}},
+        {"flow": {"src_ip": "10.0.0.1", "dst_ip": "10.0.0.2", "protocol": "tcp", "dst_port": 445}}
     ])
     client.get_dns = AsyncMock(return_value=[
-        {"query": "malicious.domain.com", "client_ip": "10.0.0.1", "status": "NXDOMAIN"}
+        {"event": {"questions": [{"name": "malicious.domain.com"}], "rcode": "NXDOMAIN", "client_ip": "10.0.0.1"}}
     ])
     client.get_tls = AsyncMock(return_value=[
-        {"sni": "suspicious.site", "src_ip": "10.0.0.1", "cipher_suite": "TLS_RSA_WITH_RC4_128_SHA"}
+        {"event": {"sni": "suspicious.site", "cipher_suites": ["TLS_RSA_WITH_RC4_128_SHA"], "src_ip": "10.0.0.1"}}
     ])
     client.get_http = AsyncMock(return_value=[
-        {"user_agent": "curl/7.68.0", "src_ip": "10.0.0.1"}
+        {"event": {"user_agent": "curl/7.68.0", "host": "example.com", "src_ip": "10.0.0.1"}}
     ])
     client.get_stats = AsyncMock(return_value={"total_flows": 2})
     return client

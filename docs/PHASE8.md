@@ -27,7 +27,7 @@ roadmap, TDD gates, and future prompts live in
 - [x] **Step 7: Basic Health Checks** — `/health` endpoint checking API status and PostgreSQL state when enabled.
 - [x] **Step 8: Logging library baseline** — Go containers now use JSON `slog` with shared redaction, API/worker correlation fields, and Python `structlog` redaction/context helpers; Python agent `run_id` wiring remains O5 work.
 - [x] **Step 9: Prometheus Metrics** — `/metrics` endpoint for low-cardinality API, job, queue, parser, enrichment, dependency, threat-intel cache, and SSE metrics.
-- [x] **Step 10: Jaeger service baseline** — Compose exposes Jaeger/OTLP ports; verifiable application spans across Go, Python, and delivery remain O4 work.
+- [x] **Step 10: Jaeger and OpenTelemetry tracing** — Compose exposes Jaeger/OTLP ports; O4 now exports application spans across Go API/queue/worker and Python agents. Delivery handoff spans remain O7 work.
 - [x] **Step 11: OpenAPI/Swagger Specification** — Defined `docs/openapi.yaml` for all API endpoints. ✓
 - [x] **Step 24: SSE Progress Streaming** — Real-time status updates for long-running jobs. ✓
 - [x] **Step 12: Sentry SDK/config baseline** — SDK/config wiring exists; O3 adds fake-transport-tested API panic capture, worker failure capture, stable fingerprints, and redaction. AI agent context capture remains O5 work.
@@ -39,7 +39,7 @@ roadmap, TDD gates, and future prompts live in
 - [x] **O1: Runtime health and readiness** — added Redis, queue, worker heartbeat, disk, and degraded/down-state details.
 - [x] **O2: Metrics, dashboards, alerts, and SLOs** — added Go runtime metrics, Prometheus alert rules, Grafana provisioning/dashboards, and initial SLO docs. Auth/rate, delivery, and AI runtime metrics remain future feature-specific work.
 - [ ] **O3: Logs, correlation, audit, and Sentry** — core API/worker logging, correlation, Docker stdout Loki ingestion config, redaction, and Sentry capture are implemented; auth audit and AI agent/run context remain feature-dependent follow-up work.
-- [ ] **O4: Distributed tracing** — trace API → queue → worker → parser/enrichment → persistence → Python agents → delivery.
+- [x] **O4: Distributed tracing** — trace API → queue → worker → parser/enrichment → persistence → Python agents. Delivery handoff spans remain blocked until the O7 delivery contract exists.
 - [ ] **O5: AI observability and quality** — add agent traces, eval metrics, token/cost telemetry, fallback visibility, and confidence calibration; cost policy is detailed in [AI_COSTING.md](AI_COSTING.md).
 - [ ] **O6: Profiling and resource visibility** — gate pprof/Pyroscope and document safe profiling.
 - [ ] **O7: Delivery observability** — track n8n workflow runs, HITL decisions, delivery attempts, artifacts, and failures.
@@ -83,10 +83,19 @@ Trace the lifecycle of a `job_id`:
 3. `BRPop` (Worker)
 4. `internal/parser.Parse()`
 5. `internal/enrichment.Enrich()`
-6. `POST /api/v1/agents/run` (Python Orchestrator)
-7. `Agent Reasoning Loop` (Claude API)
-8. `Report Generation`
-9. `n8n Webhook` (Delivery)
+6. Python API client calls, orchestrator run, specialist agents, tools, RAG lookup, and report generation
+
+Implemented boundaries:
+
+- Go tracing is configured through `tracing` config or `OTEL_*` env vars.
+- Queue payloads carry optional W3C `traceparent` and `tracestate` metadata.
+- Compose exports Go and Python traces to Jaeger at `http://jaeger:4318/v1/traces`.
+
+Remaining boundaries:
+
+- Redis ack/fail/retry/dead-letter spans require future durable queue semantics.
+- Provider fallback spans require future model-provider fallback runtime.
+- n8n workflow handoff spans require the O7 delivery workflow contract.
 
 ### Refined Caching
 Current Threat Intel cache is in-memory.
@@ -128,3 +137,4 @@ Correlating fragmented observations into unified entities.
 16. **O1 Runtime Health and Readiness** (Postgres, Redis, queue, worker heartbeat, disk, aggregate status)
 17. **O2 Metrics, Dashboards, Alerts, and SLOs** (runtime metrics, Prometheus rules, Grafana provisioning, SLO docs)
 18. **O3 Core Logging and Error Reporting** (JSON logs, API/worker correlation, Docker stdout Promtail config, redaction, API panic and worker failure Sentry capture)
+19. **O4 Distributed Tracing** (OpenTelemetry config, W3C queue propagation, Go API/worker spans, Python agent/RAG/report spans, Jaeger OTLP export)

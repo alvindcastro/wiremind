@@ -45,6 +45,13 @@ SENTRY_DSN=
 SENTRY_ENVIRONMENT=development
 SENTRY_RELEASE=1.0.0
 
+# --- Optional: OpenTelemetry tracing ---
+# Compose enables this for forensics, worker, and agents with Jaeger as the OTLP target.
+OTEL_ENABLED=false
+OTEL_SERVICE_NAME=wiremind-go
+OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4318/v1/traces
+OTEL_TRACES_SAMPLER_ARG=1.0
+
 # --- PostgreSQL (defaults match docker-compose.yaml, no change needed) ---
 DB_ENABLED=true
 DB_HOST=postgres
@@ -334,11 +341,11 @@ live in [OBSERVABILITY_ROADMAP.md](OBSERVABILITY_ROADMAP.md).
 | Loki (raw) | http://localhost:3100 | — |
 
 Grafana, Prometheus alert rules, and the first SLO document are source-controlled
-by O2. O3 now standardizes API/worker JSON logs, request/trace correlation,
-Docker stdout Promtail ingestion config, redaction, and fake-transport-tested
-Sentry capture for API panics and worker failures. Production-ready tracing
-still requires O4 application spans exported to Jaeger, and AI run context
-remains O5 work.
+by O2. O3 standardizes API/worker JSON logs, request/trace correlation, Docker
+stdout Promtail ingestion config, redaction, and fake-transport-tested Sentry
+capture for API panics and worker failures. O4 adds OpenTelemetry spans exported
+to Jaeger for the Go API/queue/worker path and Python agent runtime; n8n delivery
+trace handoff remains blocked until the delivery contract exists.
 
 **Check the API docs are live:**
 
@@ -410,6 +417,18 @@ curl -G -s http://localhost:3100/loki/api/v1/query \
 # Recent service logs
 docker compose logs --tail=100 forensics worker promtail
 
+# Jaeger tracing
+# Submit a job, wait for the worker to claim it, then query Jaeger services.
+curl -X POST http://localhost:8765/api/v1/jobs \
+  -H "Content-Type: application/json" \
+  -d '{"input_path": "/root/data/sample.pcap", "output_path": "/root/output"}'
+curl -s "http://localhost:16686/api/services"
+# Expected after trace export: services include wiremind-forensics,
+# wiremind-worker, and wiremind-agents when those containers have emitted spans.
+# Useful span names include submit_job, redis_publish, worker_consume, parse,
+# enrich, output_write, postgres_persist, job_complete, orchestrator_run,
+# specialist_agent, tool_call, rag_lookup, and report_generation.
+
 # Compose config sanity
 docker compose config
 ```
@@ -433,7 +452,7 @@ Expected observability hardening over time:
 - `/api/v1/jobs/{id}/stream` currently emits raw `Job` snapshots as data-only SSE frames; typed progress event names and percent-complete fields are future telemetry work.
 - Go API and worker logs are JSON records with `request_id`, `trace_id`, `job_id`, `worker_id`, route, method, status, latency, stage, packet/flow counts, and error class where those fields apply. Python `structlog` has compatible redaction and context helpers; `run_id` wiring through agent runs remains O5 work.
 - Loki/Promtail uses Docker stdout discovery through `/var/run/docker.sock` for the `forensics`, `worker`, and `agents` services. The mounted `./logs` directory is not the canonical Loki ingestion path.
-- Jaeger should show job traces across API, queue, worker, parser, enrichment, persistence, Python agents, and delivery once tracing hardening is implemented.
+- Jaeger should show O4 job traces across API, queue, worker, parser, enrichment, persistence, and Python agents when `OTEL_ENABLED=true`; n8n delivery trace handoff remains future O7 work.
 - Grafana dashboards, datasource provisioning, and Prometheus alert rules are source-controlled; production readiness still requires compose-level smoke evidence in the target environment.
 - API panic and worker failure Sentry capture are covered by fake-transport tests. Live Sentry delivery still requires `SENTRY_ENABLED=true` and `SENTRY_DSN`; AI provider budget-exhaustion drills remain placeholders until O5/C3 cost telemetry lands.
 

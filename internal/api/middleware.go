@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"time"
 
+	"go.opentelemetry.io/otel/propagation"
 	"wiremind/internal/observability"
 )
 
@@ -27,7 +28,8 @@ func correlationMiddleware(next http.Handler) http.Handler {
 		w.Header().Set(requestIDHeader, requestID)
 		w.Header().Set(traceIDHeader, traceID)
 
-		ctx := observability.WithCorrelationIDs(r.Context(), requestID, traceID)
+		ctx := observability.ExtractTraceContext(r.Context(), propagation.HeaderCarrier(r.Header))
+		ctx = observability.WithCorrelationIDs(ctx, requestID, traceID)
 		next.ServeHTTP(w, r.WithContext(ctx))
 	})
 }

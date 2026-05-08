@@ -40,6 +40,11 @@ sentry:
   dsn: ""
   environment: "production"
   release: "1.0.0"
+tracing:
+  enabled: false
+  service_name: "wiremind-go"
+  otlp_endpoint: "http://localhost:4318/v1/traces"
+  sample_ratio: 1.0
 cors:
   allowed_origins:
     - "*"

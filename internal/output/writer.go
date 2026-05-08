@@ -1,6 +1,7 @@
 package output
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"log/slog"
@@ -8,7 +9,10 @@ import (
 	"path/filepath"
 	"time"
 
-	"wiremind/internal/enrichment"
+	"go.opentelemetry.io/otel/attribute"
+
+	"wiremind/internal/models"
+	"wiremind/internal/observability"
 	"wiremind/internal/parser"
 	"wiremind/internal/store"
 )
@@ -27,7 +31,18 @@ import (
 //	http.json         — reassembled HTTP request/response pairs
 //	icmp.json         — ICMP/ICMPv6 events
 func WriteJSON(result parser.ParseResult, dir string) error {
+	return WriteJSONContext(context.Background(), result, dir)
+}
+
+func WriteJSONContext(ctx context.Context, result parser.ParseResult, dir string) error {
+	_, span := observability.StartSpan(ctx, "output_write",
+		attribute.String("output.kind", "raw"),
+		attribute.Int("file.count", 8),
+	)
+	defer span.End()
+
 	if err := os.MkdirAll(dir, 0o755); err != nil {
+		observability.RecordSpanError(span, err)
 		return fmt.Errorf("output: create dir %s: %w", dir, err)
 	}
 
@@ -47,6 +62,7 @@ func WriteJSON(result parser.ParseResult, dir string) error {
 
 	for _, d := range data {
 		if err := writeFile(filepath.Join(dir, d.name), d.val); err != nil {
+			observability.RecordSpanError(span, err)
 			return err
 		}
 	}
@@ -56,8 +72,19 @@ func WriteJSON(result parser.ParseResult, dir string) error {
 }
 
 // WriteEnrichedJSON writes the enrichment pipeline results to dir.
-func WriteEnrichedJSON(res enrichment.EnrichedResult, dir string) error {
+func WriteEnrichedJSON(res models.EnrichedResult, dir string) error {
+	return WriteEnrichedJSONContext(context.Background(), res, dir)
+}
+
+func WriteEnrichedJSONContext(ctx context.Context, res models.EnrichedResult, dir string) error {
+	_, span := observability.StartSpan(ctx, "output_write",
+		attribute.String("output.kind", "enriched"),
+		attribute.Int("file.count", 5),
+	)
+	defer span.End()
+
 	if err := os.MkdirAll(dir, 0o755); err != nil {
+		observability.RecordSpanError(span, err)
 		return fmt.Errorf("output: create dir %s: %w", dir, err)
 	}
 
@@ -74,6 +101,7 @@ func WriteEnrichedJSON(res enrichment.EnrichedResult, dir string) error {
 
 	for _, d := range data {
 		if err := writeFile(filepath.Join(dir, d.name), d.val); err != nil {
+			observability.RecordSpanError(span, err)
 			return err
 		}
 	}
@@ -83,11 +111,25 @@ func WriteEnrichedJSON(res enrichment.EnrichedResult, dir string) error {
 }
 
 // WriteToPostgres persists the enriched results to the database.
-func WriteToPostgres(res enrichment.EnrichedResult, s *store.PostgresStore) error {
+func WriteToPostgres(res models.EnrichedResult, s *store.PostgresStore) error {
+	return WriteToPostgresContext(context.Background(), res, s)
+}
+
+func WriteToPostgresContext(ctx context.Context, res models.EnrichedResult, s *store.PostgresStore) error {
+	_, span := observability.StartSpan(ctx, "postgres_persist",
+		attribute.Int("flow.count", len(res.Flows)),
+		attribute.Int("dns.count", len(res.DNS)),
+		attribute.Int("tls.count", len(res.TLS)),
+		attribute.Int("http.count", len(res.HTTP)),
+		attribute.Int("icmp.count", len(res.ICMP)),
+	)
+	defer span.End()
+
 	if s == nil {
 		return nil
 	}
 	if err := s.SaveEnrichedResult(res); err != nil {
+		observability.RecordSpanError(span, err)
 		return fmt.Errorf("output: postgres: %w", err)
 	}
 	slog.Info("results persisted to postgres")
