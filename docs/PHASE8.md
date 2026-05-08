@@ -24,9 +24,9 @@ roadmap, TDD gates, and future prompts live in
 - [ ] **Step 19: Workflow Automation (n8n)** — Post-analysis orchestration and alerting.
 
 ### 👁️ Observability & Monitoring
-- [x] **Step 7: Advanced Health Checks** — `/health` endpoint checking DB, Redis, and Worker status.
+- [x] **Step 7: Basic Health Checks** — `/health` endpoint checking API status and PostgreSQL state when enabled.
 - [x] **Step 8: Structured Logging** — Implement `internal/logger` using `log/slog` (Go) and `structlog` (Python).
-- [x] **Step 9: Prometheus Metrics** — `/metrics` endpoint for API counts, run times, and packet rates.
+- [x] **Step 9: Prometheus Metrics** — `/metrics` endpoint for Go runtime metrics and low-cardinality API request count/duration metrics.
 - [x] **Step 10: OpenTelemetry Tracing** — Distributed tracing across Go and Python agents using Jaeger. ✓
 - [x] **Step 11: OpenAPI/Swagger Specification** — Defined `docs/openapi.yaml` for all API endpoints. ✓
 - [x] **Step 24: SSE Progress Streaming** — Real-time status updates for long-running jobs. ✓
@@ -35,7 +35,7 @@ roadmap, TDD gates, and future prompts live in
 - [ ] **Step 23: Continuous Profiling (Pyroscope)** — Real-time performance profiling for Go and Python.
 
 ### Observability Hardening Track
-- [ ] **O0: Contract and baseline reconciliation** — align `/health`, `/metrics`, jobs, SSE, OpenAPI, and runbook behavior.
+- [x] **O0: Contract and baseline reconciliation** — aligned `/health`, `/metrics`, jobs, SSE, OpenAPI, and runbook behavior.
 - [ ] **O1: Runtime health and readiness** — add Redis, queue, worker heartbeat, disk, and degraded-state details.
 - [ ] **O2: Metrics, dashboards, alerts, and SLOs** — expand job/queue/parser/dependency/SSE metrics and source-control Grafana/alert definitions.
 - [ ] **O3: Logs, correlation, audit, and Sentry** — standardize correlation fields, log shipping, redaction, and error capture.
@@ -59,16 +59,13 @@ roadmap, TDD gates, and future prompts live in
 
 ### Health & Liveness
 - **Endpoint**: `GET /health`
-- **Checks**:
-  - `database`: ping PostgreSQL
-  - `queue`: ping Redis
-  - `worker`: count of active forensics workers
-  - `disk`: available space for temporary PCAP storage
+- **O0 baseline**: returns aggregate `status` and `postgres` (`up`, `down`, or `not_initialized`) when Postgres is enabled.
+- **O1 target**: add Redis, queue depth, active/stale workers, disk free space, component errors, and `up|degraded|down` aggregation.
 
 ### Distributed Tracing (OpenTelemetry)
 Trace the lifecycle of a `job_id`:
 1. `POST /api/v1/jobs` (API Server)
-2. `LPush forensics_jobs` (Redis)
+2. `LPUSH wiremind:jobs` (Redis)
 3. `BRPop` (Worker)
 4. `internal/parser.Parse()`
 5. `internal/enrichment.Enrich()`
@@ -84,9 +81,11 @@ Current Threat Intel cache is in-memory.
 - **Keyspace**: `threatintel:{ip_or_domain}`
 
 ### Progress Streaming (SSE)
-Agents and UI need to know how far along a 2GB PCAP parse is.
-- **Event types**: `parsing`, `enriching`, `reasoning`, `completed`, `failed`.
-- **Payload**: `{"job_id": "...", "percent": 45, "status": "enriching flows"}`
+The O0 baseline streams raw `Job` JSON snapshots as data-only Server-Sent Events:
+`data: {"id":"...","status":"processing",...}`. Typed events such as
+`queued`, `claimed`, `parsing`, `enriching`, `writing`, `persisted`,
+`completed`, and `failed`, plus percent-complete fields, remain future O2
+progress telemetry work.
 
 ### Entity Resolution
 Correlating fragmented observations into unified entities.

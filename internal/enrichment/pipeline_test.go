@@ -65,7 +65,7 @@ func TestPipelineEnrich(t *testing.T) {
 	}
 
 	// Test indicator enrichment logic via manual IOC addition
-	p.ioc.AddMatch("malicious.com", "test-source", models.IOCTypeDomain, models.IOCSeverityHigh)
+	p.IOC.AddMatch("malicious.com", "test-source", models.IOCTypeDomain, models.IOCSeverityHigh)
 
 	enriched2 := p.Enrich(res)
 	foundMalicious := false

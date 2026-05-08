@@ -18,8 +18,8 @@ This document is planning only; it does not imply code has been implemented.
 
 Known gaps to close before calling observability production-grade:
 
-- [ ] `/health` contract must match docs: Postgres, Redis, queue depth, active workers, stale workers, disk, status, and degraded reasons.
-- [ ] SSE route and job progress events need explicit metrics, typed progress semantics, and immediate first event behavior.
+- [ ] `/health` must evolve beyond the O0 baseline into Postgres, Redis, queue depth, active workers, stale workers, disk, status, and degraded reasons.
+- [ ] SSE route and job progress events need explicit metrics, typed progress semantics, and immediate first event behavior beyond the O0 raw-Job snapshot baseline.
 - [ ] Redis queue needs ack/retry/dead-letter telemetry before worker scaling can be trusted.
 - [ ] Worker failures need durable failed-state reporting and structured transition logs.
 - [ ] Promtail/log paths need to match actual container logging behavior.
@@ -32,19 +32,28 @@ Known gaps to close before calling observability production-grade:
 
 Goal: make the documented observability contract match runtime behavior before adding more telemetry.
 
-- [ ] Verify `docs/openapi.yaml`, API handlers, runbook examples, and phase docs agree on `/health`, `/metrics`, `/api/v1/jobs`, and `/api/v1/jobs/{id}/stream`.
-- [ ] Decide whether SSE emits raw `Job` snapshots or typed progress events: `queued`, `claimed`, `parsing`, `enriching`, `writing`, `persisted`, `completed`, `failed`.
-- [ ] Define `/health` component schema: `postgres`, `redis`, `queue_depth`, `active_workers`, `stale_workers`, `disk`, and aggregate `status`.
-- [ ] Define cardinality rules: no `job_id` Prometheus labels; use logs, traces, and SSE for per-job IDs.
-- [ ] Define observability ownership: metrics names, dashboard ownership, runbook checks, alert response.
+- [x] Verify `docs/openapi.yaml`, API handlers, runbook examples, and phase docs agree on `/health`, `/metrics`, `/api/v1/jobs`, and `/api/v1/jobs/{id}/stream`.
+- [x] Decide whether SSE emits raw `Job` snapshots or typed progress events: O0 keeps raw `Job` snapshots as data-only SSE; typed `queued`, `claimed`, `parsing`, `enriching`, `writing`, `persisted`, `completed`, and `failed` events are future O2 work.
+- [x] Define `/health` O0 schema: aggregate `status` and optional `postgres` state. Redis, `queue_depth`, `active_workers`, `stale_workers`, `disk`, and full `up|degraded|down` aggregation are O1 work.
+- [x] Define cardinality rules: no `job_id` Prometheus labels; use logs, traces, and SSE for per-job IDs.
+- [x] Define observability ownership: metrics names, dashboard ownership, runbook checks, alert response.
+
+O0 ownership baseline:
+
+| Area | Owner | Source of truth | Response path |
+|---|---|---|---|
+| API metric names and labels | Go runtime/API owner | `internal/api/server.go`, `docs/openapi.yaml` | Code review plus O2 metric tests before new labels |
+| Dashboard and alert definitions | Runtime/observability owner | future `deploy/` provisioning and alert files | Update `docs/RUNBOOK.md` with smoke and triage steps |
+| Runbook checks | Runtime/observability owner | `docs/RUNBOOK.md` | Keep commands aligned with Compose service names and ports |
+| Incident response | Operator/on-call owner | future alert rules and failure drills | Use logs, traces, and SSE for per-job diagnosis; keep Prometheus labels low-cardinality |
 
 TDD gate:
 
-- [ ] Add failing API/OpenAPI contract tests before changing handler behavior.
-- [ ] Use focused checks: `go test ./internal/api ./internal/store`.
-- [ ] Update `docs/openapi.yaml`, `docs/API_PLAN.md`, `docs/PHASE8.md`, and `docs/RUNBOOK.md` after tests pass.
+- [x] Add failing API/OpenAPI contract tests before changing handler behavior.
+- [x] Use focused checks: `go test ./internal/api ./internal/store`.
+- [x] Update `docs/openapi.yaml`, `docs/API_PLAN.md`, `docs/PHASE8.md`, and `docs/RUNBOOK.md` after tests pass.
 
-Future prompt:
+Regression prompt for future O0 contract checks:
 
 ```text
 Use the Standard TDD Preamble. Reconcile Wiremind observability contracts before adding new behavior. First add failing API/OpenAPI tests proving /health, /metrics, /api/v1/jobs, and /api/v1/jobs/{id}/stream match docs and response schemas. Define whether SSE emits raw Job snapshots or typed progress events, and ensure Prometheus metrics avoid job_id labels. Then make the smallest spec/docs/runtime changes needed. Run go test ./internal/api ./internal/store and update docs/openapi.yaml, docs/API_PLAN.md, docs/PHASE8.md, docs/RUNBOOK.md, and docs/OBSERVABILITY_ROADMAP.md.

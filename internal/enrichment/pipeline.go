@@ -44,18 +44,9 @@ func NewPipeline(cfg *config.Config) (*Pipeline, error) {
 	return p, nil
 }
 
-// EnrichedResult holds the final, fully-enriched output of the pipeline.
-type EnrichedResult struct {
-	Flows []models.EnrichedFlow      `json:"flows"`
-	DNS   []models.EnrichedDNSEvent  `json:"dns"`
-	TLS   []models.EnrichedTLSEvent  `json:"tls"`
-	HTTP  []models.EnrichedHTTPEvent `json:"http"`
-	ICMP  []models.EnrichedICMPEvent `json:"icmp"`
-}
-
 // Enrich runs all flows and events through the enrichment suite.
-func (p *Pipeline) Enrich(res parser.ParseResult) EnrichedResult {
-	out := EnrichedResult{}
+func (p *Pipeline) Enrich(res parser.ParseResult) models.EnrichedResult {
+	out := models.EnrichedResult{}
 
 	// --- 1. Flows (GeoIP + IOC + ThreatIntel + Entropy + Beacon) ---
 	entropy := NewEntropyScorer(0)
@@ -174,4 +165,13 @@ func (p *Pipeline) Close() {
 	if p.GeoIP != nil {
 		p.GeoIP.Close()
 	}
+}
+
+// AddIOCMatch lets API handlers inject manually managed indicators without
+// importing the enrichment package into the API test boundary.
+func (p *Pipeline) AddIOCMatch(indicator string, source string, iocType models.IOCType, severity models.IOCSeverity) {
+	if p.IOC == nil {
+		return
+	}
+	p.IOC.AddMatch(indicator, source, iocType, severity)
 }

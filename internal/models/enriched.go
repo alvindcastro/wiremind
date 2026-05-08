@@ -114,3 +114,12 @@ type EnrichedICMPEvent struct {
 	SrcThreat  *ThreatContext `gorm:"serializer:json" json:"src_threat,omitempty"`
 	DstThreat  *ThreatContext `gorm:"serializer:json" json:"dst_threat,omitempty"`
 }
+
+// EnrichedResult holds the final enriched output of a parse run.
+type EnrichedResult struct {
+	Flows []EnrichedFlow      `json:"flows"`
+	DNS   []EnrichedDNSEvent  `json:"dns"`
+	TLS   []EnrichedTLSEvent  `json:"tls"`
+	HTTP  []EnrichedHTTPEvent `json:"http"`
+	ICMP  []EnrichedICMPEvent `json:"icmp"`
+}

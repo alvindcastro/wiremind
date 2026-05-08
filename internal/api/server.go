@@ -16,7 +16,6 @@ import (
 	"github.com/prometheus/client_golang/prometheus/promhttp"
 	"wiremind/config"
 	"wiremind/docs"
-	"wiremind/internal/enrichment"
 	"wiremind/internal/models"
 	"wiremind/internal/queue"
 	"wiremind/internal/store"
@@ -38,16 +37,20 @@ var (
 // Server provides a JSON API for retrieving enriched forensics results.
 type Server struct {
 	cfg      *config.Config
-	pipeline *enrichment.Pipeline
+	pipeline iocUpdater
 	store    *store.PostgresStore
 	queue    interface {
 		PublishJob(context.Context, queue.Job) error
 	}
-	results enrichment.EnrichedResult
+	results models.EnrichedResult
 	mu      sync.RWMutex
 }
 
-func NewServer(cfg *config.Config, p *enrichment.Pipeline, s *store.PostgresStore, q interface {
+type iocUpdater interface {
+	AddIOCMatch(indicator string, source string, iocType models.IOCType, severity models.IOCSeverity)
+}
+
+func NewServer(cfg *config.Config, p iocUpdater, s *store.PostgresStore, q interface {
 	PublishJob(context.Context, queue.Job) error
 }) *Server {
 	return &Server{
@@ -59,7 +62,7 @@ func NewServer(cfg *config.Config, p *enrichment.Pipeline, s *store.PostgresStor
 }
 
 // UpdateResults replaces the current in-memory dataset with a new enriched result.
-func (s *Server) UpdateResults(res enrichment.EnrichedResult) {
+func (s *Server) UpdateResults(res models.EnrichedResult) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.results = res
@@ -67,8 +70,16 @@ func (s *Server) UpdateResults(res enrichment.EnrichedResult) {
 }
 
 func (s *Server) Start() error {
-	mux := http.NewServeMux()
+	mux := s.routes()
 
+	addr := ":" + strconv.Itoa(s.cfg.ToolServerPort)
+	slog.Info("api server starting", "addr", addr)
+
+	return http.ListenAndServe(addr, corsMiddleware(s.cfg.CORS.AllowedOrigins)(mux))
+}
+
+func (s *Server) routes() *http.ServeMux {
+	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/v1/flows", s.instrument("flows", s.handleFlows))
 	mux.HandleFunc("GET /api/v1/flows/search", s.instrument("flow_search", s.handleFlows))
 	mux.HandleFunc("GET /api/v1/threats", s.instrument("threats", s.handleThreats))
@@ -92,10 +103,7 @@ func (s *Server) Start() error {
 	mux.HandleFunc("GET /openapi.yaml", handleOpenAPISpec)
 	mux.HandleFunc("GET /docs", handleSwaggerUI)
 
-	addr := ":" + strconv.Itoa(s.cfg.ToolServerPort)
-	slog.Info("api server starting", "addr", addr)
-
-	return http.ListenAndServe(addr, corsMiddleware(s.cfg.CORS.AllowedOrigins)(mux))
+	return mux
 }
 
 // corsMiddleware handles Cross-Origin Resource Sharing headers and OPTIONS preflight.
@@ -516,8 +524,10 @@ func (s *Server) handleAddIOC(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "database error", http.StatusInternalServerError)
 		return
 	}
-	// Dynamically update the matcher in the pipeline
-	s.pipeline.IOC.AddMatch(entry.Indicator, entry.Source, entry.Type, entry.Severity)
+	// Dynamically update the matcher in the pipeline when it is available.
+	if s.pipeline != nil {
+		s.pipeline.AddIOCMatch(entry.Indicator, entry.Source, entry.Type, entry.Severity)
+	}
 	s.writeJSON(w, entry)
 }
 

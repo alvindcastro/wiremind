@@ -6,14 +6,16 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/glebarez/sqlite"
+	"gopkg.in/yaml.v3"
 	"gorm.io/gorm"
 	"gorm.io/gorm/logger"
 	"wiremind/config"
-	"wiremind/internal/enrichment"
+	"wiremind/docs"
 	"wiremind/internal/models"
 	"wiremind/internal/queue"
 	"wiremind/internal/store"
@@ -29,10 +31,23 @@ func setupTestStore(t *testing.T) *store.PostgresStore {
 	return store.NewTestStore(db)
 }
 
+type fakeIOCUpdater struct {
+	matches []models.IOCEntry
+}
+
+func (f *fakeIOCUpdater) AddIOCMatch(indicator string, source string, iocType models.IOCType, severity models.IOCSeverity) {
+	f.matches = append(f.matches, models.IOCEntry{
+		Indicator: indicator,
+		Source:    source,
+		Type:      iocType,
+		Severity:  severity,
+	})
+}
+
 func TestServerConfigAndIOC(t *testing.T) {
 	st := setupTestStore(t)
-	pipeline, _ := enrichment.NewPipeline(&config.Config{})
-	server := NewServer(&config.Config{}, pipeline, st, nil)
+	updater := &fakeIOCUpdater{}
+	server := NewServer(&config.Config{}, updater, st, nil)
 
 	t.Run("POST /api/v1/config/ioc", func(t *testing.T) {
 		body := `{"indicator": "evil.com", "type": "domain"}`
@@ -51,9 +66,12 @@ func TestServerConfigAndIOC(t *testing.T) {
 			t.Errorf("Expected indicator evil.com, got %s", entry.Indicator)
 		}
 
-		// Verify matcher updated
-		if len(pipeline.IOC.MatchDomain("evil.com")) == 0 {
-			t.Errorf("Matcher was not updated with new IOC")
+		// Verify runtime IOC matcher updater was called.
+		if len(updater.matches) != 1 {
+			t.Fatalf("Expected 1 IOC updater call, got %d", len(updater.matches))
+		}
+		if updater.matches[0].Indicator != "evil.com" {
+			t.Errorf("Expected IOC updater indicator evil.com, got %s", updater.matches[0].Indicator)
 		}
 	})
 
@@ -100,7 +118,7 @@ func TestServerFlows(t *testing.T) {
 		{FlowID: "flow-1", EntropyScore: 3.14},
 		{FlowID: "flow-2", EntropyScore: 1.23},
 	}
-	server.UpdateResults(enrichment.EnrichedResult{
+	server.UpdateResults(models.EnrichedResult{
 		Flows: mockFlows,
 	})
 
@@ -152,6 +170,207 @@ type MockQueue struct {
 func (m *MockQueue) PublishJob(ctx context.Context, job queue.Job) error {
 	m.Published = append(m.Published, job)
 	return nil
+}
+
+func TestObservabilityBaselineRoutesAndResponses(t *testing.T) {
+	st := setupTestStore(t)
+	server := NewServer(&config.Config{
+		ToolServerPort: 8765,
+		Postgres: config.PostgresConfig{
+			Enabled: true,
+		},
+	}, nil, st, &MockQueue{})
+
+	jobID := "00000000-0000-0000-0000-000000000001"
+	if err := st.SaveJob(&models.Job{
+		ID:        jobID,
+		Status:    models.JobCompleted,
+		CreatedAt: time.Now(),
+		UpdatedAt: time.Now(),
+	}); err != nil {
+		t.Fatalf("save job: %v", err)
+	}
+
+	mux := server.routes()
+
+	t.Run("GET /health returns documented baseline health", func(t *testing.T) {
+		req := httptest.NewRequest("GET", "/health", nil)
+		w := httptest.NewRecorder()
+
+		mux.ServeHTTP(w, req)
+
+		if w.Code != http.StatusOK {
+			t.Fatalf("Expected status 200, got %d", w.Code)
+		}
+
+		var health map[string]string
+		if err := json.NewDecoder(w.Body).Decode(&health); err != nil {
+			t.Fatalf("decode health: %v", err)
+		}
+		if health["status"] != "up" {
+			t.Fatalf("Expected status up, got %q", health["status"])
+		}
+		if health["postgres"] != "up" {
+			t.Fatalf("Expected postgres up, got %q", health["postgres"])
+		}
+	})
+
+	t.Run("GET /api/v1/jobs matches Job array contract", func(t *testing.T) {
+		req := httptest.NewRequest("GET", "/api/v1/jobs", nil)
+		w := httptest.NewRecorder()
+
+		mux.ServeHTTP(w, req)
+
+		if w.Code != http.StatusOK {
+			t.Fatalf("Expected status 200, got %d", w.Code)
+		}
+
+		var jobs []models.Job
+		if err := json.NewDecoder(w.Body).Decode(&jobs); err != nil {
+			t.Fatalf("decode jobs: %v", err)
+		}
+		if len(jobs) != 1 {
+			t.Fatalf("Expected 1 job, got %d", len(jobs))
+		}
+		if jobs[0].ID != jobID || jobs[0].Status != models.JobCompleted {
+			t.Fatalf("Unexpected job payload: %+v", jobs[0])
+		}
+	})
+
+	t.Run("GET /metrics exposes low-cardinality API metrics", func(t *testing.T) {
+		req := httptest.NewRequest("GET", "/metrics", nil)
+		w := httptest.NewRecorder()
+
+		mux.ServeHTTP(w, req)
+
+		if w.Code != http.StatusOK {
+			t.Fatalf("Expected status 200, got %d", w.Code)
+		}
+		body := w.Body.String()
+		if !strings.Contains(body, "wiremind_api_requests_total") {
+			t.Fatalf("Expected API request counter in metrics body")
+		}
+		if strings.Contains(body, "job_id=") {
+			t.Fatalf("Metrics must not expose job_id as a Prometheus label")
+		}
+	})
+
+	t.Run("GET /api/v1/jobs/{id}/stream emits raw Job snapshot SSE data", func(t *testing.T) {
+		req := httptest.NewRequest("GET", "/api/v1/jobs/"+jobID+"/stream", nil)
+		w := httptest.NewRecorder()
+
+		done := make(chan struct{})
+		go func() {
+			mux.ServeHTTP(w, req)
+			close(done)
+		}()
+
+		select {
+		case <-done:
+		case <-time.After(3 * time.Second):
+			t.Fatal("Timed out waiting for stream to emit completed job")
+		}
+
+		if w.Code != http.StatusOK {
+			t.Fatalf("Expected status 200, got %d", w.Code)
+		}
+		if w.Header().Get("Content-Type") != "text/event-stream" {
+			t.Fatalf("Expected text/event-stream, got %q", w.Header().Get("Content-Type"))
+		}
+		body := w.Body.String()
+		if !strings.Contains(body, "data: ") {
+			t.Fatalf("Expected raw data-only SSE event, got %q", body)
+		}
+		if strings.Contains(body, "event:") {
+			t.Fatalf("Baseline SSE must be data-only raw Job snapshots, got %q", body)
+		}
+		if !strings.Contains(body, `"id":"`+jobID+`"`) || !strings.Contains(body, `"status":"completed"`) {
+			t.Fatalf("Expected completed Job JSON in SSE body, got %q", body)
+		}
+	})
+}
+
+func TestObservabilityBaselineOpenAPIContract(t *testing.T) {
+	var spec struct {
+		Servers []struct {
+			URL string `yaml:"url"`
+		} `yaml:"servers"`
+		Paths map[string]struct {
+			Servers []struct {
+				URL string `yaml:"url"`
+			} `yaml:"servers"`
+			Get *struct {
+				Responses map[string]struct {
+					Content map[string]struct {
+						Schema struct {
+							Ref         string `yaml:"$ref"`
+							Type        string `yaml:"type"`
+							Description string `yaml:"description"`
+						} `yaml:"schema"`
+					} `yaml:"content"`
+				} `yaml:"responses"`
+			} `yaml:"get"`
+			Post *struct{} `yaml:"post"`
+		} `yaml:"paths"`
+		Components struct {
+			Schemas map[string]struct {
+				Type       string `yaml:"type"`
+				Properties map[string]struct {
+					Type string   `yaml:"type"`
+					Enum []string `yaml:"enum"`
+				} `yaml:"properties"`
+			} `yaml:"schemas"`
+		} `yaml:"components"`
+	}
+
+	if err := yaml.Unmarshal(docs.OpenAPISpec, &spec); err != nil {
+		t.Fatalf("parse OpenAPI spec: %v", err)
+	}
+
+	if len(spec.Servers) != 1 || spec.Servers[0].URL != "/api/v1" {
+		t.Fatalf("Expected global OpenAPI server /api/v1, got %+v", spec.Servers)
+	}
+
+	for _, path := range []string{"/jobs", "/jobs/{id}", "/jobs/{id}/stream"} {
+		if _, ok := spec.Paths[path]; !ok {
+			t.Fatalf("Expected OpenAPI path %s", path)
+		}
+	}
+
+	for _, path := range []string{"/health", "/metrics"} {
+		item, ok := spec.Paths[path]
+		if !ok {
+			t.Fatalf("Expected OpenAPI path %s", path)
+		}
+		if len(item.Servers) != 1 || item.Servers[0].URL != "/" {
+			t.Fatalf("Expected %s to override server URL to /, got %+v", path, item.Servers)
+		}
+		if item.Get == nil {
+			t.Fatalf("Expected GET operation for %s", path)
+		}
+	}
+
+	health, ok := spec.Components.Schemas["HealthResponse"]
+	if !ok {
+		t.Fatal("Expected HealthResponse schema")
+	}
+	if health.Type != "object" {
+		t.Fatalf("Expected HealthResponse object schema, got %q", health.Type)
+	}
+	if got := health.Properties["status"].Enum; len(got) != 2 || got[0] != "up" || got[1] != "degraded" {
+		t.Fatalf("Expected status enum [up degraded], got %+v", got)
+	}
+	if _, ok := health.Properties["postgres"]; !ok {
+		t.Fatal("Expected postgres field in HealthResponse schema")
+	}
+
+	streamSchema := spec.Paths["/jobs/{id}/stream"].Get.Responses["200"].Content["text/event-stream"].Schema
+	if streamSchema.Type != "string" {
+		t.Fatalf("Expected text/event-stream schema type string, got %q", streamSchema.Type)
+	}
+	if !strings.Contains(streamSchema.Description, "raw Job") {
+		t.Fatalf("Expected stream description to define raw Job snapshots, got %q", streamSchema.Description)
+	}
 }
 
 func TestServerJobs(t *testing.T) {

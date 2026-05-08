@@ -24,12 +24,12 @@ This document outlines the expansion of the Wiremind API to support advanced for
 ### 🛠️ Phase A: Job & Task Management (Priority 1)
 - [x] **Step A1: Job Submission API**
   - `POST /api/v1/jobs` — Submit a new PCAP for analysis (returns `job_id`).
-  - Support for local paths, S3 URLs, or multipart/form-data uploads.
+  - Current support is JSON with local `input_path` and optional `output_path`. S3 URLs and multipart uploads remain future input-contract work.
 - [x] **Step A2: Job Status API**
   - `GET /api/v1/jobs/{id}` — Current status (Pending, Processing, Completed, Failed).
   - Include metadata: start time, duration, packet count, error messages.
 - [x] **Step A3: Job List & History**
-  - `GET /api/v1/jobs` — Paginated list of all forensics tasks.
+  - `GET /api/v1/jobs` — Limited newest-first list of forensics tasks (`limit`, default 50).
 - [x] **Step A4: Job Result Scoping**
   - Update existing endpoints (`/api/v1/flows`, etc.) to support a `?job_id={id}` filter.
   - *Note: Basic implementation exists via database-backed retrieval.*
@@ -56,16 +56,16 @@ This document outlines the expansion of the Wiremind API to support advanced for
 
 ### 👁️ Phase D: Monitoring & Observability (Priority 4)
 - [x] **Step D1: Health Checks**
-  - `GET /health` — Status of PostgreSQL, Redis, and Worker availability.
+  - `GET /health` — O0 baseline status plus PostgreSQL state when Postgres is enabled. Redis, worker, queue, and disk health are O1 hardening work.
 - [x] **Step D2: OpenAPI/Swagger Specification**
   - Spec: `docs/openapi.yaml` — OpenAPI 3.0.3, covers all endpoints and schema components.
   - Served live: `GET /openapi.yaml` returns the raw YAML (embedded in binary via `docs/embed.go`).
   - Swagger UI: `GET /docs` renders an interactive explorer (Swagger UI v5, loaded from CDN).
   - Code generation: `oapi-codegen.yaml` at project root — run `oapi-codegen -config oapi-codegen.yaml docs/openapi.yaml` to generate typed Go structs and server interface into `internal/api/generated.go`.
 - [x] **Step D3: Real-time Progress (SSE)**
-  - `GET /api/v1/jobs/{id}/stream` — Server-Sent Events for real-time parsing/enrichment progress.
+  - `GET /api/v1/jobs/{id}/stream` — Server-Sent Events containing raw `Job` JSON snapshots. Typed progress events and immediate first-event semantics remain O2 work.
 - [x] **Step D4: Prometheus Metrics**
-  - `GET /metrics` — Expose standard Go metrics + application-specific counters (packets/sec, total flows).
+  - `GET /metrics` — Expose standard Go metrics plus low-cardinality API request count and duration metrics. Parser/job/queue/SSE metrics remain O2 work.
 
 ---
 

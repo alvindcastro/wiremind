@@ -105,7 +105,7 @@ paths:
   /jobs:
     get:
       summary: List forensics jobs
-      description: Returns a list of asynchronous processing jobs.
+      description: Returns a limited list of asynchronous processing jobs ordered by newest first.
       parameters:
         - name: limit
           in: query
@@ -129,7 +129,7 @@ paths:
           description: Internal server error
     post:
       summary: Submit a forensics job
-      description: Enqueues a new PCAP file for processing and enrichment.
+      description: Enqueues a local PCAP or PCAPNG file path for processing and enrichment.
       requestBody:
         required: true
         content:
@@ -195,7 +195,7 @@ paths:
   /jobs/{id}/stream:
     get:
       summary: Stream job progress (SSE)
-      description: Returns a Server-Sent Events stream providing real-time status and progress updates for a specific job.
+      description: Returns a Server-Sent Events stream of raw Job snapshots for a specific job. The O0 baseline emits data-only SSE frames and does not emit named event types or percent-complete progress.
       parameters:
         - name: id
           in: path
@@ -211,7 +211,7 @@ paths:
             text/event-stream:
               schema:
                 type: string
-                description: Data chunks containing JSON-serialized Job objects prefixed with 'data:'
+                description: Data chunks containing raw Job JSON snapshots prefixed with 'data:'. Per-job IDs belong in this SSE payload, logs, and traces, not Prometheus labels.
         '400':
           description: Missing job ID
         '501':
@@ -444,26 +444,47 @@ paths:
           description: Capture stopped
 
   /health:
+    servers:
+      - url: /
     get:
       summary: Health check
-      description: Returns the operational status of the API and connected services.
+      description: Returns the O0 baseline operational status for the API and Postgres when Postgres is enabled. Redis, queue, worker, and disk component health are planned for O1.
       responses:
         '200':
           description: Successful response
           content:
             application/json:
               schema:
-                type: object
-                properties:
-                  status:
-                    type: string
-                    enum: [up, degraded]
-                  postgres:
-                    type: string
-                    enum: [up, down, not_initialized]
+                $ref: '#/components/schemas/HealthResponse'
+
+  /metrics:
+    servers:
+      - url: /
+    get:
+      summary: Prometheus metrics
+      description: Exposes Prometheus text-format metrics. The O0 baseline includes low-cardinality API request count and duration metrics only; job IDs must not be used as labels.
+      responses:
+        '200':
+          description: Prometheus text-format metrics
+          content:
+            text/plain:
+              schema:
+                type: string
 
 components:
   schemas:
+    HealthResponse:
+      type: object
+      required:
+        - status
+      properties:
+        status:
+          type: string
+          enum: [up, degraded]
+        postgres:
+          type: string
+          enum: [up, down, not_initialized]
+
     Job:
       type: object
       properties:

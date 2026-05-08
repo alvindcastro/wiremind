@@ -5,7 +5,6 @@ import (
 	"time"
 
 	"wiremind/config"
-	"wiremind/internal/enrichment"
 	"wiremind/internal/models"
 
 	"gorm.io/driver/postgres"
@@ -49,12 +48,14 @@ func NewPostgresStore(cfg config.PostgresConfig) (*PostgresStore, error) {
 }
 
 // AutoMigrate ensures all tables exist and match the GORM models.
-// Uses a Postgres advisory lock so concurrent service startups don't race.
+// Postgres uses an advisory lock so concurrent service startups don't race.
 func (s *PostgresStore) AutoMigrate() error {
-	if err := s.db.Exec("SELECT pg_advisory_lock(7743382910)").Error; err != nil {
-		return fmt.Errorf("advisory lock: %w", err)
+	if s.db.Dialector.Name() == "postgres" {
+		if err := s.db.Exec("SELECT pg_advisory_lock(7743382910)").Error; err != nil {
+			return fmt.Errorf("advisory lock: %w", err)
+		}
+		defer s.db.Exec("SELECT pg_advisory_unlock(7743382910)")
 	}
-	defer s.db.Exec("SELECT pg_advisory_unlock(7743382910)")
 
 	return s.db.AutoMigrate(
 		&models.Job{},
@@ -143,7 +144,7 @@ func (s *PostgresStore) GetJobs(limit int) ([]models.Job, error) {
 }
 
 // SaveEnrichedResult persists a batch of enriched forensics data.
-func (s *PostgresStore) SaveEnrichedResult(res enrichment.EnrichedResult) error {
+func (s *PostgresStore) SaveEnrichedResult(res models.EnrichedResult) error {
 	return s.db.Transaction(func(tx *gorm.DB) error {
 		// 1. Save Flows — skip duplicates (same 5-tuple can appear multiple times in a PCAP)
 		noConflictFlow := clause.OnConflict{DoNothing: true}

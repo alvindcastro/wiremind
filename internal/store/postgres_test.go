@@ -5,7 +5,6 @@ import (
 	"testing"
 	"time"
 
-	"wiremind/internal/enrichment"
 	"wiremind/internal/models"
 
 	"github.com/glebarez/sqlite"
@@ -35,15 +34,15 @@ func TestPostgresStore_SaveEnrichedResult(t *testing.T) {
 	defer store.Close()
 
 	now := time.Now()
-	res := enrichment.EnrichedResult{
+	res := models.EnrichedResult{
 		Flows: []models.EnrichedFlow{
 			{
 				FlowID: "flow-1",
 				Flow: models.Flow{
 					FlowID:    "flow-1",
 					StartTime: now,
-					SrcIP:     net.ParseIP("1.1.1.1"),
-					DstIP:     net.ParseIP("2.2.2.2"),
+					SrcIP:     models.IPAddr(net.ParseIP("1.1.1.1")),
+					DstIP:     models.IPAddr(net.ParseIP("2.2.2.2")),
 				},
 				EntropyScore: 4.5,
 				IsBeacon:     true,

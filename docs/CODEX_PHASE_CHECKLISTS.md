@@ -214,7 +214,7 @@ Docs to update:
 
 Owner profiles: Agent 4 Runtime and Observability, Agent 1 Go Core Backend, Agent 2 Python AI Agents, Agent 3 API Contract and UI Integration.
 
-- [ ] O0 Contract and baseline: reconcile `/health`, `/metrics`, jobs, SSE, OpenAPI, runbook, and phase docs.
+- [x] O0 Contract and baseline: reconcile `/health`, `/metrics`, jobs, SSE, OpenAPI, runbook, and phase docs.
 - [ ] O1 Runtime health: Postgres, Redis, queue depth, active/stale workers, disk, degraded reasons.
 - [ ] O2 Metrics/dashboards/alerts/SLOs: job, parser, queue, dependency, SSE, auth, delivery, dashboards, alert rules, SLOs.
 - [ ] O3 Logs/Sentry/correlation: request IDs, trace IDs, job IDs, JSON/container logs, Loki shipping, Sentry redaction.

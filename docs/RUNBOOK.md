@@ -229,6 +229,7 @@ curl http://localhost:8765/api/v1/jobs/$JOB_ID
 
 # Or stream SSE progress
 curl -N http://localhost:8765/api/v1/jobs/$JOB_ID/stream
+# Emits data-only SSE frames with raw Job JSON snapshots every polling interval.
 ```
 
 The `worker` container picks up the job and processes it automatically.
@@ -350,6 +351,10 @@ Use these after `docker compose up --build` or when validating observability wor
 curl -i http://localhost:8765/health
 curl -s http://localhost:8765/metrics
 
+# O0 baseline expectations:
+# /health -> {"postgres":"up","status":"up"} when Postgres is enabled and reachable
+# /metrics includes wiremind_api_requests_total and wiremind_api_request_duration_seconds
+
 # Prometheus scrape targets
 curl -s http://localhost:9091/api/v1/targets
 
@@ -367,6 +372,7 @@ Expected observability hardening over time:
 
 - `/health` should evolve from a basic status endpoint into component health for Postgres, Redis, workers, queue depth, disk, and aggregate degraded/down status.
 - `/metrics` should include job, queue, worker, parser, enrichment, dependency, SSE, auth/rate, delivery, and AI-agent metrics without high-cardinality labels such as `job_id`.
+- `/api/v1/jobs/{id}/stream` currently emits raw `Job` snapshots as data-only SSE frames; typed progress event names and percent-complete fields are future telemetry work.
 - Logs should include correlation fields such as `request_id`, `trace_id`, `job_id`, `worker_id`, `run_id`, stage, status, latency, and error class.
 - Jaeger should show job traces across API, queue, worker, parser, enrichment, persistence, Python agents, and delivery once tracing hardening is implemented.
 - Grafana dashboards and Prometheus alert rules should be source-controlled before they are considered production-ready.
@@ -577,7 +583,7 @@ docker compose exec postgres psql -U postgres -d wiremind -c "\dt"
 
 ### Check Redis has jobs queued
 ```bash
-docker compose exec redis redis-cli LLEN forensics_jobs
+docker compose exec redis redis-cli LLEN wiremind:jobs
 # 0 = queue empty, N = jobs pending
 ```
 
