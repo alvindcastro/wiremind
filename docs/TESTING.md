@@ -1,0 +1,109 @@
+# Testing Guide
+
+Wiremind uses test-first development for code changes. This guide collects the
+commands and known local blockers that are otherwise spread across the runbook,
+agent docs, and phase docs.
+
+## Quick Matrix
+
+| Area | Focused command | Broader command |
+|---|---|---|
+| Parser and input sources | `go test ./internal/input ./internal/parser` | `go test ./...` |
+| Enrichment and threat intel | `go test ./internal/enrichment ./config` | `go test ./...` |
+| API, OpenAPI-adjacent behavior, store | `go test ./internal/api ./internal/store` | `go test ./...` |
+| Queue, worker, runtime config | `go test ./internal/queue ./internal/store ./config` | `go test ./...` |
+| Observability helpers and config | `go test ./internal/observability ./deploy` | `go test ./...` |
+| Python agents and tools | `cd python && python -m pytest tests/test_specialists.py tests/test_orchestrator.py -v` | `cd python && python -m pytest tests/ -v` |
+| Python RAG, reporting, correlation | `cd python && python -m pytest tests/test_rag.py tests/test_reporting.py tests/test_correlation.py -v` | `cd python && python -m pytest tests/ -v` |
+| Docker/runtime smoke | Follow `RUNBOOK.md` smoke sections | Full compose smoke only when needed |
+| Docs-only changes | `rg` link/status scan and `git diff --check` | No code tests required |
+
+## Test-First Requirement
+
+For any Go, Python, OpenAPI, Docker, script, or UI integration behavior change:
+
+1. Add the failing test first.
+2. Run the narrow command and capture the failure.
+3. Implement the smallest fix.
+4. Re-run the focused command.
+5. Run broader tests when the change touches shared contracts or runtime wiring.
+
+Docs-only edits and read-only audits are normal exceptions.
+
+## Go Notes
+
+- `go test ./...` should be the default final check for backend changes.
+- Offline PCAP tests do not need `libpcap`; live capture paths can require
+  `pcap.h` headers depending on the local environment.
+- Store tests currently use SQLite for speed and CGO-friendly coverage. Add
+  Postgres-tagged integration tests for behavior that depends on Postgres JSON,
+  migrations, advisory locks, or SQL semantics.
+- API tests use `httptest`. Contract changes should also update
+  `docs/openapi.yaml`.
+- Observability tests should use fake transports, in-memory exporters, and
+  `prometheus/testutil`; do not rely on live Sentry, Jaeger, or Prometheus for
+  unit tests.
+
+## Python Notes
+
+From `python/`:
+
+```bash
+python -m pytest tests/ -v
+```
+
+Guidelines:
+
+- Use fake clients, fake providers, or `respx`; unit tests must not call live
+  APIs, live LLMs, ChromaDB cloud, Sentry, or external threat feeds.
+- Preserve nested Go API response wrappers in fixtures: protocol records under
+  `event`, flow details under `flow`.
+- Agent findings should stay structured with severity, confidence, evidence,
+  MITRE context, and O5 observability envelope fields.
+- AI cost tests must use deterministic fixture pricing and prove over-budget
+  calls are denied before any provider call happens.
+
+## Fixture Gaps
+
+Current parser tests include permanent skips for missing protocol fixtures:
+
+- `internal/parser/dns_test.go`
+- `internal/parser/http_test.go`
+- `internal/parser/tls_test.go`
+- `internal/parser/icmp_test.go`
+- `internal/input/pcapng_test.go`
+
+Treat fixture additions as test work, not production behavior changes. Keep
+fixtures small, scrubbed, and intentionally named. Do not commit large PCAPs,
+private captures, MaxMind databases, IOC feed snapshots, or logs.
+
+## Common Blockers
+
+| Symptom | Likely cause | Action |
+|---|---|---|
+| `pcap.h: No such file or directory` | Live capture dependency missing | Install `libpcap-dev` on Linux or Npcap on Windows; offline parser tests should still be usable. |
+| Python import errors | Dependencies not installed in `python/` | Run `poetry install` or the project-approved equivalent before pytest. |
+| Tests pass but API docs changed | OpenAPI/server mismatch risk | Add or update API tests, then sync `docs/openapi.yaml`. |
+| Store behavior differs in Docker | SQLite unit tests missed Postgres-specific behavior | Add a Postgres integration test and document the smoke path. |
+| Compose smoke fails after code edits | Service was restarted without rebuild | Run `docker compose build <service> && docker compose up -d <service>`. |
+
+## Useful Verification Commands
+
+```bash
+go test ./internal/parser ./internal/enrichment
+go test ./internal/api ./internal/store
+go test ./internal/queue ./internal/observability ./deploy
+go test ./...
+```
+
+```bash
+cd python
+python -m pytest tests/test_specialists.py tests/test_orchestrator.py -v
+python -m pytest tests/ -v
+```
+
+```bash
+docker compose config
+curl http://localhost:8765/health
+curl http://localhost:8765/metrics
+```

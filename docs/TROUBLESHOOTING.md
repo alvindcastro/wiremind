@@ -1,0 +1,98 @@
+# Troubleshooting
+
+Use this as the first triage sheet. The full operator flow and observability
+smoke commands remain in [RUNBOOK.md](RUNBOOK.md).
+
+## First Checks
+
+```bash
+docker compose ps
+curl http://localhost:8765/health
+docker compose logs --tail=100 forensics
+docker compose logs --tail=100 worker
+docker compose logs --tail=100 agents
+```
+
+If a behavior changed recently, inspect the narrowest service first. Rebuild
+changed services before restarting them.
+
+```bash
+docker compose build forensics
+docker compose up -d forensics
+```
+
+## Runtime Symptoms
+
+| Symptom | Likely cause | Fix |
+|---|---|---|
+| `forensics` exits immediately | Config missing or invalid | Confirm `config/config.yaml` exists and run `docker compose logs --tail=100 forensics`. |
+| `agents` crashes on startup | Missing `ANTHROPIC_API_KEY` | Add it to `.env` and restart `agents`. |
+| `health` shows `postgres: not_initialized` | DB config was not wired into API runtime | Check `DB_ENABLED`, compose dependencies, and `postgres` health. |
+| `health` shows `redis: not_initialized` | Redis config was not wired into API runtime | Check `REDIS_ENABLED` and `docker compose logs --tail=100 redis`. |
+| `active_worker_count: 0` | Worker is down or heartbeat has not appeared | `docker compose up -d worker`, then inspect worker logs. |
+| `stale_worker_count > 0` | Worker stopped heartbeating | Restart worker and inspect crash or blocked job logs. |
+| Empty `/api/v1/flows` | No successful parse persisted yet | Submit a PCAP job and check job status. |
+| GeoIP fields empty | MaxMind DBs missing | Place `GeoLite2-City.mmdb` and `GeoLite2-ASN.mmdb` under `data/`. |
+| IOC matches always zero | IOC feeds missing | Populate `data/ioc/` using the runbook feed commands. |
+| Findings count is zero with no agent errors | Python fixture or field-path drift | Confirm specialists read nested `event` and `flow` wrappers. |
+
+## Database And Queue Checks
+
+```bash
+docker compose exec postgres psql -U postgres -d wiremind -c "\dt"
+docker compose exec redis redis-cli LLEN wiremind:jobs
+docker compose exec redis redis-cli --scan --pattern 'wiremind:workers:*'
+```
+
+Known bring-up fixes that should be preserved:
+
+- Postgres advisory migration lock
+- Disabled FK constraints during migration
+- `models.IPAddr` for IP scanning/serialization
+- `FlowID` propagation through enrichment and persistence
+
+If old schema state is stuck in a local development volume, the destructive local
+reset is:
+
+```bash
+docker compose down -v
+docker compose up --build
+```
+
+Only do this for local development data that can be discarded.
+
+## Test Failures
+
+| Symptom | Likely cause | Fix |
+|---|---|---|
+| `pcap.h` missing | Live capture dependency absent | Install `libpcap-dev`/Npcap or avoid live-capture packages for the current check. |
+| Go API tests fail after OpenAPI edit | Handler/spec drift | Add/update failing API tests first, then sync `docs/openapi.yaml`. |
+| Store behavior differs from Docker | SQLite tests masked Postgres behavior | Add a Postgres-tagged integration path before changing persistence behavior. |
+| Python tests import stale modules | Wrong working directory or env | Run from `python/` after installing dependencies. |
+| Python HTTP mock misses route | Test fixture drift from OpenAPI | Compare fixture routes with `docs/openapi.yaml` and `internal/api/server.go`. |
+
+## Log Patterns
+
+Healthy API startup includes:
+
+```json
+{"level":"INFO","msg":"api server starting","addr":":8765"}
+```
+
+Healthy worker startup includes:
+
+```json
+{"level":"INFO","msg":"worker started, waiting for jobs...","worker_id":"<worker-id>"}
+```
+
+A completed job should produce a worker log with `stage:"completed"`,
+`packet_count`, and `flow_count`.
+
+## Known Local Environment Notes
+
+- Prometheus is mapped to host port `9091`, not `9090`.
+- Swagger UI is at `http://localhost:8765/docs`.
+- Jaeger is at `http://localhost:16686`.
+- Grafana is at `http://localhost:3000`.
+- The Docker UI service is at `http://localhost:3001`; Vite dev UI is normally
+  in the sibling `wiremind-ui` repo.

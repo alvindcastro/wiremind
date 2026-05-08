@@ -1,0 +1,105 @@
+# Developer Guide
+
+This is the short contributor guide for day-to-day Wiremind work. Use it with
+[ARCHITECTURE.md](ARCHITECTURE.md), [RUNBOOK.md](RUNBOOK.md), and
+[TDD_RULES.md](TDD_RULES.md).
+
+## Repository Map
+
+| Path | Owner | Notes |
+|---|---|---|
+| `cmd/forensics` | Go runtime | Cobra CLI for `parse`, `serve`, and `worker`. Worker orchestration currently lives here. |
+| `config` | Go runtime | YAML config and environment overrides. Keep Docker env names in sync with the runbook. |
+| `internal/input` | Go parser | Packet source adapters: PCAP file, PCAPNG, live capture, and pipe. |
+| `internal/parser` | Go parser | Flow tracking plus DNS, TLS, HTTP, ICMP extraction. |
+| `internal/enrichment` | Go enrichment | GeoIP, IOC, entropy, beacon, and threat-intel enrichment. |
+| `internal/store` | Go persistence | GORM/Postgres persistence. SQLite is used by current store tests. |
+| `internal/queue` | Go jobs | Redis job queue and health helpers. Durable ack/retry remains future work. |
+| `internal/api` | Go API | REST handlers, middleware, health, metrics, OpenAPI serving, and pprof gates. |
+| `internal/observability` | Go observability | Metrics, logging, Sentry, and OpenTelemetry helpers. |
+| `python/src/wiremind` | Python AI | API client, LangGraph agents, RAG helpers, tools, correlation, and reports. |
+| `python/tests` | Python tests | Pytest coverage with fake clients/providers and `respx` HTTP mocks. |
+| `docs/openapi.yaml` | API contract | Source of truth for backend/UI/Python API shape. |
+| `deploy` | Runtime config | Prometheus, Promtail, and observability config tests. |
+
+The React UI is intentionally in a separate sibling repository, `wiremind-ui`.
+This backend repo only carries compose integration and UI planning docs.
+
+## Development Loop
+
+For code work, this repository is strict TDD:
+
+1. Read the nearest docs for the area you are touching.
+2. Add or update the narrowest failing test first.
+3. Run the narrow command and record the expected failure.
+4. Make the smallest implementation change.
+5. Run focused tests, then broader tests when the surface is shared.
+6. Update docs after behavior is implemented and tested.
+
+Docs-only and read-only analysis are exceptions. This guide is one of those
+exceptions.
+
+## Local Setup
+
+Use Docker for full-stack behavior and local Go/Python commands for focused
+work.
+
+```bash
+# Full stack
+docker compose up --build
+
+# Go focused work
+go test ./internal/parser ./internal/enrichment
+go test ./internal/api ./internal/store
+
+# Python focused work
+cd python
+python -m pytest tests/ -v
+```
+
+Go requires version 1.24 or newer. Python agent work expects Python 3.12 or
+newer. Live capture requires `libpcap`/Npcap; offline PCAP parsing is pure Go.
+
+## API Contract Rules
+
+`docs/openapi.yaml` is the external contract. Update it when request or response
+shapes change, and keep these in sync:
+
+- Go handlers in `internal/api`
+- Store/model behavior when persistence changes
+- Python client and specialist fixture shape
+- UI integration docs and generated UI types
+
+`oapi-codegen.yaml` can generate `internal/api/generated.go`, but that file is
+not currently committed. Treat generation as an opt-in development aid unless a
+task explicitly adopts generated handlers or types.
+
+## Important Invariants
+
+- Python specialists expect nested API records: protocol data under `event`,
+  enriched flow details under `flow`.
+- Postgres migration bring-up depends on the advisory migration lock and
+  disabled FK constraints during migration.
+- `models.IPAddr` avoids pgx/GORM scan issues and should not be replaced with a
+  bare `net.IP` without tests.
+- `FlowID` propagation is the join key across parsed flows, enriched records,
+  flow health, and persisted results.
+- Prometheus labels must stay low-cardinality. Do not add job IDs, raw IPs,
+  domains, PCAP paths, prompts, or evidence payloads as labels.
+
+## Documentation Rules
+
+When behavior changes, update the closest doc in the same change:
+
+- Parser/enrichment/API: `ARCHITECTURE.md`, `PHASE1.md`, `PHASE2.md`,
+  `API_PLAN.md`
+- Python agents/reports/RAG: `PHASE3.md`, `AI_ROADMAP.md`,
+  `ARCHITECTURE.md`
+- Runtime/Docker/jobs/queues: `RUNBOOK.md`, `PHASE8.md`, `PHASE9.md`
+- Observability: `OBSERVABILITY_ROADMAP.md`, `OBSERVABILITY_SLOS.md`,
+  `RUNBOOK.md`
+- AI cost controls: `AI_COSTING.md`, `AI_ROADMAP.md`
+- UI/backend contract: `UI_PLAN_WS.md`, `UI_INTEGRATION_TESTING.md`
+
+For cross-cutting workflow guidance, update this file plus [TESTING.md](TESTING.md),
+[HOWTOS.md](HOWTOS.md), or [TROUBLESHOOTING.md](TROUBLESHOOTING.md) as needed.

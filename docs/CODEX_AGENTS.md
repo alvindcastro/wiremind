@@ -174,10 +174,16 @@ Primary files:
 - `README.md`
 - `AGENTS.md`
 - `docs/ARCHITECTURE.md`
+- `docs/DEVELOPER_GUIDE.md`
+- `docs/HOWTOS.md`
 - `docs/PLANNING.md`
 - `docs/PHASE*.md`
 - `docs/API_PLAN.md`
 - `docs/RUNBOOK.md`
+- `docs/TESTING.md`
+- `docs/TROUBLESHOOTING.md`
+- `docs/NICE_TO_KNOW.md`
+- `docs/REPO_HOUSEKEEPING.md`
 - `docs/NICE_TO_HAVE.md`
 - `docs/CODEX_AGENTS.md`
 - `docs/AI_COSTING.md`
@@ -186,6 +192,7 @@ Keep in mind:
 
 - Do not point docs at missing files. The active frontend plan is `docs/UI_PLAN_WS.md`.
 - Keep phase status consistent across `README.md`, `docs/PLANNING.md`, `docs/PHASE8.md`, and `docs/PHASE9.md`.
+- Keep contributor/task/testing/troubleshooting guidance in the focused guide files instead of duplicating long operational sections across phase docs.
 - `docs/COMMIT_HISTORY.md` is a narrative changelog, not the fastest source for current status.
 
 Definition of done:

@@ -2,6 +2,8 @@
 
 This document tracks "nice to have" features and future enhancements that are outside the core MVP but would add significant value to the project.
 
+For non-backlog project facts and invariants, see [NICE_TO_KNOW.md](NICE_TO_KNOW.md).
+
 ---
 
 ## 🎨 Visualization & UI

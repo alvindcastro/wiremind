@@ -9,8 +9,14 @@ source-controlled on purpose; local Claude and Junie state under `.claude/` and
 Start with these files before making changes:
 
 - `README.md` for the product overview and phase status.
+- `docs/DEVELOPER_GUIDE.md` for contributor workflow, repo layout, and invariants.
 - `docs/ARCHITECTURE.md` for package boundaries, data flow, and the API response shapes used by Python agents.
 - `docs/RUNBOOK.md` for Docker, local development, logging, and troubleshooting.
+- `docs/HOWTOS.md` for short task recipes.
+- `docs/TESTING.md` for focused and broad verification commands.
+- `docs/TROUBLESHOOTING.md` for runtime and test triage.
+- `docs/NICE_TO_KNOW.md` for non-obvious project facts.
+- `docs/REPO_HOUSEKEEPING.md` for code smells, documentation hygiene, and cleanup backlog.
 - `docs/CODEX_AGENTS.md` for role-specific Codex agent profiles.
 - `docs/TDD_RULES.md` for the strict test-first policy.
 - `docs/CODEX_PHASE_CHECKLISTS.md` for active TDD task checklists.

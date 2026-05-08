@@ -17,6 +17,8 @@ type flowTracker struct {
 	health map[string]*models.FlowHealth
 	// seqSeen tracks (flowID, seqNum) pairs for retransmission detection (used by flow_health.go)
 	seqSeen map[string]map[uint32]bool
+	// ackSeen tracks repeated ACK numbers for duplicate ACK detection.
+	ackSeen map[string]map[uint32]int
 }
 
 func newFlowTracker() *flowTracker {
@@ -24,6 +26,7 @@ func newFlowTracker() *flowTracker {
 		flows:   make(map[string]*models.Flow),
 		health:  make(map[string]*models.FlowHealth),
 		seqSeen: make(map[string]map[uint32]bool),
+		ackSeen: make(map[string]map[uint32]int),
 	}
 }
 
@@ -76,6 +79,7 @@ func (ft *flowTracker) update(pkt gopacket.Packet) string {
 		ft.flows[flowID] = flow
 		ft.health[flowID] = &models.FlowHealth{FlowID: flowID}
 		ft.seqSeen[flowID] = make(map[uint32]bool)
+		ft.ackSeen[flowID] = make(map[uint32]int)
 	}
 
 	flow.LastSeen = ts

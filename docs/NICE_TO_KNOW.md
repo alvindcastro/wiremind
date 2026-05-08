@@ -1,0 +1,75 @@
+# Nice To Know
+
+These are non-obvious project facts that are useful during reviews,
+housekeeping, and onboarding. This is not the feature backlog; use
+[NICE_TO_HAVE.md](NICE_TO_HAVE.md) for future feature ideas.
+
+## Architecture Facts
+
+- Go owns packet input, parsing, enrichment, persistence, Redis jobs, REST API,
+  metrics, and Docker runtime.
+- Python owns LangGraph agents, RAG, tools, correlation, reporting, and AI
+  observability helpers.
+- The UI is separate in `wiremind-ui`. Backend UI work here should usually be
+  contract, compose, or documentation work.
+- `docs/openapi.yaml` is the API contract, even when handlers are handwritten.
+
+## API Shape Facts
+
+Python specialists depend on nested response shapes:
+
+- DNS: `event.questions[].name`, `event.rcode`
+- TLS: `event.sni`, `event.cipher_suites[]`, `sni_threat.is_malicious`
+- HTTP: `event.user_agent`, `event.host`, `host_threat.is_malicious`
+- Lateral movement: `flow.src_ip`, `flow.dst_ip`, `flow.dst_port`
+- Beaconing: top-level `is_beacon`, `beacon_interval_s`, `beacon_jitter`
+
+Do not flatten these shapes without updating Go tests, Python tests, OpenAPI,
+and docs together.
+
+## Persistence Facts
+
+- Postgres is the audit store; Redis is job queue state; ChromaDB is AI memory.
+- GORM migration uses an advisory lock to avoid API/worker migration races.
+- FK constraints are disabled during migration because an earlier GORM relation
+  direction produced blocking constraints.
+- `models.IPAddr` exists because raw `net.IP` did not scan cleanly from database
+  values in prior bring-up work.
+
+## Observability Facts
+
+- `/health`, `/metrics`, `/docs`, and `/openapi.yaml` are public operational
+  routes.
+- Metrics must avoid high-cardinality labels such as `job_id`, raw IPs,
+  domains, paths, prompts, and packet evidence.
+- Sentry tests use fake transports; tracing tests use in-memory exporters.
+- Profiling is disabled by default and should stay gated by loopback/token
+  controls.
+
+## Local Files To Keep Out Of Git
+
+Do not commit:
+
+- `.env` or secrets
+- PCAPs outside approved tiny fixtures
+- MaxMind `.mmdb` databases
+- IOC feed snapshots
+- logs, `output/`, generated reports, local DB files
+- `.claude/`, `.junie/`, IDE state, Python cache directories
+
+## Generated File Policy
+
+`oapi-codegen.yaml` writes `internal/api/generated.go`, but that generated file
+is not currently source-controlled. Generate it only when useful locally unless a
+task explicitly changes the source-control policy for generated API code.
+
+## Review Posture
+
+For reviews, prioritize:
+
+- Contract drift between `docs/openapi.yaml`, Go handlers, Python client/tests,
+  and UI docs
+- Job loss or duplicate processing risks in queue/worker paths
+- Missing tests around persistence, runtime, and API behavior
+- High-cardinality metrics or unredacted logs
+- Changes that bypass the test-first rule

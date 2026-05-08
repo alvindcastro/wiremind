@@ -63,7 +63,7 @@ Source adapters. Each one implements `PacketSource`.
 ### `internal/parser`
 Stateless (mostly) functions that turn packets into typed events.
 - `pcap.go`: Main dispatch loop.
-- `flow.go`: Bidirectional 5-tuple tracking.
+- `flow.go`: Bidirectional 5-tuple tracking plus health counters for retransmissions, RSTs, zero-window events, and duplicate ACKs.
 - `dns.go`, `tls.go`, `http.go`, `icmp.go`: Protocol extractors.
 
 ### `internal/enrichment`
@@ -244,6 +244,9 @@ Remaining boundaries:
 ---
 
 ## Tests
+
+For the current command matrix and known local blockers, see
+[TESTING.md](TESTING.md). The summary below names the main test ownership areas.
 
 | Package | Responsibility | Fixture |
 |---|---|---|

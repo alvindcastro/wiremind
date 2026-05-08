@@ -2,6 +2,13 @@
 
 Step-by-step guide to get a full end-to-end analysis running from cold start.
 
+Related docs:
+
+- [DEVELOPER_GUIDE.md](DEVELOPER_GUIDE.md) for contributor workflow and repo layout.
+- [HOWTOS.md](HOWTOS.md) for short task recipes.
+- [TESTING.md](TESTING.md) for focused and broad verification commands.
+- [TROUBLESHOOTING.md](TROUBLESHOOTING.md) for runtime and test triage.
+
 ---
 
 ## Prerequisites
@@ -138,7 +145,7 @@ Pick one of the following — all are well-known public captures with rich traff
 | **malware-traffic-analysis** (recommended) | Real C2, DNS tunneling, HTTP beaconing | https://www.malware-traffic-analysis.net/training-exercises.html |
 | `2018-01-TRAFFIC.pcap` (CTF-style) | DNS, TLS, HTTP mix, manageable size | https://github.com/pan-unit42/wireshark-tutorial-decrypting-HTTPS-traffic |
 | Wireshark sample captures | Clean reference traffic | https://wiki.wireshark.org/SampleCaptures |
-| `chargen-tcp.pcap` | Already in repo — used by unit tests | `internal/parser/testdata/chargen-tcp.pcap` |
+| `chargen-tcp.pcap` | Already in repo — used by unit tests | `testdata/chargen-tcp.pcap` |
 
 **Recommended for a first run:**
 
@@ -704,7 +711,8 @@ Known local smoke blockers and boundaries:
 ## 9. Local development (no Docker)
 
 For future code changes, use the strict test-first workflow in
-[TDD_RULES.md](TDD_RULES.md) before making implementation edits.
+[TDD_RULES.md](TDD_RULES.md) before making implementation edits. For the
+complete command matrix and known local blockers, see [TESTING.md](TESTING.md).
 
 ### Go only
 

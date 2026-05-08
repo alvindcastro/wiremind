@@ -16,7 +16,7 @@ PCAP / live capture / pipe
   │  Go Parser  (gopacket)                  │
   │  ├── TCP/UDP flow tracker               │
   │  ├── DNS · TLS · HTTP · ICMP extractors │
-  │  └── Flow health (retransmissions, RST) │
+  │  └── Flow health (retransmits/RST/ACK)  │
   └──────────────┬──────────────────────────┘
                  │
                  ▼
@@ -92,7 +92,19 @@ PCAP / live capture / pipe
 | **Phase 8** | 🚧 | Productionization, observability, auth |
 | **Phase 11** | 🚧 | [Frontend dashboard](docs/UI_PLAN_WS.md) — separate `wiremind-ui` repo; U1/U2 done, job management next |
 
-For coding-agent context, start with [AGENTS.md](AGENTS.md), [CODEX_AGENTS.md](docs/CODEX_AGENTS.md), [TDD_RULES.md](docs/TDD_RULES.md), [CODEX_PHASE_CHECKLISTS.md](docs/CODEX_PHASE_CHECKLISTS.md), [CODEX_TASK_PROMPTS.md](docs/CODEX_TASK_PROMPTS.md), [OBSERVABILITY_ROADMAP.md](docs/OBSERVABILITY_ROADMAP.md), and [AI_COSTING.md](docs/AI_COSTING.md).
+For coding-agent context, start with [AGENTS.md](AGENTS.md), [DEVELOPER_GUIDE.md](docs/DEVELOPER_GUIDE.md), [TESTING.md](docs/TESTING.md), [CODEX_AGENTS.md](docs/CODEX_AGENTS.md), [TDD_RULES.md](docs/TDD_RULES.md), [CODEX_PHASE_CHECKLISTS.md](docs/CODEX_PHASE_CHECKLISTS.md), [CODEX_TASK_PROMPTS.md](docs/CODEX_TASK_PROMPTS.md), [OBSERVABILITY_ROADMAP.md](docs/OBSERVABILITY_ROADMAP.md), and [AI_COSTING.md](docs/AI_COSTING.md).
+
+## Documentation map
+
+| Need | Start here |
+|---|---|
+| New contributor workflow | [docs/DEVELOPER_GUIDE.md](docs/DEVELOPER_GUIDE.md) |
+| Common task recipes | [docs/HOWTOS.md](docs/HOWTOS.md) |
+| Test commands and blockers | [docs/TESTING.md](docs/TESTING.md) |
+| Runtime triage | [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md) and [docs/RUNBOOK.md](docs/RUNBOOK.md) |
+| Non-obvious project invariants | [docs/NICE_TO_KNOW.md](docs/NICE_TO_KNOW.md) |
+| Code smells and cleanup backlog | [docs/REPO_HOUSEKEEPING.md](docs/REPO_HOUSEKEEPING.md) |
+| Feature backlog | [docs/NICE_TO_HAVE.md](docs/NICE_TO_HAVE.md) |
 
 ---
 
