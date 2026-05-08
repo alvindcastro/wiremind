@@ -4,12 +4,15 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
+	"github.com/getsentry/sentry-go"
 	"github.com/glebarez/sqlite"
 	"gopkg.in/yaml.v3"
 	"gorm.io/gorm"
@@ -17,6 +20,7 @@ import (
 	"wiremind/config"
 	"wiremind/docs"
 	"wiremind/internal/models"
+	"wiremind/internal/observability"
 	"wiremind/internal/queue"
 	"wiremind/internal/store"
 )
@@ -175,6 +179,126 @@ func (m *MockQueue) PublishJob(ctx context.Context, job queue.Job) error {
 
 func (m *MockQueue) QueueHealth(ctx context.Context, staleAfter time.Duration) (queue.Health, error) {
 	return m.Health, nil
+}
+
+func TestAPIRequestLogsCorrelationFieldsAndPropagatesQueueContext(t *testing.T) {
+	var logs bytes.Buffer
+	previousLogger := slog.Default()
+	slog.SetDefault(slog.New(observability.NewLogHandler(&logs, "json", slog.LevelInfo)))
+	t.Cleanup(func() {
+		slog.SetDefault(previousLogger)
+	})
+
+	mockQueue := &MockQueue{}
+	server := NewServer(&config.Config{}, nil, nil, mockQueue)
+	req := httptest.NewRequest("POST", "/api/v1/jobs", strings.NewReader(`{
+		"input_path": "/root/data/customer-secret/capture.pcap",
+		"output_path": "/root/output/customer-secret"
+	}`))
+	req.Header.Set("X-Request-ID", "req-1")
+	req.Header.Set("X-Trace-ID", "trace-1")
+	w := httptest.NewRecorder()
+
+	server.routes().ServeHTTP(w, req)
+
+	if w.Code != http.StatusOK {
+		t.Fatalf("expected status 200, got %d body=%s", w.Code, w.Body.String())
+	}
+	if got := w.Header().Get("X-Request-ID"); got != "req-1" {
+		t.Fatalf("expected X-Request-ID response header req-1, got %q", got)
+	}
+	if got := w.Header().Get("X-Trace-ID"); got != "trace-1" {
+		t.Fatalf("expected X-Trace-ID response header trace-1, got %q", got)
+	}
+	if len(mockQueue.Published) != 1 {
+		t.Fatalf("expected 1 published job, got %d", len(mockQueue.Published))
+	}
+	if mockQueue.Published[0].RequestID != "req-1" || mockQueue.Published[0].TraceID != "trace-1" {
+		t.Fatalf("expected queue job to carry correlation IDs, got %+v", mockQueue.Published[0])
+	}
+
+	line := logs.String()
+	for _, required := range []string{
+		`"msg":"http_request"`,
+		`"request_id":"req-1"`,
+		`"trace_id":"trace-1"`,
+		`"method":"POST"`,
+		`"route":"POST /api/v1/jobs"`,
+		`"status":200`,
+		`"stage":"api"`,
+		`"latency_ms":`,
+	} {
+		if !strings.Contains(line, required) {
+			t.Fatalf("expected access log to contain %s, got %s", required, line)
+		}
+	}
+	if strings.Contains(line, "/root/data/customer-secret") || strings.Contains(line, "/root/output/customer-secret") {
+		t.Fatalf("access log leaked full request paths: %s", line)
+	}
+}
+
+type recordingAPITransport struct {
+	mu     sync.Mutex
+	events []*sentry.Event
+}
+
+func (t *recordingAPITransport) Configure(options sentry.ClientOptions) {}
+func (t *recordingAPITransport) SendEvent(event *sentry.Event) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.events = append(t.events, event)
+}
+func (t *recordingAPITransport) Flush(timeout time.Duration) bool { return true }
+func (t *recordingAPITransport) FlushWithContext(ctx context.Context) bool {
+	return true
+}
+func (t *recordingAPITransport) Close() {}
+
+func TestAPIRecoveryCapturesPanicWithCorrelation(t *testing.T) {
+	transport := &recordingAPITransport{}
+	if err := sentry.Init(sentry.ClientOptions{
+		Dsn:       "https://public@example.com/1",
+		Transport: transport,
+	}); err != nil {
+		t.Fatalf("init sentry: %v", err)
+	}
+	t.Cleanup(func() {
+		sentry.Flush(time.Second)
+		sentry.CurrentHub().BindClient(nil)
+	})
+
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /panic", func(w http.ResponseWriter, r *http.Request) {
+		panic("boom /root/data/private/capture.pcap")
+	})
+	handler := correlationMiddleware(accessLogMiddleware(recoveryMiddleware(mux)))
+
+	req := httptest.NewRequest("GET", "/panic?api_key=sk-ant-secret", nil)
+	req.Header.Set("X-Request-ID", "req-1")
+	req.Header.Set("X-Trace-ID", "trace-1")
+	w := httptest.NewRecorder()
+
+	handler.ServeHTTP(w, req)
+
+	if w.Code != http.StatusInternalServerError {
+		t.Fatalf("expected status 500, got %d", w.Code)
+	}
+	sentry.Flush(time.Second)
+	transport.mu.Lock()
+	defer transport.mu.Unlock()
+	if len(transport.events) != 1 {
+		t.Fatalf("expected 1 sentry event, got %d", len(transport.events))
+	}
+	event := transport.events[0]
+	if event.Tags["request_id"] != "req-1" || event.Tags["trace_id"] != "trace-1" {
+		t.Fatalf("expected correlation tags, got %+v", event.Tags)
+	}
+	if event.Tags["route"] != "GET /panic" || event.Tags["error_class"] != "panic" {
+		t.Fatalf("expected route and panic tags, got %+v", event.Tags)
+	}
+	if strings.Contains(event.Message, "/root/data/private") || strings.Contains(event.Message, "sk-ant-secret") {
+		t.Fatalf("sentry event leaked sensitive data: %+v", event)
+	}
 }
 
 func TestObservabilityBaselineRoutesAndResponses(t *testing.T) {

@@ -92,6 +92,18 @@ func TestGrafanaProvisioningAndDashboardsAreSourceControlled(t *testing.T) {
 	} {
 		assertDashboardJSON(t, path)
 	}
+
+	logsDashboard := string(readFile(t, filepath.Join("grafana", "dashboards", "wiremind-logs.json")))
+	for _, required := range []string{
+		`{service=~\"forensics|worker\"}`,
+		`\"level\\\":\\\"ERROR\\\"`,
+		`{service=\"worker\"}`,
+		`\\\"job_id\\\"`,
+	} {
+		if !strings.Contains(logsDashboard, required) {
+			t.Fatalf("expected logs dashboard to query O3 Docker stdout JSON logs with %q", required)
+		}
+	}
 }
 
 func TestComposeMountsO2PrometheusAndGrafanaProvisioning(t *testing.T) {
@@ -104,6 +116,31 @@ func TestComposeMountsO2PrometheusAndGrafanaProvisioning(t *testing.T) {
 		if !strings.Contains(compose, required) {
 			t.Fatalf("expected docker-compose.yaml to mount %s", required)
 		}
+	}
+}
+
+func TestPromtailUsesDockerStdoutIngestionForWiremindServices(t *testing.T) {
+	promtail := string(readFile(t, "promtail.yml"))
+	for _, required := range []string{
+		"job_name: docker-containers",
+		"docker_sd_configs:",
+		"host: unix:///var/run/docker.sock",
+		"__meta_docker_container_label_com_docker_compose_service",
+		"regex: forensics|worker|agents",
+		"target_label: container",
+		"target_label: service",
+	} {
+		if !strings.Contains(promtail, required) {
+			t.Fatalf("expected promtail docker stdout ingestion to include %q", required)
+		}
+	}
+	if strings.Contains(promtail, "__path__: /var/log/wiremind/*.log") {
+		t.Fatalf("promtail should not rely on unproven /var/log/wiremind app log files")
+	}
+
+	compose := string(readFile(t, filepath.Join("..", "docker-compose.yaml")))
+	if !strings.Contains(compose, "/var/run/docker.sock:/var/run/docker.sock:ro") {
+		t.Fatalf("expected promtail to mount Docker socket read-only for stdout discovery")
 	}
 }
 

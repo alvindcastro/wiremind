@@ -82,6 +82,8 @@ The public `GET /health` route returns the O1 runtime readiness payload: aggrega
 
 The public `GET /metrics` route exposes O2 Prometheus metrics through scoped collectors: API request count/duration; job lifecycle events; parser packet/byte/flow/protocol counters and duration; enrichment record counters and duration; queue depth/in-flight/retry/dead-letter/worker gauges; dependency latency/error metrics; threat-intel cache hit/miss counters; and SSE stream metrics. Metric labels intentionally avoid `job_id`, raw IPs, domains, paths, and other high-cardinality evidence.
 
+O3 middleware wraps API routes with request correlation, access logging, and panic recovery. API responses include `X-Request-ID` and `X-Trace-ID`; `POST /api/v1/jobs` propagates those IDs into Redis queue payloads so worker logs and Sentry events can be joined back to the submitting request. Access logs are JSON `slog` records with route, method, status, latency, stage, and redacted fields.
+
 Also hosts two documentation endpoints:
 - `GET /openapi.yaml` — serves the OpenAPI 3.0.3 spec embedded from `docs/openapi.yaml`
 - `GET /docs` — Swagger UI (interactive browser, Swagger UI v5 via CDN)
@@ -100,8 +102,12 @@ O1 health helpers expose Redis ping latency, pending queue depth from `wiremind:
 
 Queue publish/consume paths emit O2 job lifecycle metrics for submitted and claimed jobs. Durable ack/retry/dead-letter state transitions are still future worker reliability work; current retry/dead-letter queue metrics are gauges sourced from the reserved Redis keys.
 
+O3 queue payloads include optional `request_id` and `trace_id` fields. They are internal correlation metadata, not public API response fields, and are used by workers for structured logs and error reporting.
+
 ### `internal/observability`
 Prometheus collector definitions and helper methods for O2 runtime metrics. The package supports custom registries in tests and a default registry for runtime wiring, so tests can assert counters/gauges/histograms without duplicate global registration failures.
+
+O3 adds shared JSON `slog` handler setup, correlation context helpers, redaction for paths/secrets/payload/evidence fields, low-cardinality error classification, and Sentry event helpers for API panics and worker failures. Sentry tests use fake transports and do not make live network calls.
 
 ### `cmd/forensics`
 Cobra CLI:

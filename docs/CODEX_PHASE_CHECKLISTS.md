@@ -217,7 +217,7 @@ Owner profiles: Agent 4 Runtime and Observability, Agent 1 Go Core Backend, Agen
 - [x] O0 Contract and baseline: reconcile `/health`, `/metrics`, jobs, SSE, OpenAPI, runbook, and phase docs.
 - [x] O1 Runtime health: Postgres, Redis, queue depth, active/stale workers, disk, degraded/down reasons.
 - [x] O2 Metrics/dashboards/alerts/SLOs: core Go runtime metrics, Prometheus alert rules, Grafana provisioning/dashboards, and SLO docs. Auth/rate, delivery, and AI runtime metrics remain feature-specific follow-up work.
-- [ ] O3 Logs/Sentry/correlation: request IDs, trace IDs, job IDs, JSON/container logs, Loki shipping, Sentry redaction.
+- [ ] O3 Logs/Sentry/correlation: core API/worker request IDs, trace IDs, job IDs, JSON/container logs, Docker stdout Promtail config, redaction, API panic capture, and worker failure capture are implemented; auth audit logs and AI agent/run Sentry context remain future feature-dependent work.
 - [ ] O4 Distributed tracing: API, Redis, worker, parser, enrichment, Postgres, Python agents, delivery.
 - [ ] O5 AI observability: finding envelope, agent trace recorder, tool-call telemetry, evals, RAG metrics, cost, fallback, calibration.
 - [ ] O6 Profiling/resource visibility: pprof gate, Pyroscope plan, CPU/memory, LLM token budget panels.

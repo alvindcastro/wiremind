@@ -2,6 +2,59 @@
 
 ## Unreleased
 
+### 2026-05-08 - O3 Logs Correlation Loki And Sentry
+
+What:
+- Implemented the O3 core logging and error-reporting path for API and worker runtime behavior.
+- Added JSON `slog` setup with redaction for full PCAP paths, secrets, API keys, payloads, and raw evidence fields.
+- Added API request/trace correlation middleware that returns `X-Request-ID` and `X-Trace-ID`, logs access records, and propagates IDs into Redis job payloads.
+- Added worker failure logging, failed job status updates when Postgres is available, low-cardinality error classes, Sentry worker failure capture, and stable fingerprints.
+- Added API panic recovery with fake-transport-tested Sentry capture and redacted panic context.
+- Switched Promtail from unproven `/var/log` scraping to Docker stdout service discovery for `forensics`, `worker`, and `agents`.
+- Added Python `structlog` redaction and correlation-context helpers. Auth audit logs and AI agent `run_id`/Sentry context remain feature-dependent O3/O5 follow-up work.
+
+Where:
+- `internal/observability/logging.go`
+- `internal/observability/logging_test.go`
+- `internal/observability/sentry.go`
+- `internal/observability/sentry_test.go`
+- `internal/api/middleware.go`
+- `internal/api/server.go`
+- `internal/api/server_test.go`
+- `internal/queue/redis.go`
+- `cmd/forensics/main.go`
+- `deploy/observability_config_test.go`
+- `deploy/grafana/dashboards/wiremind-logs.json`
+- `deploy/promtail.yml`
+- `docker-compose.yaml`
+- `python/src/wiremind/logger.py`
+- `python/tests/test_logger.py`
+- `docs/OBSERVABILITY_ROADMAP.md`
+- `docs/RUNBOOK.md`
+- `docs/PHASE8.md`
+- `docs/ARCHITECTURE.md`
+- `docs/CODEX_AGENTS.md`
+- `docs/CODEX_PHASE_CHECKLISTS.md`
+- `docs/CODEX_TASK_PROMPTS.md`
+- `CHANGELOG.md`
+
+When:
+- 2026-05-08
+
+Why:
+- O3 required incident-response logs and error events that can join API requests, queued jobs, workers, Loki logs, and Sentry events without leaking sensitive packet evidence.
+- The previous Promtail config scraped `/var/log` paths that did not match current container stdout behavior.
+- Worker failures previously lacked consistent failed-state reporting, correlation fields, and stable Sentry grouping.
+
+How:
+- Ran parallel Codex explorer agents to inspect O3 requirements and documentation synchronization points.
+- Added failing Go log-capture, fake Sentry transport, queue correlation, API recovery, and Promtail config tests before implementation.
+- Added shared observability helpers for correlation IDs, JSON log handlers, redaction, error classification, and Sentry event capture.
+- Wrapped API routes with correlation, access-log, and recovery middleware while preserving SSE flushing.
+- Extended Redis queue jobs with optional internal `request_id` and `trace_id` fields and wired worker logs/failure capture to those fields.
+- Updated Promtail and Compose to use Docker stdout discovery, then validated with `docker compose config`.
+- Added Python logger helper coverage and syntax-checked it; pytest execution is blocked in this environment because pytest is not installed.
+
 ### 2026-05-08 - O2 Metrics Dashboards Alerts And SLOs
 
 What:

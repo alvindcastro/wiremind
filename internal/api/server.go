@@ -68,7 +68,7 @@ func (s *Server) Start() error {
 	return http.ListenAndServe(addr, corsMiddleware(s.cfg.CORS.AllowedOrigins)(mux))
 }
 
-func (s *Server) routes() *http.ServeMux {
+func (s *Server) routes() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/v1/flows", s.instrument("flows", s.handleFlows))
 	mux.HandleFunc("GET /api/v1/flows/search", s.instrument("flow_search", s.handleFlows))
@@ -93,7 +93,7 @@ func (s *Server) routes() *http.ServeMux {
 	mux.HandleFunc("GET /openapi.yaml", handleOpenAPISpec)
 	mux.HandleFunc("GET /docs", handleSwaggerUI)
 
-	return mux
+	return correlationMiddleware(accessLogMiddleware(recoveryMiddleware(mux)))
 }
 
 // corsMiddleware handles Cross-Origin Resource Sharing headers and OPTIONS preflight.
@@ -141,6 +141,11 @@ func (s *Server) instrument(endpoint string, handler http.HandlerFunc) http.Hand
 		rw := &responseWriter{ResponseWriter: w, status: http.StatusOK}
 
 		defer func() {
+			if recovered := recover(); recovered != nil {
+				rw.status = http.StatusInternalServerError
+				s.metrics.ObserveAPIRequest(r.Method, endpoint, rw.status, time.Since(start))
+				panic(recovered)
+			}
 			s.metrics.ObserveAPIRequest(r.Method, endpoint, rw.status, time.Since(start))
 		}()
 
@@ -156,6 +161,12 @@ type responseWriter struct {
 func (rw *responseWriter) WriteHeader(code int) {
 	rw.status = code
 	rw.ResponseWriter.WriteHeader(code)
+}
+
+func (rw *responseWriter) Flush() {
+	if flusher, ok := rw.ResponseWriter.(http.Flusher); ok {
+		flusher.Flush()
+	}
 }
 
 func (s *Server) handleFlows(w http.ResponseWriter, r *http.Request) {
@@ -437,6 +448,8 @@ func (s *Server) handleSubmitJob(w http.ResponseWriter, r *http.Request) {
 		ID:         jobID,
 		InputPath:  req.InputPath,
 		OutputPath: req.OutputPath,
+		RequestID:  observability.RequestID(r.Context()),
+		TraceID:    observability.TraceID(r.Context()),
 		CreatedAt:  time.Now(),
 	}
 

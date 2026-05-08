@@ -185,13 +185,13 @@ Use the Standard TDD Preamble. Add Grafana provisioning, Prometheus alert rules,
 ### Observability O3 - Logs And Loki
 
 ```text
-Use the Standard TDD Preamble. Fix structured logging and Loki/Promtail wiring. First add failing log-capture tests proving API requests and worker jobs emit logs with request_id, trace_id, job_id, worker_id, method, route, status, latency, stage, packet_count, flow_count, and error_class. Then implement request ID middleware and worker log context. Fix compose/promtail so Loki receives real logs. Run targeted Go tests, docker compose config, and a Loki labels smoke check. Update docs/RUNBOOK.md, docs/PHASE8.md, and docs/OBSERVABILITY_ROADMAP.md.
+Use the Standard TDD Preamble. Regress O3 structured logging and Loki/Promtail wiring. First add or update failing log-capture tests proving API requests and worker jobs still emit request_id, trace_id, job_id, worker_id, method, route, status, latency, stage, packet_count, flow_count, and error_class without full paths or secrets. Then make the smallest runtime/config changes needed. Run go test ./internal/api ./internal/observability ./deploy, docker compose config, and a Loki labels smoke check. Update docs/RUNBOOK.md, docs/PHASE8.md, and docs/OBSERVABILITY_ROADMAP.md.
 ```
 
 ### Observability O3 - Sentry
 
 ```text
-Use the Standard TDD Preamble. Add API/worker Sentry observability. First add failing tests with a fake Sentry transport proving API panics are captured with request_id and route, worker job failures are captured with job_id/stage/error_class, and sensitive paths or secrets are redacted. Then implement recovery/capture middleware and worker failure capture. Run go test ./internal/api ./internal/worker ./config and update docs/RUNBOOK.md and docs/OBSERVABILITY_ROADMAP.md.
+Use the Standard TDD Preamble. Extend API/worker Sentry observability. First add failing tests with a fake Sentry transport proving the new failure path is captured with request_id, trace_id, route or job_id, stage, error_class, and redacted sensitive values. Then implement the smallest capture/redaction change. Run go test ./internal/api ./internal/observability ./config and update docs/RUNBOOK.md and docs/OBSERVABILITY_ROADMAP.md.
 ```
 
 ### Observability O4 - Go Tracing

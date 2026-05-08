@@ -333,10 +333,12 @@ live in [OBSERVABILITY_ROADMAP.md](OBSERVABILITY_ROADMAP.md).
 | n8n workflows | http://localhost:5678 | — |
 | Loki (raw) | http://localhost:3100 | — |
 
-Grafana, Prometheus alert rules, and the first SLO document are now
-source-controlled by O2. Production-ready observability still requires the
-remaining O3/O4 work: verified Loki log shipping, standardized correlation
-fields, Sentry capture tests, and tested application spans exported to Jaeger.
+Grafana, Prometheus alert rules, and the first SLO document are source-controlled
+by O2. O3 now standardizes API/worker JSON logs, request/trace correlation,
+Docker stdout Promtail ingestion config, redaction, and fake-transport-tested
+Sentry capture for API panics and worker failures. Production-ready tracing
+still requires O4 application spans exported to Jaeger, and AI run context
+remains O5 work.
 
 **Check the API docs are live:**
 
@@ -398,8 +400,12 @@ curl -s -u admin:wiremind_pass "http://localhost:3000/api/search?type=dash-db"
 
 # Loki labels/log indexing
 curl -s http://localhost:3100/loki/api/v1/labels
-# This proves Loki is reachable. It does not prove Promtail is shipping
-# forensics/worker logs until O3 resolves the current path/stdout mismatch.
+curl -G -s http://localhost:3100/loki/api/v1/query \
+  --data-urlencode 'query={service=~"forensics|worker|agents"}'
+curl -G -s http://localhost:3100/loki/api/v1/query \
+  --data-urlencode 'query={service=~"forensics|worker"} |= "request_id"'
+# Expected after the services have emitted logs: labels include service,
+# container, stream, and compose_project; queries return Docker stdout logs.
 
 # Recent service logs
 docker compose logs --tail=100 forensics worker promtail
@@ -425,11 +431,11 @@ Expected observability hardening over time:
 - `/health` now exposes O1 component health for Postgres, Redis, workers, queue depth, disk, and aggregate `up|degraded|down` status. Future health work should extend this contract rather than replacing it.
 - `/metrics` now includes job, queue, worker, parser, enrichment, dependency, threat-intel cache, and SSE metrics without high-cardinality labels such as `job_id`. Auth/rate, delivery, and AI-agent runtime metrics remain future O2/O5/O7 follow-up because those runtime features are not implemented yet.
 - `/api/v1/jobs/{id}/stream` currently emits raw `Job` snapshots as data-only SSE frames; typed progress event names and percent-complete fields are future telemetry work.
-- Logs should include correlation fields such as `request_id`, `trace_id`, `job_id`, `worker_id`, `run_id`, stage, status, latency, and error class.
-- Loki/Promtail currently needs an explicit ingestion decision: Promtail scrapes `/var/log` paths, while Compose service logs are available through Docker stdout and app file logs are mounted separately under `./logs`.
+- Go API and worker logs are JSON records with `request_id`, `trace_id`, `job_id`, `worker_id`, route, method, status, latency, stage, packet/flow counts, and error class where those fields apply. Python `structlog` has compatible redaction and context helpers; `run_id` wiring through agent runs remains O5 work.
+- Loki/Promtail uses Docker stdout discovery through `/var/run/docker.sock` for the `forensics`, `worker`, and `agents` services. The mounted `./logs` directory is not the canonical Loki ingestion path.
 - Jaeger should show job traces across API, queue, worker, parser, enrichment, persistence, Python agents, and delivery once tracing hardening is implemented.
 - Grafana dashboards, datasource provisioning, and Prometheus alert rules are source-controlled; production readiness still requires compose-level smoke evidence in the target environment.
-- Sentry test-capture and provider budget-exhaustion drills are planning placeholders until fake-transport Sentry tests and AI cost telemetry land.
+- API panic and worker failure Sentry capture are covered by fake-transport tests. Live Sentry delivery still requires `SENTRY_ENABLED=true` and `SENTRY_DSN`; AI provider budget-exhaustion drills remain placeholders until O5/C3 cost telemetry lands.
 
 ### O2 Alert Triage
 
@@ -560,7 +566,7 @@ docker compose logs --tail=100 worker
 ### Show timestamps on every line
 ```bash
 docker compose logs -f --timestamps forensics
-# Output: 2024-07-30T12:34:56.789Z | level=INFO msg="api server starting" addr=:8765
+# Output: 2024-07-30T12:34:56.789Z | {"level":"INFO","msg":"api server starting","addr":":8765"}
 ```
 
 ### Only logs from the last N minutes / since a point in time
@@ -597,26 +603,26 @@ docker compose exec postgres bash  # Postgres
 # Useful once inside forensics:
 ls /root/data/      # verify PCAP and mmdb files are mounted
 ls /root/output/    # check parsed JSON output
-ls /root/logs/      # check app log files written to disk
+ls /root/logs/      # optional mounted scratch path; canonical O3 logs are Docker stdout
 cat /root/config/config.yaml  # inspect the active config
 ```
 
-### Inspect logs written to the mounted ./logs volume
+### Inspect optional mounted ./logs volume
 ```bash
-# The forensics and worker services write to ./logs/ on the host
+# The forensics and worker services mount ./logs/ for local artifacts, but O3
+# log shipping uses Docker stdout. Do not rely on wiremind.log unless a future
+# file-logging task explicitly adds it.
 ls ./logs/
-# View a specific log file
-tail -f ./logs/wiremind.log
 ```
 
 ### Key things to look for
 
 **forensics startup — healthy:**
-```
-level=INFO msg="geoip city db opened"
-level=INFO msg="ioc blocklist loaded" ... count=5
-level=INFO msg="ioc blocklist loaded" ... count=69849
-level=INFO msg="api server starting" addr=:8765
+```json
+{"level":"INFO","msg":"geoip city db opened","path":"GeoLite2-City.mmdb"}
+{"level":"INFO","msg":"ioc blocklist loaded","source":"feodo-tracker","type":"ip","count":5}
+{"level":"INFO","msg":"ioc blocklist loaded","source":"abuse.ch","type":"domain","count":69849}
+{"level":"INFO","msg":"api server starting","addr":":8765"}
 ```
 
 **forensics startup — postgres connected:**
@@ -629,14 +635,19 @@ curl http://localhost:8765/health
 ```
 
 **worker — ready for jobs:**
-```
-level=INFO msg="worker started, waiting for jobs..." worker_id=<worker-id>
+```json
+{"level":"INFO","msg":"worker started, waiting for jobs...","worker_id":"<worker-id>"}
 ```
 
 **worker — job picked up and completed:**
+```json
+{"level":"INFO","msg":"processing job","job_id":"<uuid>","request_id":"<request-id>","trace_id":"<trace-id>","worker_id":"<worker-id>","stage":"claimed","file":"capture.pcap"}
+{"level":"INFO","msg":"job completed","job_id":"<uuid>","request_id":"<request-id>","trace_id":"<trace-id>","worker_id":"<worker-id>","stage":"completed","packet_count":12345,"flow_count":194}
 ```
-level=INFO msg="processing job" job_id=<uuid> file=/root/data/...
-level=INFO msg="job completed"  job_id=<uuid> packets=12345
+
+**API — correlated request log:**
+```json
+{"level":"INFO","msg":"http_request","request_id":"<request-id>","trace_id":"<trace-id>","method":"POST","route":"POST /api/v1/jobs","status":200,"latency_ms":12.3,"stage":"api"}
 ```
 
 **agents — analysis running and producing findings:**
@@ -652,10 +663,10 @@ level=INFO msg="job completed"  job_id=<uuid> packets=12345
 ### Filter logs by level
 ```bash
 # Errors only across all services
-docker compose logs | grep "level=ERROR"
+docker compose logs | grep '"level":"ERROR"'
 
 # Warnings and above
-docker compose logs | grep -E "level=(WARN|ERROR)"
+docker compose logs | grep -E '"level":"(WARN|ERROR)"'
 
 # Specific job
 docker compose logs worker | grep "<your-job-id>"

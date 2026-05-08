@@ -19,18 +19,18 @@ roadmap, TDD gates, and future prompts live in
 - [ ] **Step 5: JWT Authentication** — Secure the Go HTTP API.
 - [ ] **Step 6: Worker Scaling** — Horizontal scaling of forensics workers via Redis.
 - [x] **Step 18: Standalone ChromaDB** — Persistent vector storage for AI agents. ✓
-- [x] **Step 21: Loki/Promtail service baseline** — Compose includes Loki and Promtail; verified log shipping and path alignment remain O3 work.
+- [x] **Step 21: Loki/Promtail service baseline** — Compose includes Loki and Promtail; O3 selects Docker stdout ingestion for `forensics`, `worker`, and `agents` through Promtail Docker service discovery.
 - [ ] **Step 22: Secret Management (Vault)** — Securely manage API keys and database credentials.
 - [ ] **Step 19: Workflow Automation (n8n)** — Post-analysis orchestration and alerting.
 
 ### 👁️ Observability & Monitoring
 - [x] **Step 7: Basic Health Checks** — `/health` endpoint checking API status and PostgreSQL state when enabled.
-- [x] **Step 8: Logging library baseline** — `internal/logger` uses `log/slog` in Go and Python has `structlog`; required field standards, correlation IDs, and redaction remain O3 work.
+- [x] **Step 8: Logging library baseline** — Go containers now use JSON `slog` with shared redaction, API/worker correlation fields, and Python `structlog` redaction/context helpers; Python agent `run_id` wiring remains O5 work.
 - [x] **Step 9: Prometheus Metrics** — `/metrics` endpoint for low-cardinality API, job, queue, parser, enrichment, dependency, threat-intel cache, and SSE metrics.
 - [x] **Step 10: Jaeger service baseline** — Compose exposes Jaeger/OTLP ports; verifiable application spans across Go, Python, and delivery remain O4 work.
 - [x] **Step 11: OpenAPI/Swagger Specification** — Defined `docs/openapi.yaml` for all API endpoints. ✓
 - [x] **Step 24: SSE Progress Streaming** — Real-time status updates for long-running jobs. ✓
-- [x] **Step 12: Sentry SDK/config baseline** — SDK/config wiring exists; tested panic, worker-failure, AI-context capture, and redaction remain O3/O5 work.
+- [x] **Step 12: Sentry SDK/config baseline** — SDK/config wiring exists; O3 adds fake-transport-tested API panic capture, worker failure capture, stable fingerprints, and redaction. AI agent context capture remains O5 work.
 - [x] **Step 20: Grafana service baseline** — Compose includes Grafana with O2 source-controlled datasource and dashboard provisioning.
 - [ ] **Step 23: Continuous Profiling (Pyroscope)** — Real-time performance profiling for Go and Python.
 
@@ -38,7 +38,7 @@ roadmap, TDD gates, and future prompts live in
 - [x] **O0: Contract and baseline reconciliation** — aligned `/health`, `/metrics`, jobs, SSE, OpenAPI, and runbook behavior.
 - [x] **O1: Runtime health and readiness** — added Redis, queue, worker heartbeat, disk, and degraded/down-state details.
 - [x] **O2: Metrics, dashboards, alerts, and SLOs** — added Go runtime metrics, Prometheus alert rules, Grafana provisioning/dashboards, and initial SLO docs. Auth/rate, delivery, and AI runtime metrics remain future feature-specific work.
-- [ ] **O3: Logs, correlation, audit, and Sentry** — standardize correlation fields, log shipping, redaction, and error capture.
+- [ ] **O3: Logs, correlation, audit, and Sentry** — core API/worker logging, correlation, Docker stdout Loki ingestion config, redaction, and Sentry capture are implemented; auth audit and AI agent/run context remain feature-dependent follow-up work.
 - [ ] **O4: Distributed tracing** — trace API → queue → worker → parser/enrichment → persistence → Python agents → delivery.
 - [ ] **O5: AI observability and quality** — add agent traces, eval metrics, token/cost telemetry, fallback visibility, and confidence calibration; cost policy is detailed in [AI_COSTING.md](AI_COSTING.md).
 - [ ] **O6: Profiling and resource visibility** — gate pprof/Pyroscope and document safe profiling.
@@ -68,6 +68,13 @@ roadmap, TDD gates, and future prompts live in
 - **Provisioning**: Prometheus loads `deploy/prometheus/rules/wiremind-alerts.yml`; Grafana loads Prometheus/Loki datasources and dashboards from `deploy/grafana/`.
 - **SLOs**: Initial API availability, job completion success, queue latency, parse throughput, agent/report latency, and delivery completion targets live in [OBSERVABILITY_SLOS.md](OBSERVABILITY_SLOS.md).
 - **Remaining O2 boundaries**: retry/dead-letter transition counters need durable queue semantics; auth/rate metrics need Phase 9A auth and rate limiting; delivery metrics need O7 delivery state; AI runtime panels remain empty until O5 adds Python agent metrics.
+
+### Logs, Correlation, Loki, And Sentry
+- **Go log format**: `forensics`, `worker`, and CLI paths use JSON `slog` with redaction for full PCAP paths, API keys, tokens, passwords, secrets, payloads, and raw evidence fields.
+- **Correlation**: API middleware emits `X-Request-ID` and `X-Trace-ID`, logs request method/route/status/latency, and propagates IDs into Redis queue payloads. Workers include those IDs plus `job_id`, `worker_id`, stage, packet/flow counts, and error class.
+- **Loki path**: Promtail uses Docker stdout discovery via `/var/run/docker.sock` and keeps `forensics`, `worker`, and `agents` logs. Mounted `./logs` files are not the canonical Loki source.
+- **Sentry**: API panics and worker job failures are captured with stable fingerprints and redacted context using fake-transport-tested helpers.
+- **Remaining O3 boundaries**: auth audit logs require Phase 9A auth; Python orchestrator/specialist `run_id` and AI Sentry context require the O5 AI run/finding contract.
 
 ### Distributed Tracing (OpenTelemetry)
 Trace the lifecycle of a `job_id`:
@@ -120,3 +127,4 @@ Correlating fragmented observations into unified entities.
 15. **SSE Progress Streaming** (Step 24)
 16. **O1 Runtime Health and Readiness** (Postgres, Redis, queue, worker heartbeat, disk, aggregate status)
 17. **O2 Metrics, Dashboards, Alerts, and SLOs** (runtime metrics, Prometheus rules, Grafana provisioning, SLO docs)
+18. **O3 Core Logging and Error Reporting** (JSON logs, API/worker correlation, Docker stdout Promtail config, redaction, API panic and worker failure Sentry capture)

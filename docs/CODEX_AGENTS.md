@@ -21,7 +21,7 @@ produce correlated findings and reports.
 
 Current status:
 
-- Complete: Go parser, enrichment, Postgres persistence, Redis jobs, REST API, OpenAPI, Python specialists, orchestration, correlation, reports, ChromaDB, health, metrics, tracing, Sentry, Loki, Grafana, and SSE job streams.
+- Complete: Go parser, enrichment, Postgres persistence, Redis jobs, REST API, OpenAPI, Python specialists, orchestration, correlation, reports, ChromaDB, health, core metrics, Grafana provisioning, SSE job streams, and O3 core API/worker logging plus Sentry capture. Jaeger tracing, full AI observability, auth audit, and delivery observability remain tracked follow-up work.
 - In progress: auth, API keys, RBAC, rate limiting, Redis-backed threat intel cache, worker scaling, resource limits, pruning, n8n delivery, and UI phases after core tables.
 - Frontend: detailed plan is `docs/UI_PLAN_WS.md`; the actual React repo is separate as `wiremind-ui`.
 

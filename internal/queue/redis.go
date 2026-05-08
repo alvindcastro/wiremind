@@ -19,6 +19,8 @@ type Job struct {
 	ID         string    `json:"id"`
 	InputPath  string    `json:"input_path"`
 	OutputPath string    `json:"output_path"`
+	RequestID  string    `json:"request_id,omitempty"`
+	TraceID    string    `json:"trace_id,omitempty"`
 	CreatedAt  time.Time `json:"created_at"`
 }
 

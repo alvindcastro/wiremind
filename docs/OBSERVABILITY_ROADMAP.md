@@ -24,9 +24,9 @@ Known gaps to close before calling observability production-grade:
 - [x] SSE route has active stream, duration, emitted event, disconnect, and error metrics.
 - [ ] SSE route still needs typed progress semantics and immediate first event behavior beyond the O0 raw-Job snapshot baseline.
 - [ ] Redis queue still needs durable ack/retry/dead-letter transition semantics before worker scaling can be fully trusted.
-- [ ] Worker failures need durable failed-state reporting and structured transition logs.
-- [ ] Promtail/log paths need to match actual container logging behavior.
-- [ ] Concrete Loki gap: `deploy/promtail.yml` scrapes `/var/log/*log` and `/var/log/wiremind/*.log`, while Compose mounts host `/var/log`; decide between Docker stdout scraping and mounted app log files before marking Loki ready.
+- [x] Worker failures now emit structured failure logs, Sentry events, low-cardinality error classes, and failed job status updates when Postgres is available. Durable ack/retry/dead-letter queue transitions remain future worker reliability work.
+- [x] Promtail/log paths match the selected ingestion path: Promtail uses Docker stdout discovery through the read-only Docker socket and keeps `forensics`, `worker`, and `agents` container logs.
+- [x] Concrete Loki gap resolved for Compose config: Docker stdout is the canonical O3 ingestion path instead of unproven mounted `/var/log/wiremind/*.log` files.
 - [x] Grafana dashboards, datasource provisioning, and Prometheus alert rules have source-controlled O2 definitions.
 - [ ] OpenTelemetry spans need verifiable API -> queue -> worker -> parser -> enrichment -> persistence -> agent flow.
 - [ ] Python AI agents need trace, tool-call, eval, token/cost, fallback, confidence, and Sentry context telemetry; cost policy details live in [AI_COSTING.md](AI_COSTING.md).
@@ -134,31 +134,44 @@ Use the Standard TDD Preamble. Add Grafana provisioning, Prometheus alert rules,
 
 Goal: make logs and error events useful for incident response without leaking sensitive packet content.
 
-- [ ] Standardize container Go logs as JSON or document the actual stdout format.
-- [ ] Standardize Python logs through `structlog` with compatible fields.
-- [ ] Add request IDs and propagate them through job submission, queue payloads, workers, and agent runs where practical.
-- [ ] Include `request_id`, `trace_id`, `job_id`, `worker_id`, `run_id`, route, status, latency, stage, packet/flow counts, and error class.
-- [ ] Redact full PCAP paths, payload content, secrets, API keys, and raw evidence where needed.
-- [ ] Fix Promtail config/compose so Loki receives actual container stdout or actual app log files.
-- [ ] Decide the Loki ingestion path before implementation: scrape Docker/container stdout, or ensure Go/Python write logs into a mounted path Promtail actually reads.
+- [x] Standardize container Go logs as JSON with a shared `slog` redaction handler.
+- [x] Standardize Python logs through `structlog` redaction/context helpers with compatible correlation fields.
+- [x] Add request IDs and trace IDs to API requests, response headers, job submission, queue payloads, and worker logs.
+- [x] Include implemented O3 fields on API/worker paths: `request_id`, `trace_id`, `job_id`, `worker_id`, route, method, status, latency, stage, packet count, flow count, and error class.
+- [ ] Wire `run_id` through Python orchestrator and specialist agent logs after the O5 run/finding contract exists.
+- [x] Redact full PCAP paths, payload content, secrets, API keys, and raw evidence where needed.
+- [x] Fix Promtail config/compose so Loki receives actual Docker container stdout for `forensics`, `worker`, and `agents`.
+- [x] Decide the Loki ingestion path: Docker/container stdout is canonical for Compose; mounted app log files remain optional local artifacts, not the Loki source.
 - [ ] Add auth audit logs after auth exists: subject, auth type, role, method, endpoint, status, latency, correlation ID.
-- [ ] Add Sentry panic/recovery middleware for API panics.
-- [ ] Capture worker job failures with job context and stable fingerprints.
+- [x] Add Sentry panic/recovery middleware for API panics.
+- [x] Capture worker job failures with job context and stable fingerprints.
 - [ ] Attach AI agent context to Sentry events: `run_id`, `job_id`, `agent`, `trace_id`, provider, budget state, tool name, redacted evidence count.
 
 TDD gate:
 
-- [ ] Log-capture tests prove required fields on success and failure paths.
-- [ ] Sentry tests use fake transport; no real Sentry calls in unit tests.
+- [x] Log-capture tests prove required fields on success and failure paths.
+- [x] Sentry tests use fake transport; no real Sentry calls in unit tests.
 
-Future prompts:
+Implemented O3 source files:
+
+- `internal/observability/logging.go`
+- `internal/observability/sentry.go`
+- `internal/api/middleware.go`
+- `internal/api/server.go`
+- `internal/queue/redis.go`
+- `cmd/forensics/main.go`
+- `python/src/wiremind/logger.py`
+- `deploy/promtail.yml`
+- `docker-compose.yaml`
+
+Regression and follow-up prompts:
 
 ```text
-Use the Standard TDD Preamble. Fix structured logging and Loki/Promtail wiring. First add failing log-capture tests proving API requests and worker jobs emit logs with request_id, trace_id, job_id, worker_id, method, route, status, latency, stage, packet_count, flow_count, and error_class. Then implement request ID middleware and worker log context. Fix compose/promtail so Loki receives real logs. Run targeted Go tests, docker compose config, and a Loki labels smoke check. Update docs/RUNBOOK.md, docs/PHASE8.md, and docs/OBSERVABILITY_ROADMAP.md.
+Use the Standard TDD Preamble. Regress O3 structured logging and Loki/Promtail wiring. First add or update failing log-capture tests proving API requests and worker jobs still emit request_id, trace_id, job_id, worker_id, method, route, status, latency, stage, packet_count, flow_count, and error_class without full paths or secrets. Then make the smallest runtime/config changes needed. Run go test ./internal/api ./internal/observability ./deploy, docker compose config, and a Loki labels smoke check. Update docs/RUNBOOK.md, docs/PHASE8.md, and docs/OBSERVABILITY_ROADMAP.md.
 ```
 
 ```text
-Use the Standard TDD Preamble. Add API/worker Sentry observability. First add failing tests with a fake Sentry transport proving API panics are captured with request_id and route, worker job failures are captured with job_id/stage/error_class, and sensitive paths or secrets are redacted. Then implement recovery/capture middleware and worker failure capture. Run go test ./internal/api ./internal/worker ./config and update docs/RUNBOOK.md and docs/OBSERVABILITY_ROADMAP.md.
+Use the Standard TDD Preamble. Extend API/worker Sentry observability. First add failing tests with a fake Sentry transport proving the new failure path is captured with request_id, trace_id, route or job_id, stage, error_class, and redacted sensitive values. Then implement the smallest capture/redaction change. Run go test ./internal/api ./internal/observability ./config and update docs/RUNBOOK.md and docs/OBSERVABILITY_ROADMAP.md.
 ```
 
 ## O4 - Distributed Tracing
@@ -290,7 +303,7 @@ Goal: give operators exact checks for every observability layer.
 
 - [ ] Add runbook smoke commands for health, metrics, Prometheus targets, Grafana datasource, Jaeger traces, Loki labels/log queries, Sentry test capture, and Pyroscope when added.
 - [ ] Add failure drills: DB down, Redis down, no workers, queue backlog, dead-letter growth, SSE disconnects, auth failure spike, rate-limit spike, delivery failure, provider budget exhaustion.
-- [ ] Add docs-only placeholders for Sentry test capture and provider budget exhaustion drills now; replace them with executable commands only after fake-transport Sentry tests and cost-telemetry runtime support exist. Cost drill details should stay aligned with [AI_COSTING.md](AI_COSTING.md#phase-c3---cost-observability) and [AI_COSTING.md](AI_COSTING.md#phase-c6---operations-and-governance).
+- [ ] Add docs-only placeholders for live Sentry test capture and provider budget exhaustion drills now; replace them with executable commands only after target-environment Sentry credentials and cost-telemetry runtime support exist. API/worker Sentry unit tests already use fake transports. Cost drill details should stay aligned with [AI_COSTING.md](AI_COSTING.md#phase-c3---cost-observability) and [AI_COSTING.md](AI_COSTING.md#phase-c6---operations-and-governance).
 - [ ] Add expected dashboard panels and alert names.
 - [ ] Keep commands compatible with local Docker Compose.
 - [ ] Document known local test blockers, including missing `pcap.h` when libpcap headers are absent.
