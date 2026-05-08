@@ -2,6 +2,32 @@
 
 ## Unreleased
 
+### 2026-05-08 - Observability Roadmap Gap Audit
+
+What:
+- Audited the known gaps in `docs/OBSERVABILITY_ROADMAP.md`.
+- Clarified service-baseline versus production-ready observability wording for logging, Sentry, Promtail/Loki, Grafana, Jaeger, and AI budget drills.
+- Documented the concrete Promtail mismatch between `/var/log` scraping and current Compose/container log behavior.
+- Synced Phase 8 and runbook language so completed checkboxes do not imply unimplemented O2/O3/O4 telemetry has landed.
+
+Where:
+- `docs/OBSERVABILITY_ROADMAP.md`
+- `docs/PHASE8.md`
+- `docs/RUNBOOK.md`
+- `CHANGELOG.md`
+
+When:
+- 2026-05-08
+
+Why:
+- The roadmap needed a sharper list of known observability gaps before future implementation agents pick O2-O8 work.
+- Phase status needed to distinguish Docker service availability from verified metrics, dashboards, log shipping, traces, Sentry capture, and cost telemetry.
+
+How:
+- Ran two parallel Codex explorer agents to inspect observability gaps and documentation/changelog conventions.
+- Compared the roadmap against `deploy/prometheus.yml`, `deploy/promtail.yml`, `docker-compose.yaml`, `docs/PHASE8.md`, `docs/PHASE9.md`, and `docs/RUNBOOK.md`.
+- Updated Markdown only; no runtime behavior, OpenAPI contract, Go, Python, Docker, or generated files changed.
+
 ### 2026-05-08 - O1 Runtime Health And Readiness
 
 What:

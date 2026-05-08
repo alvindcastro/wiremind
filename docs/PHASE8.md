@@ -19,19 +19,19 @@ roadmap, TDD gates, and future prompts live in
 - [ ] **Step 5: JWT Authentication** — Secure the Go HTTP API.
 - [ ] **Step 6: Worker Scaling** — Horizontal scaling of forensics workers via Redis.
 - [x] **Step 18: Standalone ChromaDB** — Persistent vector storage for AI agents. ✓
-- [x] **Step 21: Log Aggregation (Loki/Promtail)** — Centralized log management for Go and Python services. ✓
+- [x] **Step 21: Loki/Promtail service baseline** — Compose includes Loki and Promtail; verified log shipping and path alignment remain O3 work.
 - [ ] **Step 22: Secret Management (Vault)** — Securely manage API keys and database credentials.
 - [ ] **Step 19: Workflow Automation (n8n)** — Post-analysis orchestration and alerting.
 
 ### 👁️ Observability & Monitoring
 - [x] **Step 7: Basic Health Checks** — `/health` endpoint checking API status and PostgreSQL state when enabled.
-- [x] **Step 8: Structured Logging** — Implement `internal/logger` using `log/slog` (Go) and `structlog` (Python).
+- [x] **Step 8: Logging library baseline** — `internal/logger` uses `log/slog` in Go and Python has `structlog`; required field standards, correlation IDs, and redaction remain O3 work.
 - [x] **Step 9: Prometheus Metrics** — `/metrics` endpoint for Go runtime metrics and low-cardinality API request count/duration metrics.
-- [x] **Step 10: OpenTelemetry Tracing** — Distributed tracing across Go and Python agents using Jaeger. ✓
+- [x] **Step 10: Jaeger service baseline** — Compose exposes Jaeger/OTLP ports; verifiable application spans across Go, Python, and delivery remain O4 work.
 - [x] **Step 11: OpenAPI/Swagger Specification** — Defined `docs/openapi.yaml` for all API endpoints. ✓
 - [x] **Step 24: SSE Progress Streaming** — Real-time status updates for long-running jobs. ✓
-- [x] **Step 12: Sentry Integration** — Automated error reporting for scraper failures, enrichment timeouts, and API errors.
-- [x] **Step 20: Grafana Dashboards** — Visualize metrics from Prometheus and logs from Loki. ✓
+- [x] **Step 12: Sentry SDK/config baseline** — SDK/config wiring exists; tested panic, worker-failure, AI-context capture, and redaction remain O3/O5 work.
+- [x] **Step 20: Grafana service baseline** — Compose includes Grafana; source-controlled datasource, dashboard, and alert provisioning remain O2 work.
 - [ ] **Step 23: Continuous Profiling (Pyroscope)** — Real-time performance profiling for Go and Python.
 
 ### Observability Hardening Track
@@ -102,13 +102,13 @@ Correlating fragmented observations into unified entities.
 3. **Redis Job Queue** (Step 10 in PHASE2.md)
 4. **Docker Compose Orchestration** (Step 4)
 5. **Advanced Health Checks** (Step 7)
-6. **Structured Logging (slog/structlog)** (Step 8)
+6. **Logging library baseline (slog/structlog)** (Step 8)
 7. **Prometheus Metrics** (Step 9)
-8. **Sentry Error Tracking** (Step 12)
+8. **Sentry SDK/config baseline** (Step 12)
 9. **Entity Resolution Schema** (Step 13)
-10. **Loki/Promtail Log Aggregation** (Step 21)
-11. **Grafana Dashboards** (Step 20)
-12. **Jaeger Tracing Integration** (Step 10)
+10. **Loki/Promtail service baseline** (Step 21)
+11. **Grafana service baseline** (Step 20)
+12. **Jaeger service baseline** (Step 10)
 13. **Standalone ChromaDB** (Step 18)
 14. **Advanced Search & Filtering** (Step 25)
 15. **SSE Progress Streaming** (Step 24)

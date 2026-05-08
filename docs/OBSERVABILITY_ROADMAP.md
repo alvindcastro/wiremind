@@ -11,9 +11,9 @@ This document is planning only; it does not imply code has been implemented.
 
 - [x] `/metrics` exists for basic API request count and duration.
 - [x] `/health` exists.
-- [x] Structured logging is planned/partially wired across Go and Python.
-- [x] Sentry is initialized for Go/Python error reporting.
-- [x] Docker Compose includes Prometheus, Grafana, Jaeger, Loki, and Promtail.
+- [x] Go has `slog` wiring in some paths and Python has a `structlog` logger setup.
+- [x] Sentry SDK/config baseline exists for Go/Python error reporting.
+- [x] Docker Compose includes service baselines for Prometheus, Grafana, Jaeger, Loki, and Promtail.
 - [x] SSE exists for job status streaming.
 
 Known gaps to close before calling observability production-grade:
@@ -23,6 +23,7 @@ Known gaps to close before calling observability production-grade:
 - [ ] Redis queue needs ack/retry/dead-letter telemetry before worker scaling can be trusted.
 - [ ] Worker failures need durable failed-state reporting and structured transition logs.
 - [ ] Promtail/log paths need to match actual container logging behavior.
+- [ ] Concrete Loki gap: `deploy/promtail.yml` scrapes `/var/log/*log` and `/var/log/wiremind/*.log`, while Compose mounts host `/var/log`; decide between Docker stdout scraping and mounted app log files before marking Loki ready.
 - [ ] Grafana dashboards, datasource provisioning, and Prometheus alert rules need source-controlled definitions.
 - [ ] OpenTelemetry spans need verifiable API -> queue -> worker -> parser -> enrichment -> persistence -> agent flow.
 - [ ] Python AI agents need trace, tool-call, eval, token/cost, fallback, confidence, and Sentry context telemetry; cost policy details live in [AI_COSTING.md](AI_COSTING.md).
@@ -97,6 +98,7 @@ Goal: give operators measurable service, job, parser, queue, dependency, and del
 - [ ] Add starter dashboards for API, jobs/workers, parser/enrichment, dependencies, AI agents, delivery, and logs.
 - [ ] Add Prometheus alert rules for API down, DB/Redis degraded, no active workers, queue backlog age, dead-letter growth, SSE failures, auth failure spikes, rate-limit spikes, delivery failures, and high p95 latency.
 - [ ] Define initial SLOs: API availability, job completion success, queue latency, parse throughput, agent/report latency, and delivery completion.
+- [ ] Keep the current service baseline explicit: `deploy/prometheus.yml` exists, but Grafana datasource/dashboard provisioning and Prometheus alert-rule files do not yet exist in `deploy/`.
 
 TDD gate:
 
@@ -123,6 +125,7 @@ Goal: make logs and error events useful for incident response without leaking se
 - [ ] Include `request_id`, `trace_id`, `job_id`, `worker_id`, `run_id`, route, status, latency, stage, packet/flow counts, and error class.
 - [ ] Redact full PCAP paths, payload content, secrets, API keys, and raw evidence where needed.
 - [ ] Fix Promtail config/compose so Loki receives actual container stdout or actual app log files.
+- [ ] Decide the Loki ingestion path before implementation: scrape Docker/container stdout, or ensure Go/Python write logs into a mounted path Promtail actually reads.
 - [ ] Add auth audit logs after auth exists: subject, auth type, role, method, endpoint, status, latency, correlation ID.
 - [ ] Add Sentry panic/recovery middleware for API panics.
 - [ ] Capture worker job failures with job context and stable fingerprints.
@@ -157,6 +160,7 @@ Goal: trace a single investigation across API, Redis, worker, parser, enrichment
 - [ ] Trace Python orchestrator, specialist agents, tool calls, RAG lookup, report generation, and provider fallback.
 - [ ] Trace n8n delivery handoff with workflow run ID when available.
 - [ ] Keep Jaeger compose ports and runbook smoke checks aligned.
+- [ ] Treat the current Jaeger container as a service baseline only until in-memory exporter tests prove application spans and OTLP smoke proves export.
 
 TDD gate:
 
@@ -246,7 +250,7 @@ Use the Standard TDD Preamble. Add profiling gates and resource visibility. Firs
 Goal: make n8n, HITL, and report delivery measurable and diagnosable.
 
 - [ ] Define delivery state separately from parse job state, or explicitly extend `Job.status`.
-- [ ] Resolve the planned `analyst_rejected` mismatch before implementation.
+- [ ] Resolve the planned `analyst_rejected` mismatch: `PHASE9.md` treats it as a job status, but OpenAPI `Job.status` only allows `pending`, `processing`, `completed`, and `failed`. Prefer separate delivery/HITL state unless API contract tests intentionally extend `Job.status`.
 - [ ] Track delivery attempts for Slack, email, Jira, S3, and Confluence.
 - [ ] Store delivery status, retry count, last error, artifact paths, and workflow run ID.
 - [ ] Add n8n workflow run IDs to logs and audit records.
@@ -271,6 +275,7 @@ Goal: give operators exact checks for every observability layer.
 
 - [ ] Add runbook smoke commands for health, metrics, Prometheus targets, Grafana datasource, Jaeger traces, Loki labels/log queries, Sentry test capture, and Pyroscope when added.
 - [ ] Add failure drills: DB down, Redis down, no workers, queue backlog, dead-letter growth, SSE disconnects, auth failure spike, rate-limit spike, delivery failure, provider budget exhaustion.
+- [ ] Add docs-only placeholders for Sentry test capture and provider budget exhaustion drills now; replace them with executable commands only after fake-transport Sentry tests and cost-telemetry runtime support exist. Cost drill details should stay aligned with [AI_COSTING.md](AI_COSTING.md#phase-c3---cost-observability) and [AI_COSTING.md](AI_COSTING.md#phase-c6---operations-and-governance).
 - [ ] Add expected dashboard panels and alert names.
 - [ ] Keep commands compatible with local Docker Compose.
 - [ ] Document known local test blockers, including missing `pcap.h` when libpcap headers are absent.

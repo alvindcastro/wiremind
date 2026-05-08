@@ -333,6 +333,11 @@ live in [OBSERVABILITY_ROADMAP.md](OBSERVABILITY_ROADMAP.md).
 | n8n workflows | http://localhost:5678 | — |
 | Loki (raw) | http://localhost:3100 | — |
 
+Grafana, Jaeger, Loki, and Promtail are current Docker Compose service
+baselines. Production-ready observability still requires the O2/O3/O4 roadmap
+work: source-controlled Grafana provisioning and alert rules, verified Loki log
+shipping, and tested application spans exported to Jaeger.
+
 **Check the API docs are live:**
 
 ```bash
@@ -367,6 +372,8 @@ curl -s http://localhost:9091/api/v1/targets
 
 # Loki labels/log indexing
 curl -s http://localhost:3100/loki/api/v1/labels
+# This proves Loki is reachable. It does not prove Promtail is shipping
+# forensics/worker logs until O3 resolves the current path/stdout mismatch.
 
 # Recent service logs
 docker compose logs --tail=100 forensics worker promtail
@@ -381,8 +388,10 @@ Expected observability hardening over time:
 - `/metrics` should include job, queue, worker, parser, enrichment, dependency, SSE, auth/rate, delivery, and AI-agent metrics without high-cardinality labels such as `job_id`.
 - `/api/v1/jobs/{id}/stream` currently emits raw `Job` snapshots as data-only SSE frames; typed progress event names and percent-complete fields are future telemetry work.
 - Logs should include correlation fields such as `request_id`, `trace_id`, `job_id`, `worker_id`, `run_id`, stage, status, latency, and error class.
+- Loki/Promtail currently needs an explicit ingestion decision: Promtail scrapes `/var/log` paths, while Compose service logs are available through Docker stdout and app file logs are mounted separately under `./logs`.
 - Jaeger should show job traces across API, queue, worker, parser, enrichment, persistence, Python agents, and delivery once tracing hardening is implemented.
-- Grafana dashboards and Prometheus alert rules should be source-controlled before they are considered production-ready.
+- Grafana dashboards, datasource provisioning, and Prometheus alert rules should be source-controlled before they are considered production-ready.
+- Sentry test-capture and provider budget-exhaustion drills are planning placeholders until fake-transport Sentry tests and AI cost telemetry land.
 
 ---
 
