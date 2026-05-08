@@ -71,7 +71,7 @@ Owner profiles: Agent 1 Go Core Backend, Agent 4 Runtime and Observability.
 
 - [ ] Durable queue semantics: claim, ack, fail, retry/dead-letter, no duplicate completion.
 - [ ] Testable worker processor package: success, source-open failure, parse/enrich/write failure, status transitions, counts, graceful shutdown.
-- [ ] Worker heartbeat and health aggregation: Redis status, active worker count, degraded state on TTL expiry.
+- [x] Worker heartbeat and health aggregation: Redis status, active/stale worker count, degraded state on TTL expiry.
 - [ ] Scale documentation for multiple worker replicas.
 - [ ] Observability details are tracked in `docs/OBSERVABILITY_ROADMAP.md` phases O1, O2, and O4.
 
@@ -215,7 +215,7 @@ Docs to update:
 Owner profiles: Agent 4 Runtime and Observability, Agent 1 Go Core Backend, Agent 2 Python AI Agents, Agent 3 API Contract and UI Integration.
 
 - [x] O0 Contract and baseline: reconcile `/health`, `/metrics`, jobs, SSE, OpenAPI, runbook, and phase docs.
-- [ ] O1 Runtime health: Postgres, Redis, queue depth, active/stale workers, disk, degraded reasons.
+- [x] O1 Runtime health: Postgres, Redis, queue depth, active/stale workers, disk, degraded/down reasons.
 - [ ] O2 Metrics/dashboards/alerts/SLOs: job, parser, queue, dependency, SSE, auth, delivery, dashboards, alert rules, SLOs.
 - [ ] O3 Logs/Sentry/correlation: request IDs, trace IDs, job IDs, JSON/container logs, Loki shipping, Sentry redaction.
 - [ ] O4 Distributed tracing: API, Redis, worker, parser, enrichment, Postgres, Python agents, delivery.

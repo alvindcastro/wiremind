@@ -123,14 +123,15 @@ Extract worker logic only as needed to make it testable. Run go test
 docs/RUNBOOK.md worker logs and troubleshooting.
 ```
 
-### Worker 3.3 - Health And Scale Reporting
+### Worker 3.3 - Health And Scale Reporting Regression
 
 ```text
-Use the Standard TDD Preamble. First add failing API tests that /health reports
-Redis status, active worker count, and degraded status when workers disappear.
-Add queue heartbeat tests with TTL expiry. Then implement worker heartbeat
-registration and health aggregation. Run go test ./internal/api ./internal/queue.
-Update docs/openapi.yaml, docs/PHASE8.md, docs/PHASE9.md, and docs/RUNBOOK.md.
+Use the Standard TDD Preamble. First add failing API and queue tests that /health
+continues to report Redis status, active/stale worker counts, worker metadata,
+and degraded/down status when workers disappear or dependencies fail. Then extend
+scale reporting only as needed, keeping durable consumer-group queue semantics in
+the Worker 3.1 task. Run go test ./internal/api ./internal/queue and update
+docs/openapi.yaml, docs/PHASE8.md, docs/PHASE9.md, and docs/RUNBOOK.md.
 ```
 
 ### Runtime 4.1 - Resource Limits
@@ -163,10 +164,10 @@ serve/worker or a CLI subcommand. Run go test ./internal/prune ./internal/store
 Use the Standard TDD Preamble. Reconcile Wiremind observability contracts before adding new behavior. First add failing API/OpenAPI tests proving /health, /metrics, /api/v1/jobs, and /api/v1/jobs/{id}/stream match docs and response schemas. Define whether SSE emits raw Job snapshots or typed progress events, and ensure Prometheus metrics avoid job_id labels. Then make the smallest spec/docs/runtime changes needed. Run go test ./internal/api ./internal/store and update docs/openapi.yaml, docs/API_PLAN.md, docs/PHASE8.md, docs/RUNBOOK.md, and docs/OBSERVABILITY_ROADMAP.md.
 ```
 
-### Observability O1 - Health Aggregation
+### Observability O1 - Health Aggregation Regression
 
 ```text
-Use the Standard TDD Preamble. Implement Go/runtime health aggregation. First add failing internal/api and internal/queue tests proving /health reports postgres, redis, queue_depth, in_flight_jobs, active_worker_count, stale_worker_count, disk_free_bytes, component errors, and aggregate status up|degraded|down. Then implement minimal health providers and worker heartbeat registration. Run go test ./internal/api ./internal/queue ./config and go test ./... . Update docs/openapi.yaml, docs/RUNBOOK.md, docs/ARCHITECTURE.md, docs/PHASE8.md, docs/PHASE9.md, and docs/OBSERVABILITY_ROADMAP.md.
+Use the Standard TDD Preamble. Verify or extend Go/runtime health aggregation. First add failing internal/api and internal/queue tests proving /health still reports postgres, redis, queue_depth, in_flight_jobs, retry_count, dead_letter_count, oldest_queued_job_age_seconds, active_worker_count, stale_worker_count, workers, disk_free_bytes, component errors, and aggregate status up|degraded|down. Then make the smallest runtime or contract changes needed. Run go test ./internal/api ./internal/queue ./config and go test ./... when libpcap headers are available. Update docs/openapi.yaml, docs/RUNBOOK.md, docs/ARCHITECTURE.md, docs/PHASE8.md, docs/PHASE9.md, and docs/OBSERVABILITY_ROADMAP.md.
 ```
 
 ### Observability O2 - Metrics

@@ -56,7 +56,7 @@ This document outlines the expansion of the Wiremind API to support advanced for
 
 ### 👁️ Phase D: Monitoring & Observability (Priority 4)
 - [x] **Step D1: Health Checks**
-  - `GET /health` — O0 baseline status plus PostgreSQL state when Postgres is enabled. Redis, worker, queue, and disk health are O1 hardening work.
+  - `GET /health` — O1 runtime health with aggregate `up|degraded|down` status, Postgres and Redis latency/error fields, queue depth, in-flight/retry/dead-letter counts, oldest queued job age, active/stale worker heartbeats, disk free-space checks, and component error reasons.
 - [x] **Step D2: OpenAPI/Swagger Specification**
   - Spec: `docs/openapi.yaml` — OpenAPI 3.0.3, covers all endpoints and schema components.
   - Served live: `GET /openapi.yaml` returns the raw YAML (embedded in binary via `docs/embed.go`).

@@ -36,28 +36,31 @@ var (
 
 // Server provides a JSON API for retrieving enriched forensics results.
 type Server struct {
-	cfg      *config.Config
-	pipeline iocUpdater
-	store    *store.PostgresStore
-	queue    interface {
-		PublishJob(context.Context, queue.Job) error
-	}
-	results models.EnrichedResult
-	mu      sync.RWMutex
+	cfg         *config.Config
+	pipeline    iocUpdater
+	store       *store.PostgresStore
+	queue       healthQueue
+	results     models.EnrichedResult
+	mu          sync.RWMutex
+	diskChecker diskCheckFunc
 }
 
 type iocUpdater interface {
 	AddIOCMatch(indicator string, source string, iocType models.IOCType, severity models.IOCSeverity)
 }
 
-func NewServer(cfg *config.Config, p iocUpdater, s *store.PostgresStore, q interface {
+type healthQueue interface {
 	PublishJob(context.Context, queue.Job) error
-}) *Server {
+	QueueHealth(context.Context, time.Duration) (queue.Health, error)
+}
+
+func NewServer(cfg *config.Config, p iocUpdater, s *store.PostgresStore, q healthQueue) *Server {
 	return &Server{
-		cfg:      cfg,
-		pipeline: p,
-		store:    s,
-		queue:    q,
+		cfg:         cfg,
+		pipeline:    p,
+		store:       s,
+		queue:       q,
+		diskChecker: checkDiskHealth,
 	}
 }
 
@@ -462,25 +465,7 @@ func (s *Server) handleSubmitJob(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
-	health := map[string]string{
-		"status": "up",
-	}
-
-	if s.cfg.Postgres.Enabled {
-		if s.store != nil {
-			if err := s.store.Ping(); err != nil {
-				health["postgres"] = "down"
-				health["status"] = "degraded"
-			} else {
-				health["postgres"] = "up"
-			}
-		} else {
-			health["postgres"] = "not_initialized"
-			health["status"] = "degraded"
-		}
-	}
-
-	s.writeJSON(w, health)
+	s.writeJSON(w, s.buildHealth(r.Context()))
 }
 
 func (s *Server) handleListIOC(w http.ResponseWriter, r *http.Request) {

@@ -448,7 +448,7 @@ paths:
       - url: /
     get:
       summary: Health check
-      description: Returns the O0 baseline operational status for the API and Postgres when Postgres is enabled. Redis, queue, worker, and disk component health are planned for O1.
+      description: Returns O1 runtime health for the API, Postgres, Redis queue, worker heartbeats, queued job depth, and disk free-space checks. Public by design so readiness can be checked before auth.
       responses:
         '200':
           description: Successful response
@@ -480,10 +480,104 @@ components:
       properties:
         status:
           type: string
-          enum: [up, degraded]
+          enum: [up, degraded, down]
+        checked_at:
+          type: string
+          format: date-time
         postgres:
           type: string
-          enum: [up, down, not_initialized]
+          enum: [up, degraded, down, not_initialized]
+        postgres_latency_ms:
+          type: number
+        postgres_error:
+          type: string
+        redis:
+          type: string
+          enum: [up, degraded, down, not_initialized]
+        redis_latency_ms:
+          type: number
+        redis_error:
+          type: string
+        queue_depth:
+          type: integer
+        in_flight_jobs:
+          type: integer
+        retry_count:
+          type: integer
+        dead_letter_count:
+          type: integer
+        oldest_queued_job_age_seconds:
+          type: integer
+        active_worker_count:
+          type: integer
+        stale_worker_count:
+          type: integer
+        workers:
+          type: array
+          items:
+            $ref: '#/components/schemas/WorkerHealth'
+        disk_free_bytes:
+          type: integer
+          format: int64
+        disk:
+          type: array
+          items:
+            $ref: '#/components/schemas/DiskHealth'
+        errors:
+          type: array
+          items:
+            $ref: '#/components/schemas/ComponentError'
+
+    WorkerHealth:
+      type: object
+      properties:
+        id:
+          type: string
+        hostname:
+          type: string
+        pid:
+          type: integer
+        status:
+          type: string
+          enum: [idle, busy, stale]
+        current_job_id:
+          type: string
+        started_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+        stale:
+          type: boolean
+
+    DiskHealth:
+      type: object
+      properties:
+        name:
+          type: string
+          enum: [input, output, temp]
+        path:
+          type: string
+        status:
+          type: string
+          enum: [up, degraded, down]
+        free_bytes:
+          type: integer
+          format: int64
+        total_bytes:
+          type: integer
+          format: int64
+        error:
+          type: string
+
+    ComponentError:
+      type: object
+      properties:
+        component:
+          type: string
+        message:
+          type: string
 
     Job:
       type: object

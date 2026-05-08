@@ -18,7 +18,7 @@ This document is planning only; it does not imply code has been implemented.
 
 Known gaps to close before calling observability production-grade:
 
-- [ ] `/health` must evolve beyond the O0 baseline into Postgres, Redis, queue depth, active workers, stale workers, disk, status, and degraded reasons.
+- [x] `/health` must evolve beyond the O0 baseline into Postgres, Redis, queue depth, active workers, stale workers, disk, status, and degraded/down reasons.
 - [ ] SSE route and job progress events need explicit metrics, typed progress semantics, and immediate first event behavior beyond the O0 raw-Job snapshot baseline.
 - [ ] Redis queue needs ack/retry/dead-letter telemetry before worker scaling can be trusted.
 - [ ] Worker failures need durable failed-state reporting and structured transition logs.
@@ -34,7 +34,7 @@ Goal: make the documented observability contract match runtime behavior before a
 
 - [x] Verify `docs/openapi.yaml`, API handlers, runbook examples, and phase docs agree on `/health`, `/metrics`, `/api/v1/jobs`, and `/api/v1/jobs/{id}/stream`.
 - [x] Decide whether SSE emits raw `Job` snapshots or typed progress events: O0 keeps raw `Job` snapshots as data-only SSE; typed `queued`, `claimed`, `parsing`, `enriching`, `writing`, `persisted`, `completed`, and `failed` events are future O2 work.
-- [x] Define `/health` O0 schema: aggregate `status` and optional `postgres` state. Redis, `queue_depth`, `active_workers`, `stale_workers`, `disk`, and full `up|degraded|down` aggregation are O1 work.
+- [x] Define `/health` O0 schema: aggregate `status` and optional `postgres` state. Redis, `queue_depth`, `active_workers`, `stale_workers`, `disk`, and full `up|degraded|down` aggregation were added in O1.
 - [x] Define cardinality rules: no `job_id` Prometheus labels; use logs, traces, and SSE for per-job IDs.
 - [x] Define observability ownership: metrics names, dashboard ownership, runbook checks, alert response.
 
@@ -63,23 +63,23 @@ Use the Standard TDD Preamble. Reconcile Wiremind observability contracts before
 
 Goal: expose actionable liveness/readiness state for the API, database, Redis, workers, queue, and disk.
 
-- [ ] Split liveness/readiness semantics or add structured health fields under one `/health` response.
-- [ ] Add Postgres ping latency and error details.
-- [ ] Add Redis ping latency and error details.
-- [ ] Add queue depth, in-flight count, retry count, dead-letter count, and oldest queued job age.
-- [ ] Add worker heartbeat count, stale worker detection, and worker metadata.
-- [ ] Add disk free-space check for input/output/temp locations.
-- [ ] Preserve public access for `/health`, `/metrics`, `/docs`, and `/openapi.yaml` after auth lands.
+- [x] Add structured health fields under one public `/health` response.
+- [x] Add Postgres ping latency and error details.
+- [x] Add Redis ping latency and error details.
+- [x] Add queue depth, in-flight count, retry count, dead-letter count, and oldest queued job age.
+- [x] Add worker heartbeat count, stale worker detection, and worker metadata.
+- [x] Add disk free-space check for input/output/temp locations.
+- [x] Preserve public access for `/health`, `/metrics`, `/docs`, and `/openapi.yaml` after auth lands.
 
 TDD gate:
 
-- [ ] Failing tests for DB down, Redis down, zero workers, stale worker TTL, low disk, and degraded aggregation.
-- [ ] Use focused checks: `go test ./internal/api ./internal/queue ./config`.
+- [x] Failing tests for DB down, Redis down, zero workers, stale worker TTL, low disk, and degraded/down aggregation.
+- [x] Use focused checks: `go test ./internal/api ./internal/queue ./config`.
 
-Future prompt:
+Regression prompt for future O1 health checks:
 
 ```text
-Use the Standard TDD Preamble. Implement Go/runtime health aggregation. First add failing internal/api and internal/queue tests proving /health reports postgres, redis, queue_depth, in_flight_jobs, active_worker_count, stale_worker_count, disk_free_bytes, component errors, and aggregate status up|degraded|down. Then implement minimal health providers and worker heartbeat registration. Run go test ./internal/api ./internal/queue ./config and go test ./... . Update docs/openapi.yaml, docs/RUNBOOK.md, docs/ARCHITECTURE.md, docs/PHASE8.md, docs/PHASE9.md, and docs/OBSERVABILITY_ROADMAP.md.
+Use the Standard TDD Preamble. Verify or extend Go/runtime health aggregation. First add failing internal/api and internal/queue tests proving /health still reports postgres, redis, queue_depth, in_flight_jobs, retry_count, dead_letter_count, oldest_queued_job_age_seconds, active_worker_count, stale_worker_count, workers, disk_free_bytes, component errors, and aggregate status up|degraded|down. Then make the smallest runtime or contract changes needed. Run go test ./internal/api ./internal/queue ./config and go test ./... when libpcap headers are available. Update docs/openapi.yaml, docs/RUNBOOK.md, docs/ARCHITECTURE.md, docs/PHASE8.md, docs/PHASE9.md, and docs/OBSERVABILITY_ROADMAP.md.
 ```
 
 ## O2 - Metrics, Dashboards, Alerts, And SLOs

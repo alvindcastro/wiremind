@@ -46,8 +46,8 @@ Goal: eliminate fragile in-process state and ensure graceful degradation under l
   - Max 3 attempts, base delay 1 s, jitter ±20 %
 - [ ] **Worker horizontal scaling** — document and test running multiple `forensics worker` replicas
   - Redis consumer group semantics to avoid duplicate job processing
-  - Health endpoint reports active worker count
-  - Observability details: [OBSERVABILITY_ROADMAP.md](OBSERVABILITY_ROADMAP.md#o1---runtime-health-and-readiness)
+  - Health endpoint now reports active/stale worker counts and worker metadata through O1 heartbeats
+  - Remaining observability details: [OBSERVABILITY_ROADMAP.md](OBSERVABILITY_ROADMAP.md#o2---metrics-dashboards-alerts-and-slos)
 - [ ] **Resource limits** — add Docker Compose `deploy.resources` limits for all services
   - Go forensics: 1 CPU / 512 MB, Go worker: 2 CPU / 1 GB
   - LLM token cap: configurable `max_tokens_per_run` in config

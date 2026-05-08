@@ -78,6 +78,8 @@ Multi-source enrichment pipeline.
 ### `internal/api`
 Go HTTP server (`internal/api/server.go`) providing REST endpoints (`/api/v1/flows`, `/dns`, `/stats`, etc.) to serve enriched results to Python agents.
 
+The public `GET /health` route returns the O1 runtime readiness payload: aggregate `up|degraded|down` status, `checked_at`, Postgres and Redis status/latency/error fields, queue depth, in-flight/retry/dead-letter counts, oldest queued job age, active/stale worker counts, worker metadata, disk free-space checks, and component error reasons. `/health`, `/metrics`, `/docs`, and `/openapi.yaml` remain public operational routes.
+
 Also hosts two documentation endpoints:
 - `GET /openapi.yaml` — serves the OpenAPI 3.0.3 spec embedded from `docs/openapi.yaml`
 - `GET /docs` — Swagger UI (interactive browser, Swagger UI v5 via CDN)
@@ -92,6 +94,7 @@ PostgreSQL persistence layer using GORM. Handles automatic migrations and transa
 
 ### `internal/queue`
 Redis-based job queue (`internal/queue/redis.go`) for asynchronous processing of PCAP files between the CLI and worker.
+O1 health helpers expose Redis ping latency, pending queue depth from `wiremind:jobs`, reserved in-flight/retry/dead-letter counts from `wiremind:jobs:inflight`, `wiremind:jobs:retry`, and `wiremind:jobs:dead`, oldest queued job age, and worker heartbeat snapshots from `wiremind:workers:*`.
 
 ### `cmd/forensics`
 Cobra CLI:

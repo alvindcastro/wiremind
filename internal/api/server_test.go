@@ -165,11 +165,16 @@ func TestServerFlows(t *testing.T) {
 
 type MockQueue struct {
 	Published []queue.Job
+	Health    queue.Health
 }
 
 func (m *MockQueue) PublishJob(ctx context.Context, job queue.Job) error {
 	m.Published = append(m.Published, job)
 	return nil
+}
+
+func (m *MockQueue) QueueHealth(ctx context.Context, staleAfter time.Duration) (queue.Health, error) {
+	return m.Health, nil
 }
 
 func TestObservabilityBaselineRoutesAndResponses(t *testing.T) {
@@ -179,7 +184,15 @@ func TestObservabilityBaselineRoutesAndResponses(t *testing.T) {
 		Postgres: config.PostgresConfig{
 			Enabled: true,
 		},
-	}, nil, st, &MockQueue{})
+		Redis: config.RedisConfig{
+			Enabled: true,
+		},
+	}, nil, st, &MockQueue{
+		Health: queue.Health{
+			Redis:             queue.ComponentUp,
+			ActiveWorkerCount: 1,
+		},
+	})
 
 	jobID := "00000000-0000-0000-0000-000000000001"
 	if err := st.SaveJob(&models.Job{
@@ -203,15 +216,18 @@ func TestObservabilityBaselineRoutesAndResponses(t *testing.T) {
 			t.Fatalf("Expected status 200, got %d", w.Code)
 		}
 
-		var health map[string]string
+		var health healthResponse
 		if err := json.NewDecoder(w.Body).Decode(&health); err != nil {
 			t.Fatalf("decode health: %v", err)
 		}
-		if health["status"] != "up" {
-			t.Fatalf("Expected status up, got %q", health["status"])
+		if health.Status != ComponentUp {
+			t.Fatalf("Expected status up, got %q", health.Status)
 		}
-		if health["postgres"] != "up" {
-			t.Fatalf("Expected postgres up, got %q", health["postgres"])
+		if health.Postgres != ComponentUp {
+			t.Fatalf("Expected postgres up, got %q", health.Postgres)
+		}
+		if health.Redis != ComponentUp {
+			t.Fatalf("Expected redis up, got %q", health.Redis)
 		}
 	})
 
@@ -290,6 +306,202 @@ func TestObservabilityBaselineRoutesAndResponses(t *testing.T) {
 	})
 }
 
+func TestRuntimeHealthAggregation(t *testing.T) {
+	st := setupTestStore(t)
+	server := NewServer(&config.Config{
+		ToolServerPort: 8765,
+		OutputDir:      t.TempDir(),
+		Postgres: config.PostgresConfig{
+			Enabled: true,
+		},
+		Redis: config.RedisConfig{
+			Enabled: true,
+		},
+	}, nil, st, &MockQueue{
+		Health: queue.Health{
+			Redis:                    queue.ComponentUp,
+			RedisLatencyMS:           2.5,
+			QueueDepth:               3,
+			InFlightJobs:             1,
+			RetryCount:               2,
+			DeadLetterCount:          1,
+			OldestQueuedJobAgeSecond: 42,
+			ActiveWorkerCount:        1,
+			StaleWorkerCount:         0,
+			Workers: []queue.WorkerSnapshot{
+				{
+					ID:           "worker-1",
+					Hostname:     "host-a",
+					PID:          1234,
+					Status:       queue.WorkerStatusBusy,
+					CurrentJobID: "job-1",
+					UpdatedAt:    time.Now(),
+				},
+			},
+		},
+	})
+	server.diskChecker = func(paths []string) []diskHealth {
+		return []diskHealth{
+			{Path: paths[0], Status: ComponentUp, FreeBytes: 99_000_000, TotalBytes: 100_000_000},
+		}
+	}
+
+	req := httptest.NewRequest("GET", "/health", nil)
+	w := httptest.NewRecorder()
+
+	server.routes().ServeHTTP(w, req)
+
+	if w.Code != http.StatusOK {
+		t.Fatalf("Expected status 200, got %d", w.Code)
+	}
+
+	var health healthResponse
+	if err := json.NewDecoder(w.Body).Decode(&health); err != nil {
+		t.Fatalf("decode health: %v", err)
+	}
+	if health.Status != ComponentUp {
+		t.Fatalf("Expected aggregate status up, got %q", health.Status)
+	}
+	if health.Postgres != ComponentUp || health.PostgresLatencyMS <= 0 {
+		t.Fatalf("Expected postgres up with latency, got %+v", health)
+	}
+	if health.Redis != ComponentUp || health.RedisLatencyMS != 2.5 {
+		t.Fatalf("Expected redis up with latency, got %+v", health)
+	}
+	if health.QueueDepth != 3 || health.InFlightJobs != 1 || health.RetryCount != 2 || health.DeadLetterCount != 1 {
+		t.Fatalf("Unexpected queue counts: %+v", health)
+	}
+	if health.OldestQueuedJobAgeSeconds != 42 {
+		t.Fatalf("Expected oldest queued age 42, got %d", health.OldestQueuedJobAgeSeconds)
+	}
+	if health.ActiveWorkerCount != 1 || health.StaleWorkerCount != 0 || len(health.Workers) != 1 {
+		t.Fatalf("Unexpected worker health: %+v", health)
+	}
+	if health.DiskFreeBytes != 99_000_000 || len(health.Disk) != 1 {
+		t.Fatalf("Unexpected disk health: %+v", health)
+	}
+	if len(health.Errors) != 0 {
+		t.Fatalf("Expected no component errors, got %+v", health.Errors)
+	}
+}
+
+func TestRuntimeHealthDegradedAggregation(t *testing.T) {
+	st := setupTestStore(t)
+	server := NewServer(&config.Config{
+		OutputDir: t.TempDir(),
+		Postgres: config.PostgresConfig{
+			Enabled: true,
+		},
+		Redis: config.RedisConfig{
+			Enabled: true,
+		},
+	}, nil, st, &MockQueue{
+		Health: queue.Health{
+			Redis:                    queue.ComponentUp,
+			QueueDepth:               4,
+			InFlightJobs:             0,
+			RetryCount:               0,
+			DeadLetterCount:          0,
+			OldestQueuedJobAgeSecond: 120,
+			ActiveWorkerCount:        0,
+			StaleWorkerCount:         1,
+			Workers: []queue.WorkerSnapshot{
+				{ID: "worker-stale", Status: queue.WorkerStatusStale, UpdatedAt: time.Now().Add(-time.Hour), Stale: true},
+			},
+		},
+	})
+	server.diskChecker = func(paths []string) []diskHealth {
+		return []diskHealth{
+			{Path: paths[0], Status: ComponentDegraded, FreeBytes: 1, TotalBytes: 100, Error: "free space below threshold"},
+		}
+	}
+
+	req := httptest.NewRequest("GET", "/health", nil)
+	w := httptest.NewRecorder()
+
+	server.routes().ServeHTTP(w, req)
+
+	if w.Code != http.StatusOK {
+		t.Fatalf("Expected status 200, got %d", w.Code)
+	}
+
+	var health healthResponse
+	if err := json.NewDecoder(w.Body).Decode(&health); err != nil {
+		t.Fatalf("decode health: %v", err)
+	}
+	if health.Status != ComponentDegraded {
+		t.Fatalf("Expected aggregate status degraded, got %+v", health)
+	}
+	if health.Postgres != ComponentUp {
+		t.Fatalf("Expected postgres up, got %+v", health)
+	}
+	if health.Redis != ComponentUp {
+		t.Fatalf("Expected redis up, got %+v", health)
+	}
+	if health.ActiveWorkerCount != 0 || health.StaleWorkerCount != 1 {
+		t.Fatalf("Expected zero active and one stale worker, got %+v", health)
+	}
+	if health.DiskFreeBytes != 1 || health.Disk[0].Status != ComponentDegraded {
+		t.Fatalf("Expected low disk degraded state, got %+v", health)
+	}
+	if len(health.Errors) < 2 {
+		t.Fatalf("Expected worker and disk errors, got %+v", health.Errors)
+	}
+}
+
+func TestRuntimeHealthDownAggregation(t *testing.T) {
+	st := setupTestStore(t)
+	if err := st.Close(); err != nil {
+		t.Fatalf("close store: %v", err)
+	}
+
+	server := NewServer(&config.Config{
+		OutputDir: t.TempDir(),
+		Postgres: config.PostgresConfig{
+			Enabled: true,
+		},
+		Redis: config.RedisConfig{
+			Enabled: true,
+		},
+	}, nil, st, &MockQueue{
+		Health: queue.Health{
+			Redis:      queue.ComponentDown,
+			RedisError: "dial tcp redis:6379: connect: connection refused",
+		},
+	})
+	server.diskChecker = func(paths []string) []diskHealth {
+		return []diskHealth{
+			{Path: paths[0], Status: ComponentUp, FreeBytes: 100, TotalBytes: 100},
+		}
+	}
+
+	req := httptest.NewRequest("GET", "/health", nil)
+	w := httptest.NewRecorder()
+
+	server.routes().ServeHTTP(w, req)
+
+	if w.Code != http.StatusOK {
+		t.Fatalf("Expected status 200, got %d", w.Code)
+	}
+
+	var health healthResponse
+	if err := json.NewDecoder(w.Body).Decode(&health); err != nil {
+		t.Fatalf("decode health: %v", err)
+	}
+	if health.Status != ComponentDown {
+		t.Fatalf("Expected aggregate status down, got %+v", health)
+	}
+	if health.Postgres != ComponentDown || health.PostgresError == "" {
+		t.Fatalf("Expected postgres down with error, got %+v", health)
+	}
+	if health.Redis != ComponentDown || health.RedisError == "" {
+		t.Fatalf("Expected redis down with error, got %+v", health)
+	}
+	if len(health.Errors) < 3 {
+		t.Fatalf("Expected DB, Redis, and worker errors, got %+v", health.Errors)
+	}
+}
+
 func TestObservabilityBaselineOpenAPIContract(t *testing.T) {
 	var spec struct {
 		Servers []struct {
@@ -357,11 +569,32 @@ func TestObservabilityBaselineOpenAPIContract(t *testing.T) {
 	if health.Type != "object" {
 		t.Fatalf("Expected HealthResponse object schema, got %q", health.Type)
 	}
-	if got := health.Properties["status"].Enum; len(got) != 2 || got[0] != "up" || got[1] != "degraded" {
-		t.Fatalf("Expected status enum [up degraded], got %+v", got)
+	if got := health.Properties["status"].Enum; len(got) != 3 || got[0] != "up" || got[1] != "degraded" || got[2] != "down" {
+		t.Fatalf("Expected status enum [up degraded down], got %+v", got)
 	}
-	if _, ok := health.Properties["postgres"]; !ok {
-		t.Fatal("Expected postgres field in HealthResponse schema")
+	for _, field := range []string{
+		"checked_at",
+		"postgres",
+		"postgres_latency_ms",
+		"postgres_error",
+		"redis",
+		"redis_latency_ms",
+		"redis_error",
+		"queue_depth",
+		"in_flight_jobs",
+		"retry_count",
+		"dead_letter_count",
+		"oldest_queued_job_age_seconds",
+		"active_worker_count",
+		"stale_worker_count",
+		"workers",
+		"disk_free_bytes",
+		"disk",
+		"errors",
+	} {
+		if _, ok := health.Properties[field]; !ok {
+			t.Fatalf("Expected %s field in HealthResponse schema", field)
+		}
 	}
 
 	streamSchema := spec.Paths["/jobs/{id}/stream"].Get.Responses["200"].Content["text/event-stream"].Schema

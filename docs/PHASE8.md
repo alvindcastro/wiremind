@@ -36,7 +36,7 @@ roadmap, TDD gates, and future prompts live in
 
 ### Observability Hardening Track
 - [x] **O0: Contract and baseline reconciliation** — aligned `/health`, `/metrics`, jobs, SSE, OpenAPI, and runbook behavior.
-- [ ] **O1: Runtime health and readiness** — add Redis, queue, worker heartbeat, disk, and degraded-state details.
+- [x] **O1: Runtime health and readiness** — added Redis, queue, worker heartbeat, disk, and degraded/down-state details.
 - [ ] **O2: Metrics, dashboards, alerts, and SLOs** — expand job/queue/parser/dependency/SSE metrics and source-control Grafana/alert definitions.
 - [ ] **O3: Logs, correlation, audit, and Sentry** — standardize correlation fields, log shipping, redaction, and error capture.
 - [ ] **O4: Distributed tracing** — trace API → queue → worker → parser/enrichment → persistence → Python agents → delivery.
@@ -60,7 +60,8 @@ roadmap, TDD gates, and future prompts live in
 ### Health & Liveness
 - **Endpoint**: `GET /health`
 - **O0 baseline**: returns aggregate `status` and `postgres` (`up`, `down`, or `not_initialized`) when Postgres is enabled.
-- **O1 target**: add Redis, queue depth, active/stale workers, disk free space, component errors, and `up|degraded|down` aggregation.
+- **O1 current contract**: returns aggregate `status` (`up`, `degraded`, or `down`), `checked_at`, Postgres and Redis status/latency/error fields, queue depth, in-flight/retry/dead-letter counts, oldest queued job age, active/stale worker counts with worker metadata, disk free bytes, disk checks for input/output/temp locations, and component error reasons.
+- **Remaining health boundary**: retry and dead-letter counts are exposed from reserved Redis keys, but durable ack/retry/dead-letter queue semantics remain future worker reliability work.
 
 ### Distributed Tracing (OpenTelemetry)
 Trace the lifecycle of a `job_id`:
@@ -111,3 +112,4 @@ Correlating fragmented observations into unified entities.
 13. **Standalone ChromaDB** (Step 18)
 14. **Advanced Search & Filtering** (Step 25)
 15. **SSE Progress Streaming** (Step 24)
+16. **O1 Runtime Health and Readiness** (Postgres, Redis, queue, worker heartbeat, disk, aggregate status)

@@ -167,7 +167,10 @@ This starts 11 services. First build takes ~3-5 minutes. Subsequent starts are f
 
 ```bash
 curl http://localhost:8765/health
-# Expected: {"postgres":"up","status":"up"}
+# Expected after full compose startup:
+# status is "up"; postgres and redis are "up";
+# queue_depth, in_flight_jobs, retry_count, dead_letter_count,
+# active_worker_count, stale_worker_count, disk_free_bytes, and disk are present.
 ```
 
 ---
@@ -351,8 +354,12 @@ Use these after `docker compose up --build` or when validating observability wor
 curl -i http://localhost:8765/health
 curl -s http://localhost:8765/metrics
 
-# O0 baseline expectations:
-# /health -> {"postgres":"up","status":"up"} when Postgres is enabled and reachable
+# O1 health expectations after full compose startup:
+# /health status is "up"; postgres and redis are "up"; active_worker_count >= 1;
+# stale_worker_count is 0; queue_depth, in_flight_jobs, retry_count,
+# dead_letter_count, oldest_queued_job_age_seconds, and disk_free_bytes are
+# present. If a dependency is unavailable, status is degraded or down and errors
+# identifies the component.
 # /metrics includes wiremind_api_requests_total and wiremind_api_request_duration_seconds
 
 # Prometheus scrape targets
@@ -370,7 +377,7 @@ docker compose config
 
 Expected observability hardening over time:
 
-- `/health` should evolve from a basic status endpoint into component health for Postgres, Redis, workers, queue depth, disk, and aggregate degraded/down status.
+- `/health` now exposes O1 component health for Postgres, Redis, workers, queue depth, disk, and aggregate `up|degraded|down` status. Future health work should extend this contract rather than replacing it.
 - `/metrics` should include job, queue, worker, parser, enrichment, dependency, SSE, auth/rate, delivery, and AI-agent metrics without high-cardinality labels such as `job_id`.
 - `/api/v1/jobs/{id}/stream` currently emits raw `Job` snapshots as data-only SSE frames; typed progress event names and percent-complete fields are future telemetry work.
 - Logs should include correlation fields such as `request_id`, `trace_id`, `job_id`, `worker_id`, `run_id`, stage, status, latency, and error class.
@@ -539,12 +546,12 @@ level=INFO msg="api server starting" addr=:8765
 ```
 ```bash
 curl http://localhost:8765/health
-# {"postgres":"up","status":"up"}
+# status is "up"; postgres and redis are "up"; active_worker_count is at least 1
 ```
 
 **worker — ready for jobs:**
 ```
-level=INFO msg="worker started, waiting for jobs..."
+level=INFO msg="worker started, waiting for jobs..." worker_id=<worker-id>
 ```
 
 **worker — job picked up and completed:**
@@ -585,6 +592,9 @@ docker compose exec postgres psql -U postgres -d wiremind -c "\dt"
 ```bash
 docker compose exec redis redis-cli LLEN wiremind:jobs
 # 0 = queue empty, N = jobs pending
+
+docker compose exec redis redis-cli --scan --pattern 'wiremind:workers:*'
+# Lists active or recently stale worker heartbeat keys used by /health
 ```
 
 ---
@@ -595,7 +605,9 @@ docker compose exec redis redis-cli LLEN wiremind:jobs
 |---|---|---|
 | `forensics` exits immediately | No config file found | Ensure `config/config.yaml` exists; it's copied into the image at build time |
 | `agents` crashes on startup | Missing `ANTHROPIC_API_KEY` | Add to `.env` and restart: `docker compose up agents` |
-| `health` shows `postgres: not_initialized` | Race condition — DB not ready | Fixed via healthcheck; if still occurs run `docker compose restart forensics` |
+| `health` shows `postgres: not_initialized` or `redis: not_initialized` | Enabled dependency was not wired into the API process | Check `DB_ENABLED`, `REDIS_ENABLED`, compose service startup, and `docker compose logs --tail=100 forensics` |
+| `health` shows `active_worker_count: 0` | Worker is not running or has not emitted a heartbeat yet | Run `docker compose up -d worker` and check `docker compose logs --tail=100 worker` |
+| `health` shows `stale_worker_count > 0` | A worker stopped updating heartbeat metadata | Restart the worker and inspect worker logs for crashes or blocked job processing |
 | Empty results from `/api/v1/flows` | No PCAP parsed yet | Run Step 5 first |
 | GeoIP fields empty | `.mmdb` files not in `./data/` | Download and place them per Step 3a |
 | IOC matches always 0 | Blocklist files missing | Download them per Step 3b |

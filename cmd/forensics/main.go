@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"sync"
 	"syscall"
 	"time"
 
@@ -79,6 +80,25 @@ var (
 	flagServe     bool
 	flagAsync     bool
 )
+
+type workerHeartbeatState struct {
+	mu           sync.Mutex
+	status       queue.WorkerStatus
+	currentJobID string
+}
+
+func (s *workerHeartbeatState) set(status queue.WorkerStatus, jobID string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.status = status
+	s.currentJobID = jobID
+}
+
+func (s *workerHeartbeatState) snapshot() (queue.WorkerStatus, string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.status, s.currentJobID
+}
 
 func init() {
 	parseCmd.Flags().StringVar(&flagInput, "input", "file", "Input source type: file|pcapng|live|pipe")
@@ -272,7 +292,40 @@ func runWorker(cmd *cobra.Command, args []string) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	slog.Info("worker started, waiting for jobs...")
+	hostname, _ := os.Hostname()
+	workerID := fmt.Sprintf("%s-%d-%s", hostname, os.Getpid(), uuid.NewString())
+	heartbeatState := &workerHeartbeatState{status: queue.WorkerStatusIdle}
+	startedAt := time.Now()
+	registerHeartbeat := func() {
+		status, currentJobID := heartbeatState.snapshot()
+		err := q.RegisterWorkerHeartbeat(ctx, queue.WorkerHeartbeat{
+			ID:           workerID,
+			Hostname:     hostname,
+			PID:          os.Getpid(),
+			Status:       status,
+			CurrentJobID: currentJobID,
+			StartedAt:    startedAt,
+			UpdatedAt:    time.Now(),
+		}, 5*time.Minute)
+		if err != nil {
+			slog.Warn("failed to register worker heartbeat", "err", err, "worker_id", workerID)
+		}
+	}
+	registerHeartbeat()
+	go func() {
+		ticker := time.NewTicker(10 * time.Second)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-ticker.C:
+				registerHeartbeat()
+			}
+		}
+	}()
+
+	slog.Info("worker started, waiting for jobs...", "worker_id", workerID)
 
 	for {
 		select {
@@ -290,7 +343,10 @@ func runWorker(cmd *cobra.Command, args []string) error {
 				continue
 			}
 
-			slog.Info("processing job", "job_id", job.ID, "file", job.InputPath)
+			heartbeatState.set(queue.WorkerStatusBusy, job.ID)
+			registerHeartbeat()
+
+			slog.Info("processing job", "job_id", job.ID, "file", job.InputPath, "worker_id", workerID)
 
 			// Update job status to processing
 			if db != nil {
@@ -306,11 +362,15 @@ func runWorker(cmd *cobra.Command, args []string) error {
 			})
 			if err != nil {
 				slog.Error("failed to create source", "err", err, "job_id", job.ID)
+				heartbeatState.set(queue.WorkerStatusIdle, "")
+				registerHeartbeat()
 				continue
 			}
 
 			if err := src.Open(); err != nil {
 				slog.Error("failed to open source", "err", err, "job_id", job.ID)
+				heartbeatState.set(queue.WorkerStatusIdle, "")
+				registerHeartbeat()
 				continue
 			}
 
@@ -345,7 +405,10 @@ func runWorker(cmd *cobra.Command, args []string) error {
 				}
 			}
 
-			slog.Info("job completed", "job_id", job.ID, "packets", result.Stats.TotalPackets)
+			heartbeatState.set(queue.WorkerStatusIdle, "")
+			registerHeartbeat()
+
+			slog.Info("job completed", "job_id", job.ID, "packets", result.Stats.TotalPackets, "worker_id", workerID)
 		}
 	}
 }
