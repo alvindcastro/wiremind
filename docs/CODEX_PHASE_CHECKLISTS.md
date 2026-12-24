@@ -280,7 +280,7 @@ Docs to update:
 ## Phase 8C - MCP Integration
 
 Tracked in [MCP_ROADMAP.md](MCP_ROADMAP.md). M0 to M5 are done. In M6,
-steps 1 and 2 are done. See [M6_PLAN.md](M6_PLAN.md). It has to be finished before a second
+steps 1 to 3 are done. See [M6_PLAN.md](M6_PLAN.md). It has to be finished before a second
 person uses the server.
 
 ## Phase 9 - Documentation Consistency

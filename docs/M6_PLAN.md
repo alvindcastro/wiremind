@@ -1,10 +1,11 @@
 # M6 Plan - API Keys
 
-Status on 2026-12-24: steps 1 and 2 are done. Step 3, the UI, is next. Until step 4 is done:
+Status on 2026-12-24: steps 1 to 3 are done. Step 4, requiring keys by default, is next. Until then:
 
 - Keys work but are optional, so a program that sends none can still read raw evidence.
 - So keep every port on one machine, and don't let a second person connect yet.
-- Leave `API_KEYS_REQUIRED` off, because the UI cannot send a key until step 3.
+- You can already set `API_KEYS_REQUIRED=true` yourself. Rebuild the UI first, and give the
+  agents a key.
 - A database created before step 2 keeps its old public password until you
   [change it](RUNBOOK.md#passwords).
 
@@ -76,7 +77,7 @@ One branch and pull request each. Tests come first.
 2. **`fix/side-doors`** (done) - Postgres, Redis, and Grafana passwords come from `.env`, with no
    default. Jobs may only read from and write to allowed folders (moved here from M7).
    Existing databases need their password changed by hand, so the runbook gets steps.
-3. **UI, in the `wiremind-ui` repository** - ask for the key, keep it until the tab closes,
+3. **`feat/api-key`, in the `wiremind-ui` repository** (done) - ask for the key, keep it until the tab closes,
    and send it with each request.
 4. **`feat/m6-require-keys`** - `API_KEYS_REQUIRED` defaults to `true`.
 5. **`feat/m6-mcp-http`** - MCP at `/mcp`, always with a `masked` key, with the same seven
@@ -115,31 +116,23 @@ folder in `job_input_dirs` and `job_output_dirs`. The rules are in `internal/que
 
 ## Step 3 In Detail
 
-Nothing here is built yet. These notes come from reading the UI code on 2026-12-24.
+The UI asks for a key after a `401`, keeps it in `sessionStorage`, and sends it with each
+request. Its rules are in `docs/API_KEY.md` in that repository. In short:
 
-- Every page gets its data through `src/api/client.ts`, so the key can be added in one place.
-  `openapi-fetch` calls a function before each request (`onRequest`) that can set the
-  `Authorization` header.
-- Keep the key in `sessionStorage`, which the browser clears when the tab closes.
-- **A refused request is easy to miss today.** The API answers in plain text. The Flows and
-  Threats pages expect an error object, so they show "Error loading flows:" with no reason.
-  The HTTP and ICMP pages ignore errors and show an empty table, which looks like a clean
-  capture. Fix this on every page, not only for `401`.
-- On `401`, ask for the key again. On `403`, say which permission is missing. Neither should be
-  retried, and React Query tries three more times by default.
-- The generated types are older than the keys. Regenerate them from `docs/openapi.yaml` first,
-  and expect type errors.
-- The planned job page can't use the browser's `EventSource` for live status, because it can't
-  send a header and the API refuses keys in a URL. Read the stream with `fetch` instead.
-- The checks on GitHub in that repository only install the packages. Turn on the type check,
-  the build, and the tests as part of this step.
+- A new tab asks again, and a reload doesn't.
+- Changing the key clears the evidence loaded so far.
+- A `403` shows the missing permission and doesn't ask for another key.
+- Every page says why a request failed. The HTTP and ICMP pages used to show an empty table,
+  which looks like a clean capture.
+- The planned job page has to read the live status with `fetch`, because the browser's
+  `EventSource` can't send a key.
 
-**Tests to write first**
+**Tested** in a browser against a separate Podman stack with keys required and the 2024
+exercise capture: no key, an unknown key, a revoked one, one with only `masked`, and one with
+`read`. The key did not appear in URLs, the browser console, or the container logs.
 
-- A request carries the key once one is entered, and none before that.
-- `401` brings back the question for the key. `403` shows the reason.
-- No page shows an empty table after a failed request.
-- The key is not in the URL or in `localStorage`.
+**Found on the way:** some UI columns are always empty, because `docs/openapi.yaml` names
+fields the API doesn't send. It's listed in [REPO_HOUSEKEEPING.md](REPO_HOUSEKEEPING.md).
 
 ## Done When
 
@@ -151,7 +144,8 @@ Nothing here is built yet. These notes come from reading the UI code on 2026-12-
 - [x] No key appears in the logs. Traces and Sentry record no headers.
 - [x] The default passwords no longer open Postgres, Redis, or Grafana. An older database
       needs the runbook steps first.
-- [ ] The agents, MCP server, UI, and Prometheus work with keys required.
+- [ ] The agents, MCP server, UI, and Prometheus work with keys required. The UI does, checked
+      in a browser. The others still need a run together.
 
 ## Decisions
 

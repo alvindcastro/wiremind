@@ -122,8 +122,8 @@ wiremind-ui/
 
 ## Backend Changes For The UI (2026-12-24)
 
-The UI lives in `wiremind-ui` and has not been updated or tested against these.
-Regenerate its types from `docs/openapi.yaml`.
+The UI lives in `wiremind-ui`. Its types were regenerated on 2026-12-24, but only the API key
+change is built and tested there.
 
 | Change | Effect on the UI |
 |---|---|
@@ -134,7 +134,7 @@ Regenerate its types from `docs/openapi.yaml`.
 | `/stats` counts stored evidence | Dashboard cards show real totals instead of zeros. |
 | `rcode` uses short names, such as `NXDOMAIN` | Older records keep the long names, such as `Non-Existent Domain`. |
 | `GET /jobs/{id}/findings` | New data for the job page. Show "not analyzed" when `latest` is `null`, and "nothing found" when `findings` is empty. |
-| API keys, optional until M6 step 4 | The UI has to send one. See [M6_PLAN.md](M6_PLAN.md#step-3-in-detail). |
+| API keys, optional until M6 step 4 | Done. The UI asks for one. See [M6_PLAN.md](M6_PLAN.md#step-3-in-detail). |
 | `POST /jobs` refuses paths outside the allowed folders | Nothing yet, because the UI has no form for it. |
 
 ---

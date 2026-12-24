@@ -6,7 +6,7 @@ log_level: "info"
 tool_server_host: "127.0.0.1" # this machine only; the Docker image overrides this
 tool_server_port: 8765
 worker_metrics_addr: "127.0.0.1:8766" # /metrics of `forensics worker`; the Docker image overrides this
-api_keys_required: false # true refuses requests without a key; the UI cannot send one yet
+api_keys_required: false # true refuses requests without a key
 pcap:
   snapshot_len: 65535
   promiscuous: false
