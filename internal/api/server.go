@@ -21,6 +21,7 @@ import (
 	"gorm.io/gorm"
 	"wiremind/config"
 	"wiremind/docs"
+	"wiremind/internal/apikey"
 	"wiremind/internal/models"
 	"wiremind/internal/observability"
 	"wiremind/internal/queue"
@@ -73,44 +74,71 @@ func (s *Server) Handler() http.Handler {
 }
 
 func (s *Server) Start() error {
+	if s.cfg.APIKeysRequired && s.store == nil {
+		return errors.New("API keys are required, but they are kept in the database and it is not enabled")
+	}
 	addr := s.cfg.ToolServerAddr()
 	slog.Info("api server starting", "addr", addr)
 
 	return http.ListenAndServe(addr, s.Handler())
 }
 
+type route struct {
+	pattern    string
+	endpoint   string // name in metrics and traces; empty to leave it out of them
+	permission apikey.Permission
+	handler    http.HandlerFunc
+}
+
+// apiRoutes lists every endpoint that needs a permission. Keep x-permission in
+// docs/openapi.yaml in step; a test compares them.
+func (s *Server) apiRoutes() []route {
+	return []route{
+		{"GET /api/v1/flows", "flows", apikey.Read, s.handleFlows},
+		{"GET /api/v1/flows/search", "flow_search", apikey.Read, s.handleFlows},
+		{"GET /api/v1/threats", "threats", apikey.Read, s.handleThreats},
+		{"GET /api/v1/jobs", "list_jobs", apikey.Read, s.handleListJobs},
+		{"POST /api/v1/jobs", "submit_job", apikey.Write, s.handleSubmitJob},
+		{"GET /api/v1/jobs/{id}", "get_job", apikey.Read, s.handleGetJob},
+		{"GET /api/v1/jobs/{id}/delivery", "get_job_delivery", apikey.Read, s.handleGetJobDelivery},
+		{"PATCH /api/v1/jobs/{id}/delivery", "update_job_delivery", apikey.Write, s.handleUpdateJobDelivery},
+		{"POST /api/v1/jobs/{id}/delivery/attempts", "record_delivery_attempt", apikey.Write, s.handleRecordDeliveryAttempt},
+		{"GET /api/v1/jobs/{id}/findings", "get_job_findings", apikey.Read, s.handleGetJobFindings},
+		{"POST /api/v1/jobs/{id}/findings", "save_job_findings", apikey.Write, s.handleSaveJobFindings},
+		{"POST /api/v1/jobs/{id}/unmask", "unmask", apikey.Unmask, s.handleUnmask},
+		{"GET /api/v1/jobs/{id}/stream", "", apikey.Read, s.handleJobStream}, // stays open, so its duration is not a latency
+		{"GET /api/v1/masked/jobs", "masked_jobs", apikey.Masked, s.handleMaskedJobs},
+		{"GET /api/v1/masked/jobs/{id}/overview", "masked_overview", apikey.Masked, s.handleMaskedOverview},
+		{"GET /api/v1/masked/jobs/{id}/flows", "masked_flows", apikey.Masked, s.handleMaskedFlows},
+		{"GET /api/v1/masked/jobs/{id}/flows/{flow}", "masked_flow", apikey.Masked, s.handleMaskedFlow},
+		{"GET /api/v1/masked/jobs/{id}/events", "masked_events", apikey.Masked, s.handleMaskedEvents},
+		{"GET /api/v1/masked/jobs/{id}/hosts/{host}", "masked_host", apikey.Masked, s.handleMaskedHost},
+		{"GET /api/v1/masked/jobs/{id}/findings", "masked_findings", apikey.Masked, s.handleMaskedFindings},
+		{"GET /api/v1/dns", "dns", apikey.Read, s.handleDNS},
+		{"GET /api/v1/tls", "tls", apikey.Read, s.handleTLS},
+		{"GET /api/v1/http", "http", apikey.Read, s.handleHTTP},
+		{"GET /api/v1/icmp", "icmp", apikey.Read, s.handleICMP},
+		{"GET /api/v1/stats", "stats", apikey.Read, s.handleStats},
+		{"GET /api/v1/config/ioc", "list_ioc", apikey.Read, s.handleListIOC},
+		{"POST /api/v1/config/ioc", "add_ioc", apikey.Admin, s.handleAddIOC},
+		{"DELETE /api/v1/config/ioc/{id}", "delete_ioc", apikey.Admin, s.handleDeleteIOC},
+		{"PATCH /api/v1/config/pipeline", "update_config", apikey.Admin, s.handleUpdateConfig},
+		{"POST /api/v1/capture/start", "start_capture", apikey.Admin, s.handleStartCapture},
+		{"POST /api/v1/capture/stop", "stop_capture", apikey.Admin, s.handleStopCapture},
+	}
+}
+
 func (s *Server) routes() http.Handler {
 	mux := http.NewServeMux()
-	mux.HandleFunc("GET /api/v1/flows", s.instrument("flows", s.handleFlows))
-	mux.HandleFunc("GET /api/v1/flows/search", s.instrument("flow_search", s.handleFlows))
-	mux.HandleFunc("GET /api/v1/threats", s.instrument("threats", s.handleThreats))
-	mux.HandleFunc("GET /api/v1/jobs", s.instrument("list_jobs", s.handleListJobs))
-	mux.HandleFunc("POST /api/v1/jobs", s.instrument("submit_job", s.handleSubmitJob))
-	mux.HandleFunc("GET /api/v1/jobs/{id}", s.instrument("get_job", s.handleGetJob))
-	mux.HandleFunc("GET /api/v1/jobs/{id}/delivery", s.instrument("get_job_delivery", s.handleGetJobDelivery))
-	mux.HandleFunc("PATCH /api/v1/jobs/{id}/delivery", s.instrument("update_job_delivery", s.handleUpdateJobDelivery))
-	mux.HandleFunc("POST /api/v1/jobs/{id}/delivery/attempts", s.instrument("record_delivery_attempt", s.handleRecordDeliveryAttempt))
-	mux.HandleFunc("GET /api/v1/jobs/{id}/findings", s.instrument("get_job_findings", s.handleGetJobFindings))
-	mux.HandleFunc("POST /api/v1/jobs/{id}/findings", s.instrument("save_job_findings", s.handleSaveJobFindings))
-	mux.HandleFunc("GET /api/v1/jobs/{id}/stream", s.handleJobStream)
-	mux.HandleFunc("GET /api/v1/masked/jobs", s.instrument("masked_jobs", s.handleMaskedJobs))
-	mux.HandleFunc("GET /api/v1/masked/jobs/{id}/overview", s.instrument("masked_overview", s.handleMaskedOverview))
-	mux.HandleFunc("GET /api/v1/masked/jobs/{id}/flows", s.instrument("masked_flows", s.handleMaskedFlows))
-	mux.HandleFunc("GET /api/v1/masked/jobs/{id}/flows/{flow}", s.instrument("masked_flow", s.handleMaskedFlow))
-	mux.HandleFunc("GET /api/v1/masked/jobs/{id}/events", s.instrument("masked_events", s.handleMaskedEvents))
-	mux.HandleFunc("GET /api/v1/masked/jobs/{id}/hosts/{host}", s.instrument("masked_host", s.handleMaskedHost))
-	mux.HandleFunc("GET /api/v1/masked/jobs/{id}/findings", s.instrument("masked_findings", s.handleMaskedFindings))
-	mux.HandleFunc("GET /api/v1/dns", s.instrument("dns", s.handleDNS))
-	mux.HandleFunc("GET /api/v1/tls", s.instrument("tls", s.handleTLS))
-	mux.HandleFunc("GET /api/v1/http", s.instrument("http", s.handleHTTP))
-	mux.HandleFunc("GET /api/v1/icmp", s.instrument("icmp", s.handleICMP))
-	mux.HandleFunc("GET /api/v1/stats", s.instrument("stats", s.handleStats))
-	mux.HandleFunc("GET /api/v1/config/ioc", s.instrument("list_ioc", s.handleListIOC))
-	mux.HandleFunc("POST /api/v1/config/ioc", s.instrument("add_ioc", s.handleAddIOC))
-	mux.HandleFunc("DELETE /api/v1/config/ioc/{id}", s.instrument("delete_ioc", s.handleDeleteIOC))
-	mux.HandleFunc("PATCH /api/v1/config/pipeline", s.instrument("update_config", s.handleUpdateConfig))
-	mux.HandleFunc("POST /api/v1/capture/start", s.instrument("start_capture", s.handleStartCapture))
-	mux.HandleFunc("POST /api/v1/capture/stop", s.instrument("stop_capture", s.handleStopCapture))
+	for _, route := range s.apiRoutes() {
+		handler := s.require(route.permission, route.handler)
+		if route.endpoint != "" {
+			handler = s.instrument(route.endpoint, handler)
+		}
+		mux.HandleFunc(route.pattern, handler)
+	}
+
+	// These stay open. None of them holds evidence.
 	mux.HandleFunc("GET /health", s.handleHealth)
 	mux.Handle("GET /metrics", s.metrics.Handler())
 	mux.HandleFunc("GET /openapi.yaml", handleOpenAPISpec)
@@ -759,6 +787,11 @@ func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
 		case "postgres":
 			s.metrics.RecordDependencyError("postgres", "ping", "down")
 		}
+	}
+	// Names of machines and free disk space are not for everyone who can reach the port.
+	if status, _ := s.authorize(r, apikey.Read); status != http.StatusOK {
+		s.writeJSON(w, map[string]any{"status": health.Status})
+		return
 	}
 	s.writeJSON(w, health)
 }

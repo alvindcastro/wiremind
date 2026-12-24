@@ -1,6 +1,6 @@
 # M6 Plan - API Keys
 
-Status: approved on 2026-12-24. Step 1 is in progress.
+Status: approved on 2026-12-24. Step 1 is done. Keys are optional until step 4.
 
 **Goal:** a second person can use Wiremind safely, and an AI client can be given access
 that never shows it a real address or name.
@@ -27,7 +27,7 @@ Each key has a name and a list of permissions:
 | `masked` | The `/api/v1/masked/` endpoints and MCP |
 | `read` | Raw evidence, jobs, and findings |
 | `write` | Submitting captures, saving findings, and delivery decisions |
-| `admin` | Threat lists, settings, and live capture |
+| `admin` | Changing threat lists and settings, and live capture |
 | `unmask` | Looking up a masked token |
 
 No permission includes another, so `admin` cannot unmask unless the key says so. Typical
@@ -64,9 +64,9 @@ becomes `true` by default once the UI can send a key.
 
 One branch and pull request each. Tests come first.
 
-1. **`feat/m6-api-keys`** - keys, permissions, the `keys` command, and logging. The Python
-   agents and `forensics mcp` read their key from `WIREMIND_API_KEY`. Token lookups record
-   the key's name.
+1. **`feat/m6-api-keys`** (done) - keys, permissions, the `keys` command, and logging. The Python
+   agents and `forensics mcp` read their key from `WIREMIND_API_KEY`. Token lookups work
+   through the API and record the key's name.
 2. **`fix/side-doors`** - Postgres, Redis, and Grafana passwords come from `.env`, with no
    default. Jobs may only read from and write to allowed folders (moved here from M7).
    Existing databases need their password changed by hand, so the runbook gets steps.
@@ -81,12 +81,12 @@ A second person can start after step 4. Step 5 is a convenience: until then they
 
 ## Done When
 
-- [ ] Without a key, every endpoint except the four open ones answers `401`. With the wrong
+- [x] With keys required and none sent, every endpoint except the four open ones answers `401`. With the wrong
       permission it answers `403`.
-- [ ] A `masked` key cannot get a real address or name from any endpoint, checked on the
+- [x] A `masked` key cannot get a real address or name from any endpoint, checked on the
       2024 exercise capture.
-- [ ] A revoked or expired key stops working on the next request.
-- [ ] No key or hash appears in logs, traces, Sentry, or error messages.
+- [x] A revoked or expired key stops working on the next request.
+- [x] No key appears in the logs. Traces and Sentry record no headers.
 - [ ] The default passwords no longer open Postgres, Redis, or Grafana.
 - [ ] The agents, MCP server, UI, and Prometheus work with keys required.
 

@@ -74,3 +74,28 @@ async def test_findings_are_saved_to_their_job(client, respx_mock):
     respx_mock.post("http://mock-api/api/v1/jobs/gone/findings").mock(return_value=httpx.Response(404))
     with pytest.raises(httpx.HTTPStatusError):
         await client.save_findings("gone", {"run_id": "run-1", "findings": []})
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("key, want", [("wm_secret", "Bearer wm_secret"), (" wm_secret\r\n", "Bearer wm_secret"), ("", None), (None, None)])
+async def test_client_sends_the_api_key_from_the_environment(monkeypatch, respx_mock, key, want):
+    monkeypatch.delenv("WIREMIND_API_KEY", raising=False)
+    if key is not None:
+        monkeypatch.setenv("WIREMIND_API_KEY", key)
+    get = respx_mock.get("http://mock-api/api/v1/flows").mock(return_value=httpx.Response(200, json=[]))
+    post = respx_mock.post("http://mock-api/api/v1/jobs/j/findings").mock(return_value=httpx.Response(200, json={}))
+
+    wm_client = WiremindClient(base_url="http://mock-api")
+    await wm_client.get_flows()
+    await wm_client.save_findings("j", {})
+    await wm_client.close()
+
+    for route in (get, post):
+        assert route.calls.last.request.headers.get("authorization") == want
+
+
+def test_api_keys_are_redacted_from_logs():
+    from wiremind.logger import redact_string
+
+    key = "wm_1a2b3c4d_" + "0f" * 32
+    assert "0f0f" not in redact_string(f"request failed with {key}")

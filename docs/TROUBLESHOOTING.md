@@ -39,6 +39,9 @@ docker compose up -d forensics
 | Another machine gets "connection refused" | Ports are open to the local machine only, on purpose | Use an SSH tunnel. See "Who can reach the services" in [RUNBOOK.md](RUNBOOK.md). |
 | API returns `403` "origin not allowed" | The UI runs on an address that is not in the allowed list, such as Vite on 5174 because 5173 was busy | Free the port, or add the address to `CORS_ALLOWED_ORIGINS`. |
 | API returns `403` "host not allowed" | The API was opened through a public-looking name | Use `localhost`, or add that address to `CORS_ALLOWED_ORIGINS`. |
+| API returns `401` | The key is missing, unknown, revoked, or expired. The answer says which. | Run `forensics keys list`, then create a new key if needed. See "API keys" in [RUNBOOK.md](RUNBOOK.md#api-keys). |
+| API returns `403` "this key does not have the ... permission" | The key works but may not do this | Use another key, or create one with that permission. |
+| The UI shows no data after `API_KEYS_REQUIRED=true` | The UI cannot send a key yet | Set it back to `false` and recreate `forensics`. |
 | Claude Code shows `wiremind` as failed | The path in `claude mcp add` is wrong or not built | Run `./forensics mcp --help`, then add it again with a full path. |
 | MCP tools say the API did not answer | The API is not running, or is on another address | Start it, or pass `--api-url`. |
 | An MCP tool or `/masked/` endpoint refuses an address | It accepts tokens only | Use a token from an earlier result. See [MCP_SERVER.md](MCP_SERVER.md). |

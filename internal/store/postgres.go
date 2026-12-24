@@ -79,6 +79,7 @@ func (s *PostgresStore) AutoMigrate() error {
 		&models.Config{},
 		&models.MaskingKey{},
 		&models.TokenLookup{},
+		&models.APIKey{},
 		&models.IOCEntry{},
 		&models.CaptureJob{},
 	)

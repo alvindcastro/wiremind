@@ -130,8 +130,11 @@ Text taken from packets can contain NUL or invalid UTF-8, which Postgres rejects
 
 Agent results are stored as analysis runs, one row per job and run ID. `latest: null` from `GET /api/v1/jobs/{id}/findings` means nobody analyzed the job; an empty findings list means the agents found nothing.
 
+### `internal/apikey`
+The format of API keys and the five permissions: `masked`, `read`, `write`, `admin`, and `unmask`. None includes another. `internal/store/apikeys.go` keeps the hashes, and `internal/api/auth.go` checks each request. `Server.apiRoutes` lists every endpoint with its permission, and a route without one stops the program at startup. A test compares the list with `x-permission` in `openapi.yaml`. See [RUNBOOK.md](RUNBOOK.md#api-keys).
+
 ### `internal/masking`
-Turns evidence into records that may be sent to a cloud model. A `Masker` belongs to one job and replaces packet text with keyed tokens; the types in `views.go` list everything that may leave. The key is shared by all users of a database (`store.MaskingKey`). The `/api/v1/masked/` endpoints use it, and `store.LookUpTokens` reverses it for the `unmask` command. See [MASKING.md](MASKING.md).
+Turns evidence into records that may be sent to a cloud model. A `Masker` belongs to one job and replaces packet text with keyed tokens; the types in `views.go` list everything that may leave. The key is shared by all users of a database (`store.MaskingKey`). The `/api/v1/masked/` endpoints use it, and `store.LookUpTokens` reverses it for the `unmask` command and for `POST /api/v1/jobs/{id}/unmask`, which always needs a key with `unmask`. See [MASKING.md](MASKING.md).
 
 ### `internal/mcpserver`
 Seven read-only MCP tools, built with the official Go SDK. Each one reads one `/api/v1/masked/` endpoint over HTTP and passes the JSON on as text. It imports neither the store nor the masking package, so it never holds raw evidence or the key. See [MCP_SERVER.md](MCP_SERVER.md).
@@ -174,7 +177,8 @@ Cobra CLI:
 - `parse`: Run synchronous or asynchronous (`--async`) processing. Use `--serve` to also start the API after parsing. With Postgres enabled, each run is stored as a job.
 - `worker`: Background worker listening to Redis for new jobs.
 - `serve`: Start the API server standalone — no PCAP required. Used by Docker Compose.
-- `unmask`: Show the real values behind masked tokens. Runs only in a terminal, reads Postgres directly, and records each lookup in `token_lookups`.
+- `keys`: Create, list, and revoke API keys. Needs database access; no endpoint creates keys.
+- `unmask`: Show the real values behind masked tokens. Runs only in a terminal. Reads Postgres directly, or asks the API with `--api-url` and a key typed at the prompt. Each lookup is recorded in `token_lookups`.
 - `mcp`: Serve masked evidence to an MCP client over stdin and stdout. Logs go to stderr, unlike the other commands.
 
 O4 initializes tracing in `parse`, `worker`, and `serve`. The worker extracts

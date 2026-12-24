@@ -4,6 +4,8 @@ import (
 	"time"
 
 	"gorm.io/gorm"
+
+	"wiremind/internal/apikey"
 )
 
 // Config represents a dynamic runtime configuration setting.
@@ -46,4 +48,29 @@ type TokenLookup struct {
 	CreatedAt time.Time `gorm:"index"`
 	JobID     string    `gorm:"index"`
 	Token     string
+	KeyName   string // empty for a lookup made with database access
+}
+
+// APIKey is what the database keeps of a key. The key itself is shown once, when it is
+// created.
+type APIKey struct {
+	ID          string `gorm:"primaryKey"` // the part of the key that is not secret
+	CreatedAt   time.Time
+	Name        string              `gorm:"index"`
+	Hash        []byte              `gorm:"not null"`
+	Permissions []apikey.Permission `gorm:"serializer:json"`
+	ExpiresAt   *time.Time
+	LastUsedAt  *time.Time
+	RevokedAt   *time.Time
+}
+
+// Status is "active", "expired", or "revoked".
+func (k APIKey) Status(now time.Time) string {
+	switch {
+	case k.RevokedAt != nil:
+		return "revoked"
+	case k.ExpiresAt != nil && !now.Before(*k.ExpiresAt):
+		return "expired"
+	}
+	return "active"
 }

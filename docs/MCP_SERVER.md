@@ -12,15 +12,22 @@ You need a running API with at least one completed job (see
 ```bash
 # From the repository root
 go build ./cmd/forensics
-claude mcp add wiremind -- "$PWD/forensics" mcp
+docker compose exec forensics ./wiremind keys create --name claude --allow masked
+claude mcp add wiremind -e WIREMIND_API_KEY=<key> -- "$PWD/forensics" mcp
 claude mcp list        # wiremind should show "Connected"
 ```
 
 Claude Code starts the command itself, so there is nothing to keep running. It needs
-no config file, database access, or key. If your API is not on
-`http://127.0.0.1:8765`, add `--api-url` or set `WIREMIND_API_URL`.
+no config file or database access. If your API is not on `http://127.0.0.1:8765`, add
+`--api-url` or set `WIREMIND_API_URL`.
 
-Without Go, use the command inside the running container:
+**Give this key `masked` and nothing else.** Claude Code can read its own settings, so
+assume it knows the key. With only `masked`, the key never opens a real address or name.
+More about keys is in [RUNBOOK.md](RUNBOOK.md#api-keys), with the form for Podman. The key
+is optional until keys are required.
+
+Without Go, use the command inside the running container. To pass the key, add
+`-e WIREMIND_API_KEY=<key>` after `exec`:
 
 ```bash
 claude mcp add wiremind -- docker compose -f "$PWD/docker-compose.yaml" exec -T forensics ./wiremind mcp
@@ -95,12 +102,20 @@ With Podman, use `podman exec -it wiremind-forensics-1` in place of
 `docker compose exec forensics`. Without containers, use `./forensics unmask` and set the `DB_*` variables from
 [RUNBOOK.md](RUNBOOK.md) if your database is not the default one.
 
+To look up tokens without database access, ask the API. It prompts for a key that allows
+`unmask`:
+
+```bash
+./forensics unmask --api-url http://127.0.0.1:8765 --job <job_id> <token>...
+```
+
 - Don't run it with `!` inside Claude Code or paste the result into the chat. Either one
   sends the real value to the model provider.
 - It refuses to run without a terminal, so Claude doesn't use it by accident. This is a
   guard rail, not a lock: a program can imitate a terminal. The lock is not giving Claude
   a shell.
-- Every lookup is recorded in the `token_lookups` table, without the real value.
+- Every lookup is recorded in the `token_lookups` table, with the name of the key but
+  without the real value.
 
 ## Limits
 
@@ -111,15 +126,15 @@ With Podman, use `podman exec -it wiremind-forensics-1` in place of
   about 3 seconds. The 2024 exercise capture takes under 0.1 seconds.
 - Evidence stored before 2026-12-24 belongs to no job and can't be reached. Parse the
   capture again.
-- It works for one person on one machine. Sharing it needs authentication first (M6 in
-  [MCP_ROADMAP.md](MCP_ROADMAP.md)).
+- It works for one person on one machine. Sharing it needs the rest of
+  [M6](M6_PLAN.md) first.
 
 ## How It Works
 
 ```
 Claude Code ──stdin/stdout──► forensics mcp ──HTTP──► /api/v1/masked/ ──► PostgreSQL
-                              (no key, no raw          (masks every
-                               evidence)                record)
+                              (no masking key,         (checks the API key,
+                               no raw evidence)         masks every record)
 ```
 
 - The API does the masking, so the MCP process has nothing to leak.
@@ -141,6 +156,6 @@ Claude Code ──stdin/stdout──► forensics mcp ──HTTP──► /api/v
 Rules that must keep holding:
 
 - Tools read only from `/api/v1/masked/`. A test sends hostile IDs to check.
-- No tool or API endpoint turns a token back into its real value. Only `forensics unmask`
-  does.
+- No tool turns a token back into its real value. Only `forensics unmask` and the endpoint
+  behind it do, and that endpoint always needs a key with `unmask`.
 - Tools that change something wait for M7.

@@ -58,14 +58,7 @@ middleware and handler. Run go test ./internal/api ./internal/store and go test
 
 ### API Security 1.3 - API Keys And RBAC
 
-```text
-Use the Standard TDD Preamble. First write failing API tests proving X-API-Key
-works for machine clients, read-role keys can only use GET, admin role can use
-config/capture mutation endpoints, and 401 versus 403 responses are correct.
-Then implement API key auth, role checks, and key CRUD endpoints under
-/api/v1/config/apikeys. Run go test ./internal/api ./internal/store. Update
-docs/openapi.yaml, docs/RUNBOOK.md, and docs/PHASE9.md.
-```
+Done on 2026-12-24, with permissions instead of roles. See [M6_PLAN.md](M6_PLAN.md).
 
 ### API Security 1.4 - Rate Limiting And Audit Logging
 

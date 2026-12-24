@@ -29,8 +29,8 @@ Owner profile: Agent 1 Go Core Backend.
 
 - [ ] Auth persistence and config: users, password hash verification, API key hashing, expiry, roles/scopes, env overrides.
 - [ ] JWT token endpoint and middleware: public health/docs paths, protected `/api/v1/*`, valid/invalid/expired token cases.
-- [ ] API keys and RBAC: `X-API-Key`, read/admin roles, 401 versus 403, key CRUD endpoints.
-- [ ] Rate limiting and audit logging: per-IP/per-key token buckets, `429` with `Retry-After`, authenticated audit fields.
+- [x] API keys with permissions: done 2026-12-24, see [M6_PLAN.md](M6_PLAN.md). `Authorization: Bearer`, 401 versus 403, `forensics keys` instead of endpoints.
+- [ ] Rate limiting: per-IP/per-key token buckets, `429` with `Retry-After`. The audit fields are done.
 
 Required checks:
 

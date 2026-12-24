@@ -1,7 +1,8 @@
 output_dir: "./output"
 log_level: "info"
-tool_server_host: "127.0.0.1" # the API has no login; the Docker image overrides this
+tool_server_host: "127.0.0.1" # this machine only; the Docker image overrides this
 tool_server_port: 8765
+api_keys_required: false # true refuses requests without a key; the UI cannot send one yet
 pcap:
   snapshot_len: 65535
   promiscuous: false

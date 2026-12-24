@@ -97,6 +97,7 @@ type Metrics struct {
 	sseEventsTotal    *prometheus.CounterVec
 	sseDisconnects    *prometheus.CounterVec
 	sseErrors         *prometheus.CounterVec
+	authFailures      *prometheus.CounterVec
 
 	deliveryAttempts      *prometheus.CounterVec
 	deliveryFailures      *prometheus.CounterVec
@@ -240,6 +241,10 @@ func newMetrics(registerer prometheus.Registerer, gatherer prometheus.Gatherer) 
 			Name: "wiremind_sse_errors_total",
 			Help: "Total SSE stream errors.",
 		}, []string{"stream", "error_class"}),
+		authFailures: prometheus.NewCounterVec(prometheus.CounterOpts{
+			Name: "wiremind_auth_failures_total",
+			Help: "Total API requests refused because of their key.",
+		}, []string{"reason"}),
 		deliveryAttempts: prometheus.NewCounterVec(prometheus.CounterOpts{
 			Name: "wiremind_delivery_attempts_total",
 			Help: "Total report delivery attempts by channel and status.",
@@ -290,6 +295,7 @@ func newMetrics(registerer prometheus.Registerer, gatherer prometheus.Gatherer) 
 		m.sseEventsTotal,
 		m.sseDisconnects,
 		m.sseErrors,
+		m.authFailures,
 		m.deliveryAttempts,
 		m.deliveryFailures,
 		m.deliveryDuration,
@@ -433,6 +439,15 @@ func (m *Metrics) RecordSSEDisconnect(stream string) {
 		return
 	}
 	m.sseDisconnects.WithLabelValues(stream).Inc()
+}
+
+// RecordAuthFailure counts a refused request. The reason is missing_key, refused_key, or
+// missing_permission.
+func (m *Metrics) RecordAuthFailure(reason string) {
+	if m == nil {
+		return
+	}
+	m.authFailures.WithLabelValues(reason).Inc()
 }
 
 func (m *Metrics) RecordSSEError(stream, errorClass string) {

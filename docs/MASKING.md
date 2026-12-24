@@ -81,14 +81,18 @@ the same key and job always give the same tokens.
 `forensics unmask` does this from a terminal. See [MCP_SERVER.md](MCP_SERVER.md). It must
 stay like this:
 
-- It reads the database directly. No API endpoint or MCP tool offers it, because a model
-  could then undo the masking.
-- It records the job, token, and time in `token_lookups` before it shows anything. If
+- It is never an MCP tool, because a model could then undo the masking.
+- With `--api-url` it calls `POST /api/v1/jobs/{id}/unmask`. That endpoint always needs a
+  key with the `unmask` permission, even when keys are not required elsewhere. The command
+  asks for the key each time and never reads it from a file or variable, where an AI client
+  could find it.
+- It records the job, token, time, and name of the key in `token_lookups` before it shows anything. If
   that fails, it shows nothing.
 - It quotes text with control characters, because captured text can hold sequences that
   rewrite a terminal.
 
-Anyone who can reach the database can run it. A permission per person comes with M6.
+Without `--api-url` it reads the database directly, so anyone who can reach the database
+can run it. Those lookups are recorded without a name.
 
 ## Changing What Gets Out
 

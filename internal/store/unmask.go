@@ -14,9 +14,10 @@ import (
 // LookUpTokens returns the real values behind masked tokens of one job. Tokens that
 // do not belong to the job are left out.
 //
-// This undoes the masking, so it is for people only. Do not offer it through the API
-// or an MCP tool. Every requested token is recorded before anything is returned.
-func (s *PostgresStore) LookUpTokens(ctx context.Context, jobID string, tokens []string) (map[string]string, error) {
+// This undoes the masking, so it is for people only. Never offer it as an MCP tool.
+// Every requested token is recorded before anything is returned, with the name of the
+// key that asked, or no name for someone with database access.
+func (s *PostgresStore) LookUpTokens(ctx context.Context, jobID string, tokens []string, keyName string) (map[string]string, error) {
 	if _, err := s.GetJob(jobID); err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, fmt.Errorf("job %s not found", jobID)
@@ -24,7 +25,7 @@ func (s *PostgresStore) LookUpTokens(ctx context.Context, jobID string, tokens [
 		return nil, err
 	}
 	for _, token := range tokens {
-		if err := s.db.WithContext(ctx).Create(&models.TokenLookup{JobID: jobID, Token: token}).Error; err != nil {
+		if err := s.db.WithContext(ctx).Create(&models.TokenLookup{JobID: jobID, Token: token, KeyName: keyName}).Error; err != nil {
 			return nil, fmt.Errorf("record lookup: %w", err)
 		}
 	}
