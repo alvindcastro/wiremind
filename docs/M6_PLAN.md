@@ -131,8 +131,8 @@ request. Its rules are in `docs/API_KEY.md` in that repository. In short:
 exercise capture: no key, an unknown key, a revoked one, one with only `masked`, and one with
 `read`. The key did not appear in URLs, the browser console, or the container logs.
 
-**Found on the way:** some UI columns are always empty, because `docs/openapi.yaml` names
-fields the API doesn't send. It's listed in [REPO_HOUSEKEEPING.md](REPO_HOUSEKEEPING.md).
+**Found on the way:** some UI columns were always empty, because `docs/openapi.yaml` named
+fields the API doesn't send. Both are fixed, and a test now compares the two.
 
 ## Done When
 

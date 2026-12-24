@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+### 2026-12-24 - The API Contract Matches The API
+
+What:
+- `docs/openapi.yaml` now describes DNS, TLS, HTTP, and ICMP events, flows, and flow health as the API sends them.
+- Replies for blocked indicators and live captures use `id` and `created_at`, as the contract always said. They used to send `ID`, `CreatedAt`, `UpdatedAt`, and `DeletedAt`.
+- A test compares every response schema with its Go type.
+
+Why:
+- The UI builds its types from the contract. Columns on its DNS, TLS, and HTTP pages were always empty, and nothing reported it.
+
+How:
+- Regenerate your types if you use the contract. Rebuild `wiremind-ui` to get the fixed pages.
+- Checked against a real capture: every value in the live answers fits the contract.
+
 ### 2026-12-24 - The UI Sends A Key (M6, Step 3)
 
 What:

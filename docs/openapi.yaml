@@ -1647,6 +1647,8 @@ components:
           $ref: '#/components/schemas/ThreatContext'
         dst_threat:
           $ref: '#/components/schemas/ThreatContext'
+        flow_health:
+          $ref: '#/components/schemas/FlowHealth'
         entropy_score:
           type: number
         is_beacon:
@@ -1685,13 +1687,34 @@ components:
         start_time:
           type: string
           format: date-time
-        end_time:
+        last_seen:
           type: string
           format: date-time
         packet_count:
           type: integer
         byte_count:
           type: integer
+          format: int64
+        state:
+          type: string
+          enum: [SYN, ESTABLISHED, FIN, RST, UNKNOWN]
+
+    FlowHealth:
+      type: object
+      properties:
+        flow_id:
+          type: string
+        retransmissions:
+          type: integer
+        rst_count:
+          type: integer
+        zero_window_count:
+          type: integer
+        dup_ack_count:
+          type: integer
+        blocked:
+          type: boolean
+          description: The flow was reset, or stalled on a full receiver
 
     ThreatContext:
       type: object
@@ -1787,17 +1810,53 @@ components:
     DNSEvent:
       type: object
       properties:
+        flow_id:
+          type: string
         timestamp:
           type: string
           format: date-time
-        query:
+        query_id:
+          type: integer
+        is_response:
+          type: boolean
+        opcode:
+          type: integer
+        rcode:
           type: string
-        qtype:
-          type: string
-        responses:
+          description: Result of a response, such as NXDOMAIN. Queries always have NOERROR.
+        questions:
           type: array
+          nullable: true
           items:
-            type: string
+            $ref: '#/components/schemas/DNSQuestion'
+        answers:
+          type: array
+          nullable: true
+          items:
+            $ref: '#/components/schemas/DNSAnswer'
+
+    DNSQuestion:
+      type: object
+      properties:
+        name:
+          type: string
+        type:
+          type: string
+          example: AAAA
+
+    DNSAnswer:
+      type: object
+      properties:
+        name:
+          type: string
+        type:
+          type: string
+          example: CNAME
+        ttl:
+          type: integer
+        data:
+          type: string
+          description: The address or name in the record
 
     EnrichedTLSEvent:
       type: object
@@ -1811,16 +1870,31 @@ components:
 
     TLSEvent:
       type: object
+      description: The client's opening message. What the server chose is not recorded.
       properties:
+        flow_id:
+          type: string
         timestamp:
           type: string
           format: date-time
-        sni:
-          type: string
         version:
           type: string
-        cipher:
+          description: The first version the client lists
+        sni:
           type: string
+        cipher_suites:
+          type: array
+          nullable: true
+          description: Every cipher suite the client offers
+          items:
+            type: string
+        supported_versions:
+          type: array
+          nullable: true
+          items:
+            type: string
+        is_client_hello:
+          type: boolean
 
     EnrichedHTTPEvent:
       type: object
@@ -1834,18 +1908,43 @@ components:
 
     HTTPEvent:
       type: object
+      description: One request or one response. Fields of the other kind are empty.
       properties:
+        flow_id:
+          type: string
         timestamp:
           type: string
           format: date-time
+        direction:
+          type: string
+          enum: [request, response]
         method:
           type: string
+          description: Requests only
+        url:
+          type: string
+          description: Requests only. Usually the path and query, without the host.
         host:
           type: string
-        path:
-          type: string
+          description: Requests only
         user_agent:
           type: string
+          description: Requests only
+        status_code:
+          type: integer
+          description: Responses only, otherwise 0
+        content_type:
+          type: string
+          description: Responses only
+        body_size:
+          type: integer
+          format: int64
+        headers:
+          type: object
+          nullable: true
+          description: Can hold cookies and credentials.
+          additionalProperties:
+            type: string
 
     EnrichedICMPEvent:
       type: object
@@ -1901,17 +2000,25 @@ components:
     ICMPEvent:
       type: object
       properties:
+        flow_id:
+          type: string
         timestamp:
           type: string
           format: date-time
-        type:
-          type: integer
-        code:
-          type: integer
         src_ip:
           type: string
         dst_ip:
           type: string
+        type_code:
+          type: integer
+          description: The ICMP type number
+        code:
+          type: integer
+        type_name:
+          type: string
+          example: EchoRequest
+        size:
+          type: integer
 
   parameters:
     JobPathID:

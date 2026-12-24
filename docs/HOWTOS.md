@@ -93,7 +93,9 @@ check field paths before changing detection logic.
 ## Add or Change an API Endpoint
 
 1. Add failing `internal/api` coverage first.
-2. Update `docs/openapi.yaml` for request/response shape changes.
+2. Update `docs/openapi.yaml` for request/response shape changes. A test fails when a schema
+   and its Go type differ. A new schema goes in `contractTypes` in
+   `internal/api/contract_test.go`.
 3. Check Python client and UI contract impact.
 4. Implement the smallest handler/store change.
 5. Run:

@@ -40,6 +40,10 @@ Perform these checks in your browser:
 - **Page:** Navigate to **Threats** (`/threats`).
 - **Expected:** Only known-bad or beaconing flows. An empty table is normal for a clean capture. See "Backend Changes For The UI" in [UI_PLAN_WS.md](UI_PLAN_WS.md).
 
+### Event Columns
+- **Setup:** Any capture with DNS, TLS, and HTTP in it.
+- **Expected:** DNS shows names, a result, and the answers. TLS shows the ciphers the client offered. HTTP shows a path on requests and a status on responses.
+
 ### API Key
 - **Setup:** `API_KEYS_REQUIRED=true` in `.env`, then recreate `forensics`.
 - **Expected:** The UI asks for a key. With a `read` key the pages load. With a `masked` key they name the missing permission and show no table.

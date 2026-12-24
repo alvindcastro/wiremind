@@ -144,7 +144,8 @@ private captures, MaxMind databases, IOC feed snapshots, or logs.
 |---|---|---|
 | `pcap.h: No such file or directory` | Live capture dependency missing | Install `libpcap-dev` on Linux or Npcap on Windows; offline parser tests should still be usable. |
 | Python import errors | Dependencies not installed in `python/` | Run `poetry install` or the project-approved equivalent before pytest. |
-| Tests pass but API docs changed | OpenAPI/server mismatch risk | Add or update API tests, then sync `docs/openapi.yaml`. |
+| `TestSchemasMatchWhatTheServerSends` fails | A Go type and its schema in `docs/openapi.yaml` differ | Correct the one that is wrong. If the contract changed, regenerate the types in `wiremind-ui`. |
+| Tests pass but API docs changed | The test does not cover request bodies or error replies | Add or update API tests, then sync `docs/openapi.yaml`. |
 | Store behavior differs in Docker | SQLite unit tests missed Postgres-specific behavior | Add a Postgres integration test and document the smoke path. |
 | Compose smoke fails after code edits | Service was restarted without rebuild | Run `docker compose build <service> && docker compose up -d <service>`. |
 

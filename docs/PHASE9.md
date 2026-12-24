@@ -125,7 +125,7 @@ Goal: browser UI for submitting jobs, viewing findings, and managing IOCs.
 | UI Phase | Goal | Status |
 |---|---|---|
 | U1 | Scaffold + CORS config + routing | ✅ Done |
-| U2 | Core data tables (Flows, Threats, DNS, TLS, HTTP, ICMP) | ✅ Done, but DNS, TLS, and HTTP have [columns that stay empty](REPO_HOUSEKEEPING.md) |
+| U2 | Core data tables (Flows, Threats, DNS, TLS, HTTP, ICMP) | ✅ Tables done, without search, filters, or sorting |
 | U3 | Job management + SSE live progress | ⬜ Next |
 | U4 | Dashboard (stats cards, charts, recent jobs) | ⬜ Not started |
 | U5 | Network graph (Cytoscape.js IP relationship explorer) | ⬜ Not started |
