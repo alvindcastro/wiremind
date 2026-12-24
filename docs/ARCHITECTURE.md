@@ -76,6 +76,8 @@ Multi-source enrichment pipeline.
 - `pipeline.go`: Orchestrator for all enrichers.
 
 ### `internal/api`
+Listens on `127.0.0.1` by default. The Docker image listens on all container interfaces, and Compose publishes the port to the local machine only.
+
 Go HTTP server (`internal/api/server.go`) providing REST endpoints (`/api/v1/flows`, `/dns`, `/stats`, etc.) to serve enriched results to Python agents.
 
 The public `GET /health` route returns the O1 runtime readiness payload: aggregate `up|degraded|down` status, `checked_at`, Postgres and Redis status/latency/error fields, queue depth, in-flight/retry/dead-letter counts, oldest queued job age, active/stale worker counts, worker metadata, disk free-space checks, and component error reasons. `/health`, `/metrics`, `/docs`, and `/openapi.yaml` remain public operational routes.

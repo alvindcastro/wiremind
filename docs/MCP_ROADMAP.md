@@ -21,8 +21,7 @@ The Python agents become MCP clients only once a model chooses their tools.
 | M7 | Write tools and MCP clients | Not started |
 
 **Decided 2026-12-24:** one person uses Wiremind at first, so M5 comes before the
-authentication in M6. Until then, keep ports 8765 (API, no login) and 5432
-(Postgres, default password) off shared networks.
+authentication in M6. Until then, all ports are open to this machine only.
 
 Code phases follow [TDD_RULES.md](TDD_RULES.md). What changed in each finished
 phase is in [CHANGELOG.md](../CHANGELOG.md).

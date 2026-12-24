@@ -66,7 +66,7 @@ func (s *Server) UpdateResults(res models.EnrichedResult) {
 func (s *Server) Start() error {
 	mux := s.routes()
 
-	addr := ":" + strconv.Itoa(s.cfg.ToolServerPort)
+	addr := s.cfg.ToolServerAddr()
 	slog.Info("api server starting", "addr", addr)
 
 	return http.ListenAndServe(addr, corsMiddleware(s.cfg.CORS.AllowedOrigins)(mux))

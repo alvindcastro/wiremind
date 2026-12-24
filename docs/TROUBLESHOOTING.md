@@ -34,6 +34,7 @@ docker compose up -d forensics
 | Empty `/api/v1/flows` | No successful parse persisted yet | Submit a PCAP job and check job status. |
 | GeoIP fields empty | MaxMind DBs missing | Place `GeoLite2-City.mmdb` and `GeoLite2-ASN.mmdb` under `data/`. |
 | IOC matches always zero | IOC feeds missing | Populate `data/ioc/` using the runbook feed commands. |
+| Another machine gets "connection refused" | Ports are open to the local machine only, on purpose | Use an SSH tunnel. See "Who can reach the services" in [RUNBOOK.md](RUNBOOK.md). |
 | Older results vanish when filtering by `job_id` | Evidence stored before 2026-12-24 has no job | Parse the capture again, or query without `job_id`. |
 | `/findings` returns `"latest": null` | No agent run was saved for that job | Run the agents with `--job-id <job_id>`. |
 | Agents log `findings_not_stored` | They ran without `--job-id` | Expected for a run across all jobs. |

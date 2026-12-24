@@ -82,6 +82,7 @@ REDIS_DB=0
 
 # --- Go API server ---
 TOOL_SERVER_PORT=8765
+# TOOL_SERVER_HOST=127.0.0.1   # default outside Docker; the image sets 0.0.0.0
 
 # --- GeoIP paths inside container (default — no change needed) ---
 MAXMIND_DB_PATH=/root/data/GeoLite2-City.mmdb
@@ -198,6 +199,27 @@ curl http://localhost:8765/health
 ```
 
 ---
+
+### Who can reach the services
+
+Every published port is bound to `127.0.0.1`, so only this machine can open them.
+Containers still reach each other over the Compose network. If your containers were
+created before 2026-12-24, recreate them to close the old ports:
+
+```bash
+docker compose up -d --force-recreate
+docker compose ps    # every port should start with 127.0.0.1
+```
+
+To let another machine in, use an SSH tunnel instead of opening a port:
+
+```bash
+ssh -L 8765:127.0.0.1:8765 user@wiremind-host
+```
+
+`forensics serve` outside Docker follows the same rule. `TOOL_SERVER_HOST` or
+`tool_server_host` in `config/config.yaml` changes it, but the API has no login, so
+anyone who can connect can read all evidence.
 
 ## 4a. Managing individual services
 

@@ -80,7 +80,7 @@ services:
       - POSTGRES_PASSWORD=wiremind_pass
       - POSTGRES_DB=wiremind
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
@@ -93,7 +93,7 @@ services:
   redis:
     image: redis:7-alpine
     ports:
-      - "6379:6379"
+      - "127.0.0.1:6379:6379"
     volumes:
       - redis_data:/data
 
@@ -105,7 +105,7 @@ services:
       context: ../wiremind-ui
       dockerfile: Dockerfile
     ports:
-      - "3001:80"
+      - "127.0.0.1:3001:80"
     depends_on:
       forensics:
         condition: service_started
@@ -116,7 +116,7 @@ services:
   prometheus:
     image: prom/prometheus:latest
     ports:
-      - "9091:9090"
+      - "127.0.0.1:9091:9090"
     volumes:
       - ./deploy/prometheus.yml:/etc/prometheus/prometheus.yml
       - ./deploy/prometheus/rules:/etc/prometheus/rules:ro
@@ -129,7 +129,7 @@ services:
   grafana:
     image: grafana/grafana:latest
     ports:
-      - "3000:3000"
+      - "127.0.0.1:3000:3000"
     environment:
       - GF_SECURITY_ADMIN_PASSWORD=wiremind_pass
     volumes:
@@ -143,15 +143,15 @@ services:
   jaeger:
     image: jaegertracing/jaeger:latest
     ports:
-      - "16686:16686" # UI
-      - "4317:4317"   # OTLP gRPC
-      - "4318:4318"   # OTLP HTTP
+      - "127.0.0.1:16686:16686" # UI
+      - "127.0.0.1:4317:4317"   # OTLP gRPC
+      - "127.0.0.1:4318:4318"   # OTLP HTTP
 
   # Pyroscope Profiling
   pyroscope:
     image: grafana/pyroscope:latest
     ports:
-      - "4040:4040"
+      - "127.0.0.1:4040:4040"
     volumes:
       - pyroscope_data:/var/lib/pyroscope
 
@@ -159,7 +159,7 @@ services:
   cadvisor:
     image: gcr.io/cadvisor/cadvisor:latest
     ports:
-      - "8080:8080"
+      - "127.0.0.1:8080:8080"
     volumes:
       - /:/rootfs:ro
       - /var/run:/var/run:ro
@@ -172,7 +172,7 @@ services:
   chromadb:
     image: chromadb/chroma:latest
     ports:
-      - "8000:8000"
+      - "127.0.0.1:8000:8000"
     volumes:
       - chroma_data:/chroma/data
     environment:
@@ -183,7 +183,7 @@ services:
   n8n:
     image: n8nio/n8n:latest
     ports:
-      - "5678:5678"
+      - "127.0.0.1:5678:5678"
     environment:
       - N8N_HOST=localhost
       - N8N_PORT=5678
@@ -195,7 +195,7 @@ services:
   loki:
     image: grafana/loki:latest
     ports:
-      - "3100:3100"
+      - "127.0.0.1:3100:3100"
     command: -config.file=/etc/loki/local-config.yaml
 
   # Promtail Log Shipper

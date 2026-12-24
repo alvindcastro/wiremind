@@ -2,6 +2,26 @@
 
 ## Unreleased
 
+### 2026-12-24 - Ports Open To This Machine Only
+
+What:
+- All 14 ports published by Compose are bound to `127.0.0.1`.
+- `forensics serve` listens on `127.0.0.1` by default instead of every network interface. Added `tool_server_host` / `TOOL_SERVER_HOST`; the Docker image sets it to `0.0.0.0` so other containers can connect.
+
+Where:
+- `docker-compose.yaml`, `docker-compose.override.yaml`, `Dockerfile`
+- `config/config.go`, `config/config.yaml`, `internal/api/server.go`
+
+Why:
+- The API has no login, Redis has no password, and Postgres and Grafana use a default one. Anyone on the same network could read the evidence.
+
+How:
+- `deploy/network_exposure_test.go` fails if a port is published to the network again.
+- Existing containers keep their old ports until they are recreated.
+
+Not verified:
+- The Compose stack was not started with these changes, because Docker was not available.
+
 ### 2026-12-24 - Documentation Audit
 
 What:

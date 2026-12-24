@@ -2,6 +2,7 @@ package config
 
 import (
 	"fmt"
+	"net"
 	"os"
 	"strconv"
 	"strings"
@@ -84,6 +85,7 @@ type CORSConfig struct {
 type Config struct {
 	OutputDir      string            `yaml:"output_dir"`
 	LogLevel       string            `yaml:"log_level"`
+	ToolServerHost string            `yaml:"tool_server_host"`
 	ToolServerPort int               `yaml:"tool_server_port"`
 	PCAP           PCAPConfig        `yaml:"pcap"`
 	GeoIP          GeoIPConfig       `yaml:"geoip"`
@@ -113,12 +115,25 @@ func Load(path string) (*Config, error) {
 	return &cfg, nil
 }
 
+// ToolServerAddr is the address the API listens on. It defaults to this machine
+// only, because the API has no login.
+func (c *Config) ToolServerAddr() string {
+	host := c.ToolServerHost
+	if host == "" {
+		host = "127.0.0.1"
+	}
+	return net.JoinHostPort(host, strconv.Itoa(c.ToolServerPort))
+}
+
 func applyEnvOverrides(cfg *Config) {
 	if v := os.Getenv("OUTPUT_DIR"); v != "" {
 		cfg.OutputDir = v
 	}
 	if v := os.Getenv("LOG_LEVEL"); v != "" {
 		cfg.LogLevel = v
+	}
+	if v := os.Getenv("TOOL_SERVER_HOST"); v != "" {
+		cfg.ToolServerHost = v
 	}
 	if v := os.Getenv("TOOL_SERVER_PORT"); v != "" {
 		if port, err := strconv.Atoi(v); err == nil {

@@ -156,10 +156,9 @@ curl http://localhost:8765/api/v1/stats       # summary statistics
 
 Add `?job_id=<job_id>` to see one capture. Without it, results cover every stored job.
 
-> **Security:** the API has no login, and Postgres uses the default password in
-> `docker-compose.yaml`. Compose publishes both, on ports 8765 and 5432, to your
-> whole network. Keep them behind a firewall until authentication exists
-> ([M6](docs/MCP_ROADMAP.md)).
+> **Security:** the API has no login and the databases use default passwords, so
+> every port is open to this machine only. Don't change that until authentication
+> exists ([M6](docs/MCP_ROADMAP.md)).
 
 **API docs:**
 ```bash

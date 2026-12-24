@@ -99,8 +99,8 @@ bind to `127.0.0.1` only.
 Three current defaults matter before `/mcp` shares the existing API server:
 
 - `config/config.yaml` allows every CORS origin (`"*"`).
-- The API listens on all interfaces, and `docker-compose.override.yaml`
-  publishes port 8765 on all host interfaces.
+- Since 2026-12-24, the API and every Compose port are open to the local machine
+  only. An HTTP MCP endpoint must keep that default until it has authentication.
 - The Go SDK's built-in guard only covers requests that arrive on a loopback
   address. Inside a container they don't, so we need our own `Origin` check.
 

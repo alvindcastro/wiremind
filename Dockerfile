@@ -35,6 +35,8 @@ EXPOSE 8765
 # Set default environment variables
 ENV DB_ENABLED=true
 ENV REDIS_ENABLED=true
+# Other containers must reach the API. Compose publishes it to this machine only.
+ENV TOOL_SERVER_HOST=0.0.0.0
 
 # Command to run the forensics server
 ENTRYPOINT ["./wiremind"]
