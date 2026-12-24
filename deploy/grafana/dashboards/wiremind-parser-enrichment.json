@@ -11,7 +11,7 @@
       "title": "Packet Throughput",
       "type": "timeseries",
       "targets": [
-        {"datasource": {"type": "prometheus", "uid": "prometheus"}, "expr": "rate(wiremind_parser_packets_total[5m])"}
+        {"datasource": {"type": "prometheus", "uid": "prometheus"}, "expr": "sum(rate(wiremind_parser_packets_total[5m]))"}
       ]
     },
     {
@@ -19,7 +19,7 @@
       "title": "Flow Throughput",
       "type": "timeseries",
       "targets": [
-        {"datasource": {"type": "prometheus", "uid": "prometheus"}, "expr": "rate(wiremind_parser_flows_total[5m])"}
+        {"datasource": {"type": "prometheus", "uid": "prometheus"}, "expr": "sum(rate(wiremind_parser_flows_total[5m]))"}
       ]
     },
     {

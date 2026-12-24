@@ -11,7 +11,9 @@ behavior and source-controlled operational assets.
 ## Current Baseline
 
 - [x] `/metrics` exists for API request count/duration plus O2 job, queue,
-      parser, enrichment, dependency, threat-intel cache, and SSE metrics.
+      parser, enrichment, dependency, threat-intel cache, and SSE metrics. The worker
+      serves its own since 2026-12-24. Before that, the numbers of queued jobs never
+      reached Prometheus.
 - [x] `/health` exists.
 - [x] Go has `slog` wiring in some paths and Python has a `structlog` logger setup.
 - [x] Sentry SDK/config baseline exists for Go/Python error reporting.

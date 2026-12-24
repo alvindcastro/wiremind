@@ -3,12 +3,15 @@ package observability
 import (
 	"fmt"
 	"net/http"
+	"slices"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
+	dto "github.com/prometheus/client_model/go"
 )
 
 type JobLifecycleEvent string
@@ -316,6 +319,18 @@ func (m *Metrics) Handler() http.Handler {
 		return promhttp.Handler()
 	}
 	return promhttp.HandlerFor(m.gatherer, promhttp.HandlerOpts{})
+}
+
+// WorkerHandler serves the metrics of a worker process. It leaves out the queue and
+// delivery numbers, because only the API keeps those up to date. A worker would report
+// them as zero, and zero active workers is an alert.
+func (m *Metrics) WorkerHandler() http.Handler {
+	return promhttp.HandlerFor(prometheus.GathererFunc(func() ([]*dto.MetricFamily, error) {
+		families, err := m.gatherer.Gather()
+		return slices.DeleteFunc(families, func(f *dto.MetricFamily) bool {
+			return strings.HasPrefix(f.GetName(), "wiremind_queue_") || strings.HasPrefix(f.GetName(), "wiremind_delivery_")
+		}), err
+	}), promhttp.HandlerOpts{})
 }
 
 func (m *Metrics) ObserveAPIRequest(method, endpoint string, status int, duration time.Duration) {

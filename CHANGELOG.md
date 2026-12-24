@@ -2,6 +2,23 @@
 
 ## Unreleased
 
+### 2026-12-24 - Worker Metrics
+
+What:
+- `forensics worker` serves `/metrics`, and Prometheus reads every worker. The Grafana panels for parsing, enrichment, threat intel, and finished jobs now include queued captures.
+- The address is `worker_metrics_addr`, or `WORKER_METRICS_ADDR`. The default is `127.0.0.1:8766`. In Compose the page is open to the other containers only.
+
+Why:
+- The worker counted its work, but nothing could read the numbers. After a queued capture of 11,562 packets, Prometheus still had 0.
+
+How:
+- The page leaves out the queue and delivery numbers, because only the API keeps them. A worker would report zero active workers and set off `WiremindNoActiveWorkers`.
+- If the port is taken, the worker logs it and keeps taking jobs.
+- The packet and flow panels add up all processes.
+
+Setup:
+- Rebuild and recreate `worker`, and recreate `prometheus` so it reads the new target.
+
 ### 2026-12-24 - Diagrams
 
 What:

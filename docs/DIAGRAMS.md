@@ -411,16 +411,18 @@ flowchart LR
 
   cadvisor["cadvisor<br/>port 8080"] -->|"container CPU<br/>and memory"| prometheus["prometheus<br/>port 9091"]
   api -->|"/metrics"| prometheus
+  worker -->|"/metrics"| prometheus
   services --->|"logs"| promtail["promtail"] --> loki["loki<br/>port 3100"]
   services --->|"traces"| jaeger["jaeger<br/>port 16686"]
   prometheus --> grafana["grafana<br/>port 3000"]
   loki --> grafana
 ```
 
-There's a gap here. The worker counts the packets it parses and the jobs it finishes, but it
-has no `/metrics` page, so those numbers never reach Prometheus. After a queued capture of
-11,562 packets, the API's page still said 0 packets parsed. Alerts have a similar limit: they
-show up in Prometheus, and nothing sends them to a person.
+The API and each worker count their own work, so Prometheus reads both. The worker's page is on
+port 8766 inside the container network and isn't opened on your machine. It leaves out the
+queue and delivery numbers, because only the API keeps those.
+
+Alerts show up in Prometheus, and nothing sends them to a person yet.
 
 ## Changing A Diagram
 

@@ -59,6 +59,8 @@ and docs together.
 
 - `/health`, `/metrics`, `/docs`, and `/openapi.yaml` are public operational
   routes.
+- Each process counts its own work. What a worker parses is on the worker's `/metrics`, so
+  dashboards add the processes up with `sum`.
 - Metrics must avoid high-cardinality labels such as `job_id`, raw IPs,
   domains, paths, prompts, and packet evidence.
 - Sentry tests use fake transports; tracing tests use in-memory exporters.
