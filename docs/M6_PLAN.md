@@ -1,6 +1,14 @@
 # M6 Plan - API Keys
 
-Status: approved on 2026-12-24. Step 1 is done. Keys are optional until step 4.
+Status on 2026-12-24: approved. Step 1 is done. **Paused before step 2**, which has not been
+started. Its notes are under [Step 2 In Detail](#step-2-in-detail).
+
+While it is paused:
+
+- Keys work but are optional, so a program that sends none can still read raw evidence.
+- Postgres and Grafana still use the password in this repository, and Redis has none.
+- So keep every port on one machine, and don't let a second person connect yet.
+- Leave `API_KEYS_REQUIRED` off, because the UI cannot send a key until step 3.
 
 **Goal:** a second person can use Wiremind safely, and an AI client can be given access
 that never shows it a real address or name.
@@ -8,9 +16,9 @@ that never shows it a real address or name.
 **Not in M6:** user accounts with passwords, single sign-on, rate limits, and Vault. They
 stay in [PHASE9.md](PHASE9.md).
 
-## What Is Open Today
+## What Was Open Before Step 1
 
-Checked on 2026-12-24:
+Checked on 2026-12-24. Step 1 adds the keys for the first gap. The other two are step 2.
 
 | Gap | Why it matters |
 |---|---|
@@ -78,6 +86,41 @@ One branch and pull request each. Tests come first.
 
 A second person can start after step 4. Step 5 is a convenience: until then they run
 `forensics mcp` on their own machine.
+
+## Step 2 In Detail
+
+Nothing here is built or tested yet.
+
+**Passwords**
+
+- The same password is in `docker-compose.yaml` four times: for the `forensics` and `worker`
+  services, for Postgres, and for Grafana. `config/config.yaml` has another default for
+  running without containers. The runbook repeats the Grafana one.
+- Replace them with `DB_PASSWORD`, `REDIS_PASSWORD`, and a new Grafana variable from
+  `.env`. Compose should stop with a clear message when one is missing: `${NAME:?message}`.
+- The program already reads `DB_PASSWORD` and `REDIS_PASSWORD`. Compose does not pass the
+  Redis one on, and the `redis` service needs `--requirepass`.
+- An existing database keeps its old password, because the Postgres image reads
+  `POSTGRES_PASSWORD` only when it creates the database. The runbook needs the steps to
+  change it: `ALTER USER`, then `.env`, then recreate the containers. The same goes for
+  Grafana.
+- The checks on GitHub run `docker compose config`, so they need placeholder values.
+
+**Folders for jobs**
+
+- `POST /api/v1/jobs` accepts any `input_path` and `output_path`. The worker reads the first
+  and writes to the second without a check.
+- Allow input from `data` and output to `output` by default, with a setting for more.
+- Resolve `..` and symbolic links before comparing. Check in the API, to answer `400`, and
+  again in the worker, because anyone who can reach Redis can add a job.
+- `forensics parse` is run by a person on their own files, so it stays unrestricted. With
+  `--async` it uses the same queue, so decide what the worker does with those jobs.
+
+**Tests to write first**
+
+- No default password is left in the Compose files.
+- Paths outside the folders are refused: absolute, with `..`, and through a link.
+- The 2024 exercise capture still runs from start to finish.
 
 ## Done When
 
