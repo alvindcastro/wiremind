@@ -34,7 +34,7 @@ talks to the Go API over HTTP. It can be:
 | Charts | **Recharts** | React-native, composable, lightweight |
 | Network graph | **Cytoscape.js** | Handles hundreds of nodes, mature, good layout algorithms |
 | Forms | **React Hook Form + Zod** | Type-safe validation, minimal re-renders |
-| SSE (job stream) | Native `EventSource` API | No library needed |
+| SSE (job stream) | `fetch` with a stream reader | `EventSource` cannot send an API key |
 
 ### Why openapi-typescript over manual types
 
@@ -82,7 +82,7 @@ wiremind-ui/
 │   │   ├── NetworkGraph.tsx     # Cytoscape IP relationship graph
 │   │   └── Config.tsx           # IOC management + pipeline settings
 │   ├── hooks/
-│   │   ├── useSSE.ts            # typed EventSource hook
+│   │   ├── useSSE.ts            # typed job stream hook
 │   │   └── useApiClient.ts      # singleton client with base URL
 │   ├── lib/
 │   │   ├── utils.ts             # cn() helper, formatters
@@ -134,6 +134,8 @@ Regenerate its types from `docs/openapi.yaml`.
 | `/stats` counts stored evidence | Dashboard cards show real totals instead of zeros. |
 | `rcode` uses short names, such as `NXDOMAIN` | Older records keep the long names, such as `Non-Existent Domain`. |
 | `GET /jobs/{id}/findings` | New data for the job page. Show "not analyzed" when `latest` is `null`, and "nothing found" when `findings` is empty. |
+| API keys, optional until M6 step 4 | The UI has to send one. See [M6_PLAN.md](M6_PLAN.md#step-3-in-detail). |
+| `POST /jobs` refuses paths outside the allowed folders | Nothing yet, because the UI has no form for it. |
 
 ---
 
@@ -194,9 +196,9 @@ CORS_ALLOWED_ORIGINS=http://localhost:5174,http://localhost:3001
 *Goal: full job lifecycle from submit → watch → view results.*
 
 - [ ] **U3.1** **Jobs list page** — table with job_id, status badge, input_path, created_at, packet_count, flow_count
-- [ ] **U3.2** "Submit PCAP" side drawer — form with `input_path` text field + optional `output_path`. React Hook Form + Zod validation. On submit POST `/api/v1/jobs`, redirect to job detail
+- [ ] **U3.2** "Submit PCAP" side drawer — form with `input_path` text field + optional `output_path`. React Hook Form + Zod validation. On submit POST `/api/v1/jobs`, redirect to job detail. Show the text of a `400`: it says when a path is outside the [allowed folders](RUNBOOK.md#folders-for-queued-jobs)
 - [ ] **U3.3** **Job detail page** — metadata card + live SSE feed
-- [ ] **U3.4** `useSSE(jobId)` hook — wraps `EventSource` for `/api/v1/jobs/{id}/stream`. Returns current `Job` state and `isComplete` flag
+- [ ] **U3.4** `useSSE(jobId)` hook — reads `/api/v1/jobs/{id}/stream` with `fetch`, because `EventSource` cannot send an API key. Returns current `Job` state and `isComplete` flag
 - [ ] **U3.5** SSE progress UI — animated progress bar while `status === "processing"`, tick/cross on completion/failure, error message display
 - [ ] **U3.6** "View Results" button on completed job — links to `/flows?job_id=<id>`
 

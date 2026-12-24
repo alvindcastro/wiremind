@@ -24,7 +24,7 @@ This document outlines the expansion of the Wiremind API to support advanced for
 ### 🛠️ Phase A: Job & Task Management (Priority 1)
 - [x] **Step A1: Job Submission API**
   - `POST /api/v1/jobs` — Submit a new PCAP for analysis (returns `job_id`).
-  - Current support is JSON with local `input_path` and optional `output_path`. S3 URLs and multipart uploads remain future input-contract work.
+  - Current support is JSON with local `input_path` and optional `output_path`. Both must be in the [allowed folders](RUNBOOK.md#folders-for-queued-jobs). S3 URLs and multipart uploads remain future input-contract work.
 - [x] **Step A2: Job Status API**
   - `GET /api/v1/jobs/{id}` — Current status (Pending, Processing, Completed, Failed).
   - Include metadata: start time, duration, packet count, error messages.

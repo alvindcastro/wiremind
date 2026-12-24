@@ -113,6 +113,34 @@ folder in `job_input_dirs` and `job_output_dirs`. The rules are in `internal/que
 | The same put straight into Redis, one through a link | Job failed, nothing written |
 | 2024 exercise capture | 11,562 packets and 194 flows, as before |
 
+## Step 3 In Detail
+
+Nothing here is built yet. These notes come from reading the UI code on 2026-12-24.
+
+- Every page gets its data through `src/api/client.ts`, so the key can be added in one place.
+  `openapi-fetch` calls a function before each request (`onRequest`) that can set the
+  `Authorization` header.
+- Keep the key in `sessionStorage`, which the browser clears when the tab closes.
+- **A refused request is easy to miss today.** The API answers in plain text. The Flows and
+  Threats pages expect an error object, so they show "Error loading flows:" with no reason.
+  The HTTP and ICMP pages ignore errors and show an empty table, which looks like a clean
+  capture. Fix this on every page, not only for `401`.
+- On `401`, ask for the key again. On `403`, say which permission is missing. Neither should be
+  retried, and React Query tries three more times by default.
+- The generated types are older than the keys. Regenerate them from `docs/openapi.yaml` first,
+  and expect type errors.
+- The planned job page can't use the browser's `EventSource` for live status, because it can't
+  send a header and the API refuses keys in a URL. Read the stream with `fetch` instead.
+- The checks on GitHub in that repository only install the packages. Turn on the type check,
+  the build, and the tests as part of this step.
+
+**Tests to write first**
+
+- A request carries the key once one is entered, and none before that.
+- `401` brings back the question for the key. `403` shows the reason.
+- No page shows an empty table after a failed request.
+- The key is not in the URL or in `localStorage`.
+
 ## Done When
 
 - [x] With keys required and none sent, every endpoint except the four open ones answers `401`. With the wrong
