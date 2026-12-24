@@ -48,6 +48,7 @@ system.
 | AI cost governance | [AI_COSTING.md](AI_COSTING.md) and [AI_ROADMAP.md](AI_ROADMAP.md) |
 | Connect Claude Code to your captures | [MCP_SERVER.md](MCP_SERVER.md) |
 | MCP integration plan and status | [MCP_ROADMAP.md](MCP_ROADMAP.md) |
+| API keys (M6 plan) | [M6_PLAN.md](M6_PLAN.md) |
 | What an AI model may see, and how evidence is masked | [MASKING.md](MASKING.md) |
 | How MCP and network technology fit together | [MCP_NETWORK_GUIDE.md](MCP_NETWORK_GUIDE.md) |
 | Future feature backlog | [NICE_TO_HAVE.md](NICE_TO_HAVE.md) |

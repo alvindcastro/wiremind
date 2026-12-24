@@ -1,0 +1,103 @@
+# M6 Plan - API Keys
+
+Status: approved on 2026-12-24. Step 1 is in progress.
+
+**Goal:** a second person can use Wiremind safely, and an AI client can be given access
+that never shows it a real address or name.
+
+**Not in M6:** user accounts with passwords, single sign-on, rate limits, and Vault. They
+stay in [PHASE9.md](PHASE9.md).
+
+## What Is Open Today
+
+Checked on 2026-12-24:
+
+| Gap | Why it matters |
+|---|---|
+| The API asks for no login | Anyone who can reach it reads all raw evidence. |
+| Postgres uses a password that is in this public repository. Grafana does too, and Redis has none. | Keys on the API alone would not help. With that password, a program on the same machine read all 194 flows of the test capture straight from the database. |
+| A submitted job can name any input file and any output folder | A person who may only submit captures could make the worker read or write other files in its container. |
+
+## Permissions
+
+Each key has a name and a list of permissions:
+
+| Permission | Allows |
+|---|---|
+| `masked` | The `/api/v1/masked/` endpoints and MCP |
+| `read` | Raw evidence, jobs, and findings |
+| `write` | Submitting captures, saving findings, and delivery decisions |
+| `admin` | Threat lists, settings, and live capture |
+| `unmask` | Looking up a masked token |
+
+No permission includes another, so `admin` cannot unmask unless the key says so. Typical
+keys:
+
+| For | Permissions |
+|---|---|
+| An AI client | `masked` only |
+| An analyst | `read`, `write`, `unmask` |
+| The Python agents | `read`, `write` |
+
+A key with `read` already shows real values. `unmask` controls the shortcut from a token
+to its value, and records who used it.
+
+## How Keys Work
+
+- `forensics keys create --name sam --allow read,write`, plus `keys list` and
+  `keys revoke`. They need database access, so there is no first-login problem and no
+  endpoint that creates keys.
+- The key is random and shown once. The database keeps only its hash.
+- Keys expire after 90 days unless `--expires` says otherwise.
+- Clients send `Authorization: Bearer <key>`. A key in a URL is refused, because URLs end
+  up in logs.
+- Every route must name its permission. A test fails if a new route does not.
+- `/health`, `/metrics`, `/docs`, and `/openapi.yaml` stay open. `/metrics` holds counts and
+  no addresses. Without a key, `/health` returns only `status`.
+- Each request with a key is logged with the key's name, route, and status. Refused
+  requests are logged too. The key itself never is.
+
+`API_KEYS_REQUIRED` starts as `false`, so nothing breaks on the day it is merged. It
+becomes `true` by default once the UI can send a key.
+
+## Steps
+
+One branch and pull request each. Tests come first.
+
+1. **`feat/m6-api-keys`** - keys, permissions, the `keys` command, and logging. The Python
+   agents and `forensics mcp` read their key from `WIREMIND_API_KEY`. Token lookups record
+   the key's name.
+2. **`fix/side-doors`** - Postgres, Redis, and Grafana passwords come from `.env`, with no
+   default. Jobs may only read from and write to allowed folders (moved here from M7).
+   Existing databases need their password changed by hand, so the runbook gets steps.
+3. **UI, in the `wiremind-ui` repository** - ask for the key, keep it until the tab closes,
+   and send it with each request.
+4. **`feat/m6-require-keys`** - `API_KEYS_REQUIRED` defaults to `true`.
+5. **`feat/m6-mcp-http`** - MCP at `/mcp`, always with a `masked` key, with the same seven
+   tools. It calls only the masked endpoints, using the caller's own key.
+
+A second person can start after step 4. Step 5 is a convenience: until then they run
+`forensics mcp` on their own machine.
+
+## Done When
+
+- [ ] Without a key, every endpoint except the four open ones answers `401`. With the wrong
+      permission it answers `403`.
+- [ ] A `masked` key cannot get a real address or name from any endpoint, checked on the
+      2024 exercise capture.
+- [ ] A revoked or expired key stops working on the next request.
+- [ ] No key or hash appears in logs, traces, Sentry, or error messages.
+- [ ] The default passwords no longer open Postgres, Redis, or Grafana.
+- [ ] The agents, MCP server, UI, and Prometheus work with keys required.
+
+## Decisions
+
+Made on 2026-12-24:
+
+1. **A second person connects through an SSH tunnel** that may reach only the UI and the
+   API. Ports stay closed to the network, and SSH encrypts the traffic.
+2. **The API looks up tokens for keys with `unmask`.** `forensics unmask` asks for the key
+   each time, so an AI client cannot find it in a file. It stays out of MCP. This replaces
+   the earlier rule that no endpoint may do it.
+3. **The `wiremind-ui` repository is changed in step 3**, so the UI keeps working when keys
+   are required.
