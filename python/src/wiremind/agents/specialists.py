@@ -1,3 +1,4 @@
+import ipaddress
 from typing import Dict, Any, List, Optional
 from wiremind.agents.dns_names import classify_name
 from wiremind.client import WiremindClient
@@ -199,6 +200,18 @@ class HTTPAgent:
             findings = _finish_findings("HTTPAgent", state, findings, recorder)
             return {"findings": findings}
 
+_SMB_RPC_PORTS = (445, 135, 139)
+_INTERNAL_NETWORKS = [ipaddress.ip_network(n) for n in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "fc00::/7")]
+
+
+def _is_internal(ip: str) -> bool:
+    try:
+        address = ipaddress.ip_address(ip)
+    except ValueError:
+        return False
+    return any(address in network for network in _INTERNAL_NETWORKS)
+
+
 class LateralMovementAgent:
     def __init__(self, client: WiremindClient, consultant: Optional[SecurityConsultant] = None):
         self.client = client
@@ -216,43 +229,50 @@ class LateralMovementAgent:
             recorder.observation("flow_records_loaded", {"count": len(flows)})
             findings = []
 
-        # API returns EnrichedFlow: {"flow": {"src_ip": ..., "dst_ip": ..., "dst_port": ..., ...}, ...}
+            # Flows store their two ends in sorted order, so either one can be the
+            # server or the known-bad address.
+            smb = {}
             for enriched in flows:
                 flow = enriched.get("flow", {})
-                src_ip = flow.get("src_ip", "")
-                dst_ip = flow.get("dst_ip", "")
-                dst_port = flow.get("dst_port")
+                ends = [
+                    (flow.get("src_ip", ""), flow.get("src_port"), enriched.get("src_threat")),
+                    (flow.get("dst_ip", ""), flow.get("dst_port"), enriched.get("dst_threat")),
+                ]
 
-                # Check for internal-to-internal flows (RFC1918)
-                if src_ip.startswith(("10.", "192.168.", "172.")):
-                    if dst_ip.startswith(("10.", "192.168.", "172.")):
-                        if dst_port in [445, 135, 139]:  # SMB/RPC
-                            findings.append({
-                                "agent": "LateralMovementAgent",
-                                **_seen_in_flow(enriched),
-                                "type": "LATERAL_MOVEMENT_SMB",
-                                "src_ip": src_ip,
-                                "dest_ip": dst_ip,
-                                "confidence": 0.6,
-                                "severity": "MEDIUM",
-                                "description": f"Internal SMB flow: {src_ip} -> {dst_ip}",
-                                "details": f"Internal SMB flow: {src_ip} -> {dst_ip}"
-                            })
+                for (peer, _, _), (server, port, _) in (ends, ends[::-1]):
+                    if port in _SMB_RPC_PORTS and _is_internal(peer) and _is_internal(server):
+                        smb.setdefault((peer, server, port), []).append(enriched)
+                        break
 
-                # Check IOC threat hit on dst
-                dst_threat = enriched.get("dst_threat") or {}
-                if dst_threat.get("is_malicious"):
-                    findings.append({
-                        "agent": "LateralMovementAgent",
-                        **_seen_in_flow(enriched),
-                        "type": "FLOW_MALICIOUS_DESTINATION",
-                        "src_ip": src_ip,
-                        "dest_ip": dst_ip,
-                        "confidence": 0.9,
-                        "severity": "HIGH",
-                        "description": f"Flow to malicious IP: {src_ip} -> {dst_ip}",
-                        "details": f"Threat score: {dst_threat.get('threat_score', 0)}"
-                    })
+                for (peer, _, _), (address, _, threat) in (ends, ends[::-1]):
+                    if threat and threat.get("is_malicious"):
+                        findings.append({
+                            "agent": "LateralMovementAgent",
+                            **_seen_in_flow(enriched),
+                            "type": "FLOW_MALICIOUS_DESTINATION",
+                            "src_ip": peer,
+                            "dest_ip": address,
+                            "confidence": 0.9,
+                            "severity": "HIGH",
+                            "description": f"Traffic with known-bad address {address} from {peer}",
+                            "details": f"Threat score: {threat.get('threat_score', 0)}"
+                        })
+
+            # Windows clients use these ports all day, so one connection says little.
+            # Each pair of hosts is reported once per port, at low severity.
+            for (client, server, port), seen in smb.items():
+                count = f"{len(seen)} connection{'s' if len(seen) > 1 else ''}"
+                findings.append({
+                    "agent": "LateralMovementAgent",
+                    **_seen_in_flow(seen[0]),
+                    "type": "LATERAL_MOVEMENT_SMB",
+                    "src_ip": client,
+                    "dest_ip": server,
+                    "confidence": 0.3,
+                    "severity": "LOW",
+                    "description": f"Internal SMB/RPC traffic: {client} to {server} port {port} ({count})",
+                    "details": f"{count} to port {port}"
+                })
 
             span.set_attribute("finding.count", len(findings))
             findings = _finish_findings("LateralMovementAgent", state, findings, recorder)
@@ -294,7 +314,7 @@ class BeaconingAgent:
                         "dest_ip": dst_ip,
                         "confidence": round(confidence, 2),
                         "severity": "HIGH",
-                        "description": f"C2 Beaconing detected: {src_ip} -> {dst_ip} (interval={interval:.1f}s, jitter={jitter:.2f})",
+                        "description": f"C2 Beaconing detected between {src_ip} and {dst_ip} (interval={interval:.1f}s, jitter={jitter:.2f})",
                         "details": f"Mean interval: {interval:.1f}s, jitter coefficient: {jitter:.2f}"
                     })
 
