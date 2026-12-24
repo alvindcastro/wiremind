@@ -83,10 +83,14 @@ type CORSConfig struct {
 }
 
 type Config struct {
-	OutputDir      string `yaml:"output_dir"`
-	LogLevel       string `yaml:"log_level"`
-	ToolServerHost string `yaml:"tool_server_host"`
-	ToolServerPort int    `yaml:"tool_server_port"`
+	OutputDir string `yaml:"output_dir"`
+	// JobInputDirs are the folders a queued job may read captures from. Empty means ./data.
+	JobInputDirs []string `yaml:"job_input_dirs"`
+	// JobOutputDirs are folders a queued job may write to, besides OutputDir.
+	JobOutputDirs  []string `yaml:"job_output_dirs"`
+	LogLevel       string   `yaml:"log_level"`
+	ToolServerHost string   `yaml:"tool_server_host"`
+	ToolServerPort int      `yaml:"tool_server_port"`
 	// WorkerMetricsAddr is where a worker serves /metrics. Empty means 127.0.0.1:8766.
 	WorkerMetricsAddr string `yaml:"worker_metrics_addr"`
 	// APIKeysRequired refuses API requests that send no key. Until the UI can send one, it
@@ -237,12 +241,23 @@ func applyEnvOverrides(cfg *Config) {
 		cfg.APIKeysRequired = required || err != nil
 	}
 	if v := os.Getenv("CORS_ALLOWED_ORIGINS"); v != "" {
-		// Replaces the list from the file. Comma-separated, or "*" to allow every site.
-		cfg.CORS.AllowedOrigins = nil
-		for _, origin := range strings.Split(v, ",") {
-			if o := strings.TrimSpace(origin); o != "" {
-				cfg.CORS.AllowedOrigins = append(cfg.CORS.AllowedOrigins, o)
-			}
+		// Replaces the list from the file. "*" allows every site.
+		cfg.CORS.AllowedOrigins = splitList(v)
+	}
+	if v := os.Getenv("JOB_INPUT_DIRS"); v != "" {
+		cfg.JobInputDirs = splitList(v)
+	}
+	if v := os.Getenv("JOB_OUTPUT_DIRS"); v != "" {
+		cfg.JobOutputDirs = splitList(v)
+	}
+}
+
+func splitList(v string) []string {
+	var list []string
+	for _, item := range strings.Split(v, ",") {
+		if item = strings.TrimSpace(item); item != "" {
+			list = append(list, item)
 		}
 	}
+	return list
 }

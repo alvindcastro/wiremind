@@ -8,10 +8,13 @@ services:
       - DB_ENABLED=true
       - DB_HOST=postgres
       - DB_USER=postgres
-      - DB_PASSWORD=wiremind_pass
+      - DB_PASSWORD=${DB_PASSWORD:?Set DB_PASSWORD in .env, see docs/RUNBOOK.md}
       - DB_NAME=wiremind
       - REDIS_ENABLED=true
       - REDIS_HOST=redis
+      - REDIS_PASSWORD=${REDIS_PASSWORD:?Set REDIS_PASSWORD in .env, see docs/RUNBOOK.md}
+      - JOB_INPUT_DIRS=${JOB_INPUT_DIRS:-}
+      - JOB_OUTPUT_DIRS=${JOB_OUTPUT_DIRS:-}
       - OTEL_ENABLED=true
       - OTEL_SERVICE_NAME=wiremind-forensics
       - OTEL_EXPORTER_OTLP_ENDPOINT=http://jaeger:4318/v1/traces
@@ -40,10 +43,13 @@ services:
       - DB_ENABLED=true
       - DB_HOST=postgres
       - DB_USER=postgres
-      - DB_PASSWORD=wiremind_pass
+      - DB_PASSWORD=${DB_PASSWORD:?Set DB_PASSWORD in .env, see docs/RUNBOOK.md}
       - DB_NAME=wiremind
       - REDIS_ENABLED=true
       - REDIS_HOST=redis
+      - REDIS_PASSWORD=${REDIS_PASSWORD:?Set REDIS_PASSWORD in .env, see docs/RUNBOOK.md}
+      - JOB_INPUT_DIRS=${JOB_INPUT_DIRS:-}
+      - JOB_OUTPUT_DIRS=${JOB_OUTPUT_DIRS:-}
       - OTEL_ENABLED=true
       - OTEL_SERVICE_NAME=wiremind-worker
       - OTEL_EXPORTER_OTLP_ENDPOINT=http://jaeger:4318/v1/traces
@@ -80,7 +86,7 @@ services:
     image: postgres:15-alpine
     environment:
       - POSTGRES_USER=postgres
-      - POSTGRES_PASSWORD=wiremind_pass
+      - POSTGRES_PASSWORD=${DB_PASSWORD:?Set DB_PASSWORD in .env, see docs/RUNBOOK.md}
       - POSTGRES_DB=wiremind
     ports:
       - "127.0.0.1:${POSTGRES_HOST_PORT:-5432}:5432"
@@ -95,6 +101,9 @@ services:
   # Redis Queue
   redis:
     image: redis:7-alpine
+    command: ["redis-server", "--requirepass", "${REDIS_PASSWORD:?Set REDIS_PASSWORD in .env, see docs/RUNBOOK.md}"]
+    environment:
+      - REDISCLI_AUTH=${REDIS_PASSWORD:?Set REDIS_PASSWORD in .env, see docs/RUNBOOK.md} # so redis-cli in this container can log in
     ports:
       - "127.0.0.1:6379:6379"
     volumes:
@@ -134,7 +143,7 @@ services:
     ports:
       - "127.0.0.1:3000:3000"
     environment:
-      - GF_SECURITY_ADMIN_PASSWORD=wiremind_pass
+      - GF_SECURITY_ADMIN_PASSWORD=${GRAFANA_PASSWORD:?Set GRAFANA_PASSWORD in .env, see docs/RUNBOOK.md}
     volumes:
       - grafana_data:/var/lib/grafana
       - ./deploy/grafana/provisioning:/etc/grafana/provisioning:ro

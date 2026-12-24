@@ -49,6 +49,10 @@ and docs together.
 - An API key that is sent always counts, even while keys are optional. So a `masked` key
   gets `403` on raw evidence that a request without any key can still read.
 - `API_KEYS_REQUIRED` treats a typo as `true`, so that a mistake never opens the API.
+- The Postgres and Grafana images read their password variable only when they create their
+  data. Changing it in `.env` later changes what the API sends, not what the database expects.
+- `postgresDSN` puts quotes around the password. Without them an empty password makes the
+  driver read `dbname=wiremind` as the password.
 - GORM migration uses an advisory lock to avoid API/worker migration races.
 - FK constraints are disabled during migration because an earlier GORM relation
   direction produced blocking constraints.

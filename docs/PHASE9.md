@@ -30,7 +30,7 @@ back into real values needs its own permission here.
   - Return `429 Too Many Requests` with `Retry-After` header
 - [x] **RBAC** — replaced by the permissions on each key
 - [x] **Audit logging** — each request's log line has `key_name`, `key_id`, `method`, `route`, `status`, and `latency_ms`
-- [ ] **Secret management (Vault)** — replace plaintext DB/API credentials in `config.yaml` with Vault dynamic secrets
+- [ ] **Secret management (Vault)** — replace plaintext DB/API credentials in `.env` with Vault dynamic secrets. Since 2026-12-24 none are in the repository
   - Agent-based sidecar or `VAULT_ADDR` + `VAULT_TOKEN` env injection
   - Postgres dynamic credentials (short TTL leases)
   - VirusTotal / AbuseIPDB keys stored as Vault KV secrets

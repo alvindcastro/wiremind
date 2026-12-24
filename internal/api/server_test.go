@@ -190,10 +190,10 @@ func TestAPIRequestLogsCorrelationFieldsAndPropagatesQueueContext(t *testing.T) 
 	})
 
 	mockQueue := &MockQueue{}
-	server := NewServer(&config.Config{}, nil, nil, mockQueue)
+	server := NewServer(&config.Config{OutputDir: "/srv/wiremind/output", JobInputDirs: []string{"/srv/wiremind/data"}}, nil, nil, mockQueue)
 	req := httptest.NewRequest("POST", "/api/v1/jobs", strings.NewReader(`{
-		"input_path": "/root/data/customer-secret/capture.pcap",
-		"output_path": "/root/output/customer-secret"
+		"input_path": "/srv/wiremind/data/customer-secret/capture.pcap",
+		"output_path": "/srv/wiremind/output/customer-secret"
 	}`))
 	req.Header.Set("X-Request-ID", "req-1")
 	req.Header.Set("X-Trace-ID", "trace-1")
@@ -232,7 +232,7 @@ func TestAPIRequestLogsCorrelationFieldsAndPropagatesQueueContext(t *testing.T) 
 			t.Fatalf("expected access log to contain %s, got %s", required, line)
 		}
 	}
-	if strings.Contains(line, "/root/data/customer-secret") || strings.Contains(line, "/root/output/customer-secret") {
+	if strings.Contains(line, "/srv/wiremind/data/customer-secret") || strings.Contains(line, "/srv/wiremind/output/customer-secret") {
 		t.Fatalf("access log leaked full request paths: %s", line)
 	}
 }
@@ -989,7 +989,7 @@ func TestServerJobs(t *testing.T) {
 	server := NewServer(cfg, nil, nil, mq)
 
 	t.Run("POST /api/v1/jobs - success", func(t *testing.T) {
-		body := `{"input_path": "test.pcap", "output_path": "./out"}`
+		body := `{"input_path": "data/test.pcap", "output_path": "./output"}`
 		req := httptest.NewRequest("POST", "/api/v1/jobs", bytes.NewBufferString(body))
 		w := httptest.NewRecorder()
 

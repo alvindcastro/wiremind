@@ -735,6 +735,10 @@ func (s *Server) handleSubmitJob(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "input_path is required", http.StatusBadRequest)
 		return
 	}
+	if _, _, err := queue.JobFolders(s.cfg).Resolve(req.InputPath, req.OutputPath); err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
 
 	jobID := uuid.New().String()
 	job := queue.Job{

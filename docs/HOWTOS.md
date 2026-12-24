@@ -6,8 +6,9 @@ before editing implementation files.
 
 ## Submit a PCAP Job
 
-1. Place the PCAP under `data/`.
-2. Start the stack:
+1. Place the PCAP under `data/`. Jobs can't read [other folders](RUNBOOK.md#folders-for-queued-jobs)
+   unless you allow them.
+2. Put the three [passwords](RUNBOOK.md#passwords) in `.env`, then start the stack:
 
 ```bash
 docker compose up --build

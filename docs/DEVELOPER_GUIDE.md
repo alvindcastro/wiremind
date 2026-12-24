@@ -71,7 +71,7 @@ Use Docker for full-stack behavior and local Go/Python commands for focused
 work.
 
 ```bash
-# Full stack
+# Full stack. Needs three passwords in .env, see "Passwords" in RUNBOOK.md.
 docker compose up --build
 
 # Go focused work

@@ -41,3 +41,22 @@ func TestAPIKeysRequiredVariable(t *testing.T) {
 		}
 	}
 }
+
+func TestJobFolderVariablesReplaceTheConfigFile(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.yaml")
+	if err := os.WriteFile(path, []byte("job_input_dirs: [./data]\njob_output_dirs: [./old]\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("JOB_INPUT_DIRS", "/captures, ./data")
+	t.Setenv("JOB_OUTPUT_DIRS", "/cases")
+	cfg, err := Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"/captures", "./data"}; !reflect.DeepEqual(cfg.JobInputDirs, want) {
+		t.Errorf("input folders: expected %v, got %v", want, cfg.JobInputDirs)
+	}
+	if want := []string{"/cases"}; !reflect.DeepEqual(cfg.JobOutputDirs, want) {
+		t.Errorf("output folders: expected %v, got %v", want, cfg.JobOutputDirs)
+	}
+}

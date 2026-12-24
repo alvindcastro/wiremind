@@ -19,7 +19,7 @@ The Python agents become MCP clients only once a model chooses their tools.
 | M4 | Findings are stored and readable through the API | Done 2026-12-24 |
 | Masking | Evidence is masked before a cloud model sees it | Done 2026-12-24 |
 | M5 | `forensics mcp` over stdio, read-only | Done 2026-12-24 |
-| M6 | API keys, then `/mcp` over HTTP | [Plan](M6_PLAN.md) approved, step 1 done. Paused before step 2. Needed before a second person uses the server. |
+| M6 | API keys, then `/mcp` over HTTP | [Plan](M6_PLAN.md) approved, steps 1 and 2 done. Needed before a second person uses the server. |
 | M7 | Write tools and MCP clients | Not started |
 
 **Decided 2026-12-24:** one person uses Wiremind at first, so M5 comes before the
@@ -121,11 +121,11 @@ human decision).
 The plan is in [M6_PLAN.md](M6_PLAN.md).
 
 - [x] API keys, one per person or program, with five permissions. Optional for now.
-- [ ] Default passwords gone from Postgres, Redis, and Grafana.
+- [x] Default passwords gone from Postgres, Redis, and Grafana.
 - [ ] The UI sends a key.
 - [ ] Keys required by default.
 - [ ] Stateless Streamable HTTP at `/mcp`, with `Origin` validation.
-- [ ] `POST /api/v1/jobs` accepts only paths inside allowed folders (moved from M7).
+- [x] `POST /api/v1/jobs` accepts only paths inside allowed folders (moved from M7).
 - [ ] Trace context from MCP `_meta` joined to the existing OpenTelemetry spans.
 
 ## M7 - Write Tools And MCP Clients

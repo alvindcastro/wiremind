@@ -26,7 +26,9 @@ evidence, queued jobs, the agents, masking, request checks, the database, and mo
 In short, `forensics parse` or a worker reads a capture, parses it into flows and protocol
 events, enriches them, and saves them to PostgreSQL. The API serves that evidence to the
 agents, the web UI, and the MCP server. Jobs submitted through the API or with
-`parse --async` wait in Redis until a worker takes them.
+`parse --async` wait in Redis until a worker takes them. They may use only the allowed folders
+(`internal/queue/folders.go`). The API checks the paths, and so does the worker, because a
+job can be put in Redis without the API.
 
 ---
 

@@ -100,7 +100,7 @@ docker compose exec forensics ./wiremind unmask --job <job_id> <token>...
 
 With Podman, use `podman exec -it wiremind-forensics-1` in place of
 `docker compose exec forensics`. Without containers, use `./forensics unmask` and set the `DB_*` variables from
-[RUNBOOK.md](RUNBOOK.md) if your database is not the default one.
+[RUNBOOK.md](RUNBOOK.md#passwords), at least `DB_PASSWORD`.
 
 To look up tokens without database access, ask the API. It prompts for a key that allows
 `unmask`:

@@ -10,7 +10,8 @@ This guide provides the necessary Docker commands to verify the integration betw
 
 ## 1. Build and Start the Stack
 
-From the `wiremind` repository root:
+Put the three passwords in `.env` first, see "Passwords" in [RUNBOOK.md](RUNBOOK.md#passwords).
+Then, from the `wiremind` repository root:
 
 ```powershell
 # Build the UI service specifically (verifies the Dockerfile and build context)

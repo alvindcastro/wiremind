@@ -82,6 +82,10 @@ jobs:
       - name: Check docs/openapi.yaml
         run: pipx run openapi-spec-validator docs/openapi.yaml
       - name: Check the Compose files
+        env: # placeholders, nothing is started
+          DB_PASSWORD: ci
+          REDIS_PASSWORD: ci
+          GRAFANA_PASSWORD: ci
         run: docker compose config --quiet
 
   images:
