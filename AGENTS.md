@@ -34,7 +34,7 @@ Wiremind is a Go + Python network forensics system.
 
 - Go owns packet sources, parsing, enrichment, persistence, Redis jobs, REST API, metrics, and Docker runtime.
 - Python owns the LangGraph AI agents, RAG helper, orchestration, correlation, and report generation.
-- PostgreSQL is the audit store. Redis is the job queue. ChromaDB is AI memory.
+- PostgreSQL is the audit store. Redis is the job queue. ChromaDB is meant for AI memory, but nothing uses it yet.
 - The React UI lives in a separate sibling repo, `wiremind-ui`; this backend repo only contains compose integration and UI planning docs.
 
 ## Working Rules
@@ -75,5 +75,6 @@ When behavior changes, update the closest status or runbook document in the same
 - Runtime, Docker, auth, jobs, or queues: `docs/RUNBOOK.md`, `docs/PHASE8.md`, `docs/PHASE9.md`.
 - Observability, including health, metrics, logs, traces, Sentry, dashboards, alerts, profiling, or AI telemetry: `docs/OBSERVABILITY_ROADMAP.md`, `docs/RUNBOOK.md`, `docs/PHASE8.md`.
 - What evidence may reach a model, or an MCP tool: `docs/MASKING.md`, `docs/MCP_SERVER.md`, `docs/MCP_ROADMAP.md`.
+- Containers, packages, job flow, request checks, tables, or monitoring: the matching drawing in `docs/DIAGRAMS.md`.
 - AI provider pricing, token budgets, fallback, or cost telemetry: `docs/AI_COSTING.md`, `docs/AI_ROADMAP.md`, `docs/OBSERVABILITY_ROADMAP.md`, `docs/RUNBOOK.md`.
 - UI/backend contract or compose integration: `docs/UI_PLAN_WS.md`, `docs/UI_INTEGRATION_TESTING.md`, `docs/PHASE9.md`.

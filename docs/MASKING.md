@@ -14,8 +14,8 @@ Captures hold addresses, hostnames, URLs, cookies, and credentials. Those stay
 here, and the model works on stand-ins.
 
 Masking protects evidence from the **model provider**. It does not protect it from
-people: anyone who can reach the API can read everything, because the API has no
-login yet. It also doesn't stop an AI client that has a shell from reading the raw
+people: anyone who can reach the API can read everything, because API keys are
+optional until [M6](M6_PLAN.md) is finished. It also doesn't stop an AI client that has a shell from reading the raw
 API or a PCAP itself. See [MCP_SERVER.md](MCP_SERVER.md).
 
 ## What The Model Sees

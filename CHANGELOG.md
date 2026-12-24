@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+### 2026-12-24 - Diagrams
+
+What:
+- `docs/DIAGRAMS.md` has 12 Mermaid diagrams, drawn from the code. They replace the text drawing in `docs/ARCHITECTURE.md`, which left out jobs submitted through the API.
+- `docs/MASKING.md` no longer says the API has no login.
+- `README.md`, `AGENTS.md`, `docs/PLANNING.md`, and three other pages no longer say the agents use ChromaDB, and Phase 7 is back to in progress. The agents never connect to it.
+
+Why:
+- Drawing the system showed two problems, now in `docs/REPO_HOUSEKEEPING.md`: the worker's metrics never reach Prometheus, and internal names would be sent to VirusTotal and AbuseIPDB once their keys are set.
+
 ### 2026-12-24 - API Keys (M6, Step 1)
 
 What:

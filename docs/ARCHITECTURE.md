@@ -18,33 +18,15 @@ Takes raw network traffic (a `.pcap` file, a live interface, a pipe, etc.) and p
 
 ---
 
-## Data flow (Distributed & Async)
+## Data flow
 
-```
-[Packet Source] (CLI parse) ──► [Redis Job Queue] ──► [Worker]
-                                                        │
-[Worker / Parser Loop] ◄────────────────────────────────┘
-      │
-      ├──► flow tracker      → Flow[]
-      ├──► DNS extractor     → DNSEvent[]
-      ├──► TLS extractor     → TLSEvent[]
-      ├──► HTTP extractor    → HTTPEvent[]
-      └──► ICMP extractor    → ICMPEvent[]
-                │
-                ▼
-        [Enrichment Pipeline] (GeoIP, IOC, Entropy, Beacon, ThreatIntel)
-                │
-                ▼
-      [PostgreSQL Store] (GORM) ◄───► [Go REST API Server]
-                │                            │
-                └────────────────────────────┘
-                             │
-                             ▼
-                    [LangGraph AI Agents] (Python)
-                             │
-                             ▼
-                    [Specialist Agents] (DNS, TLS, HTTP, LM, Beacon)
-```
+[DIAGRAMS.md](DIAGRAMS.md) has the drawings: containers, packages, a capture's path to
+evidence, queued jobs, the agents, masking, request checks, the database, and monitoring.
+
+In short, `forensics parse` or a worker reads a capture, parses it into flows and protocol
+events, enriches them, and saves them to PostgreSQL. The API serves that evidence to the
+agents, the web UI, and the MCP server. Jobs submitted through the API or with
+`parse --async` wait in Redis until a worker takes them.
 
 ---
 

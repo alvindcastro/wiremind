@@ -67,14 +67,14 @@ PCAP / live capture / pipe
 | Layer | Technology | Why |
 |---|---|---|
 | Packet parsing | Go · gopacket | Speed, gopacket ecosystem, CGO-free for offline files |
-| Enrichment | Go goroutines | Parallel GeoIP/IOC/entropy with in-memory caching |
+| Enrichment | Go | GeoIP, IOC feeds, entropy, and beacon timing. Threat intel lookups run in parallel and are cached. |
 | Persistence | PostgreSQL · GORM | Structured audit trail, queryable via REST |
 | Job queue | Redis | Async PCAP processing, horizontal scale |
-| Agent framework | LangGraph · Python | Stateful graphs, parallel nodes, HITL support |
+| Agent framework | LangGraph · Python | One stateful graph. The specialists run one after another. |
 | LLM | Anthropic Claude (planned) | The agents use fixed rules today and call no model |
 | Observability | Prometheus · Grafana · Jaeger · Loki | Full metrics/tracing/log stack |
 | Workflow automation | n8n | Trigger, deliver, archive |
-| Vector memory | ChromaDB | Past investigation context for agents |
+| Vector memory | ChromaDB (planned) | The container starts, but the agents do not use it yet |
 
 ---
 
@@ -88,10 +88,11 @@ PCAP / live capture / pipe
 | **Phase 4** | ✅ | Orchestrator, correlation, attack chain |
 | **Phase 5** | ✅ | Report generation |
 | **Phase 6** | 🚧 | n8n delivery (Slack · email · Jira) |
-| **Phase 7** | ✅ | ChromaDB vector memory |
+| **Phase 7** | 🚧 | ChromaDB vector memory: the container starts, but the agents do not use it yet |
 | **Phase 8** | 🚧 | Productionization, observability, auth |
 | **Phase 11** | 🚧 | [Frontend dashboard](docs/UI_PLAN_WS.md) — separate `wiremind-ui` repo; U1/U2 done, job management next |
 
+For drawings of how it fits together, see [docs/DIAGRAMS.md](docs/DIAGRAMS.md).
 For the full documentation index, start with [docs/README.md](docs/README.md).
 For coding-agent context, start with [AGENTS.md](AGENTS.md).
 

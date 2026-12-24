@@ -628,7 +628,10 @@ class CorrelatedFindings(BaseModel):
 
 ---
 
-## Phase 7 — Memory & Learning ✅
+## Phase 7 — Memory & Learning 🚧
+
+> The ChromaDB container starts with the stack, and there is a small keyword search helper in
+> `python/src/wiremind/knowledge`. The agents use neither yet, so nothing below is built.
 
 **Goal:** System improves with each investigation.
 
@@ -705,7 +708,7 @@ Codex execution checklists and future task prompts live in
 - [x] Phase 4 (Orchestrator)
 - [x] Phase 5 (Reports)
 - [ ] Phase 6 (n8n) — see [Phase 9C](PHASE9.md#phase-9c--n8n-delivery-automation)
-- [x] Phase 7 (Memory)
+- [ ] Phase 7 (Memory)
 - [ ] [Phase 8 (Production)](PHASE8.md) — 🚧 In Progress (Observability & Production Apps)
 - [ ] [Phase 9 (Security, Performance & Delivery)](PHASE9.md) — 🚧 In Progress
   - [x] 9A: CORS middleware
