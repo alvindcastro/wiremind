@@ -20,9 +20,10 @@ const (
 )
 
 const (
-	workerStaleAfter       = 30 * time.Second
-	lowDiskFreeRatio       = 0.01
-	lowDiskFreeBytes int64 = 64 * 1024 * 1024
+	workerStaleAfter             = 30 * time.Second
+	metricsRefreshInterval       = 15 * time.Second // as often as Prometheus reads them
+	lowDiskFreeRatio             = 0.01
+	lowDiskFreeBytes       int64 = 64 * 1024 * 1024
 )
 
 type healthResponse struct {
@@ -78,7 +79,10 @@ func (s *Server) buildHealth(ctx context.Context) healthResponse {
 			health.Errors = append(health.Errors, componentError{Component: "postgres", Message: "enabled but store is not initialized"})
 		} else {
 			start := time.Now()
-			if err := s.store.Ping(); err != nil {
+			pingCtx, cancel := context.WithTimeout(ctx, s.checkTimeout)
+			err := s.store.Ping(pingCtx)
+			cancel()
+			if err != nil {
 				health.Postgres = ComponentDown
 				health.PostgresError = err.Error()
 				health.Errors = append(health.Errors, componentError{Component: "postgres", Message: err.Error()})
@@ -94,7 +98,9 @@ func (s *Server) buildHealth(ctx context.Context) healthResponse {
 			health.Redis = ComponentNotInitialized
 			health.Errors = append(health.Errors, componentError{Component: "redis", Message: "enabled but queue is not initialized"})
 		} else {
-			queueHealth, err := s.queue.QueueHealth(ctx, workerStaleAfter)
+			queueCtx, cancel := context.WithTimeout(ctx, s.checkTimeout)
+			queueHealth, err := s.queue.QueueHealth(queueCtx, workerStaleAfter)
+			cancel()
 			health.Redis = apiComponentStatus(queueHealth.Redis)
 			health.RedisLatencyMS = queueHealth.RedisLatencyMS
 			health.RedisError = queueHealth.RedisError

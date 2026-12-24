@@ -98,7 +98,7 @@ Goal: give operators measurable service, job, parser, queue, dependency, and del
 
 - [x] Add job lifecycle counters for submitted, claimed, started, completed, and failed. Metric event names for retried and dead-lettered are reserved, but real increments remain deferred until durable retry/dead-letter semantics exist.
 - [x] Add parser/enrichment metrics: packets, bytes, flows, protocol event counts, parse duration, enrich duration.
-- [x] Add queue metrics: pending depth, in-flight count, retry count, dead-letter count, worker count, oldest job age.
+- [x] Add queue metrics: pending depth, in-flight count, retry count, dead-letter count, worker count, oldest job age. Since 2026-12-24 the API refreshes them every 15 seconds. Before that they changed only when someone called `/health`.
 - [x] Add dependency metrics: DB latency, Redis latency, threat-intel latency, threat-intel error count, cache hit/miss.
 - [x] Add SSE metrics: active streams, stream duration, emitted events, disconnects, errors.
 - [ ] Add auth/rate metrics after auth exists: token requests, auth failures, RBAC denials, allowed/limited requests.

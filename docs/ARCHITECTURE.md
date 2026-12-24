@@ -74,6 +74,8 @@ The public `GET /metrics` route exposes O2 Prometheus metrics through scoped col
 
 Each process counts its own work, so `forensics worker` serves a `/metrics` page too, on `worker_metrics_addr`. That is where the parser, enrichment, threat intel, and finished-job numbers of queued captures are. The page leaves out `wiremind_queue_*` and `wiremind_delivery_*`, because only the API keeps those and a worker would report zero.
 
+The queue, dependency, and pending-delivery numbers describe a state rather than count events, so the API checks them every 15 seconds (`Server.refreshMetrics`). It doesn't do this while answering `/metrics`, because a slow database would then make the API look down to Prometheus.
+
 O3 middleware wraps API routes with request correlation, access logging, and panic recovery. API responses include `X-Request-ID` and `X-Trace-ID`; `POST /api/v1/jobs` propagates those IDs into Redis queue payloads so worker logs and Sentry events can be joined back to the submitting request. Access logs are JSON `slog` records with route, method, status, latency, stage, and redacted fields.
 
 O4 OpenTelemetry tracing is configurable through the `tracing` config block or

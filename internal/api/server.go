@@ -38,6 +38,8 @@ type Server struct {
 	results     models.EnrichedResult
 	mu          sync.RWMutex
 	diskChecker diskCheckFunc
+	// checkTimeout limits the check of each dependency on its own.
+	checkTimeout time.Duration
 }
 
 type iocUpdater interface {
@@ -50,13 +52,18 @@ type healthQueue interface {
 }
 
 func NewServer(cfg *config.Config, p iocUpdater, s *store.PostgresStore, q healthQueue) *Server {
+	// Without this, a nil *queue.RedisQueue would pass every "is there a queue" check.
+	if redis, ok := q.(*queue.RedisQueue); ok && redis == nil {
+		q = nil
+	}
 	return &Server{
-		cfg:         cfg,
-		pipeline:    p,
-		store:       s,
-		queue:       q,
-		metrics:     observability.DefaultMetrics(),
-		diskChecker: checkDiskHealth,
+		cfg:          cfg,
+		pipeline:     p,
+		store:        s,
+		queue:        q,
+		metrics:      observability.DefaultMetrics(),
+		diskChecker:  checkDiskHealth,
+		checkTimeout: 5 * time.Second,
 	}
 }
 
@@ -79,6 +86,10 @@ func (s *Server) Start() error {
 	}
 	addr := s.cfg.ToolServerAddr()
 	slog.Info("api server starting", "addr", addr)
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go s.refreshMetrics(ctx, metricsRefreshInterval)
 
 	return http.ListenAndServe(addr, s.Handler())
 }
@@ -770,8 +781,28 @@ func (s *Server) handleSubmitJob(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
-	health := s.buildHealth(r.Context())
+// refreshMetrics keeps the queue, dependency, and delivery numbers current until ctx
+// ends. It runs beside the requests, so that a slow database cannot hold up /metrics and
+// make the API look down to Prometheus.
+func (s *Server) refreshMetrics(ctx context.Context, every time.Duration) {
+	ticker := time.NewTicker(every)
+	defer ticker.Stop()
+	for {
+		health := s.checkHealth(ctx)
+		if health.Postgres != ComponentDown {
+			s.refreshDeliveryHITLPendingMetric()
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+		}
+	}
+}
+
+// checkHealth looks at the dependencies and updates the metrics to match.
+func (s *Server) checkHealth(ctx context.Context) healthResponse {
+	health := s.buildHealth(ctx)
 	s.metrics.ObserveDependencyLatency("postgres", "ping", string(health.Postgres), time.Duration(health.PostgresLatencyMS*float64(time.Millisecond)))
 	s.metrics.ObserveQueue(observability.QueueStats{
 		PendingDepth:        health.QueueDepth,
@@ -788,6 +819,11 @@ func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
 			s.metrics.RecordDependencyError("postgres", "ping", "down")
 		}
 	}
+	return health
+}
+
+func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
+	health := s.checkHealth(r.Context())
 	// Names of machines and free disk space are not for everyone who can reach the port.
 	if status, _ := s.authorize(r, apikey.Read); status != http.StatusOK {
 		s.writeJSON(w, map[string]any{"status": health.Status})
