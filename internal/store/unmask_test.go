@@ -53,7 +53,7 @@ func TestTokensCanBeLookedUpAndEachLookupIsRecorded(t *testing.T) {
 	for token := range want {
 		tokens = append(tokens, token)
 	}
-	got, err := st.LookUpTokens(context.Background(), "job-a", tokens)
+	got, err := st.LookUpTokens(context.Background(), "job-a", tokens, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -61,11 +61,11 @@ func TestTokensCanBeLookedUpAndEachLookupIsRecorded(t *testing.T) {
 		t.Errorf("expected %v\ngot %v", want, got)
 	}
 
-	other, err := st.LookUpTokens(context.Background(), "job-b", []string{m.Name("10.0.0.5")})
+	other, err := st.LookUpTokens(context.Background(), "job-b", []string{m.Name("10.0.0.5")}, "")
 	if err != nil || len(other) != 0 {
 		t.Errorf("a token must not resolve in another job, got %v err=%v", other, err)
 	}
-	if _, err := st.LookUpTokens(context.Background(), "missing", []string{unknown}); err == nil {
+	if _, err := st.LookUpTokens(context.Background(), "missing", []string{unknown}, ""); err == nil {
 		t.Error("an unknown job must be an error")
 	}
 
@@ -87,7 +87,7 @@ func TestLookupFailsWhenItCannotBeRecorded(t *testing.T) {
 	if err := st.db.Migrator().DropTable(&models.TokenLookup{}); err != nil {
 		t.Fatal(err)
 	}
-	if got, err := st.LookUpTokens(context.Background(), "job-a", []string{"ip-private-000000000000"}); err == nil {
+	if got, err := st.LookUpTokens(context.Background(), "job-a", []string{"ip-private-000000000000"}, ""); err == nil {
 		t.Errorf("expected an error, got %v", got)
 	}
 }

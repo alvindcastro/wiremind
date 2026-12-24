@@ -115,8 +115,8 @@ Three facts matter before `/mcp` shares the existing API server:
   that profile.
 - Never accept a token issued for another service or pass a client's token on to
   a downstream API. The specification forbids both.
-- Wiremind has no API authentication yet. API keys, JWT and roles are planned in
-  [PHASE9.md](PHASE9.md). Until then, an MCP server should stay on stdio.
+- Wiremind has API keys with permissions since 2026-12-24, but does not require them yet.
+  See [M6_PLAN.md](M6_PLAN.md). Until it does, an MCP server should stay on stdio.
 
 ### Trace context
 

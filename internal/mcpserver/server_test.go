@@ -18,13 +18,14 @@ import (
 
 	"wiremind/config"
 	"wiremind/internal/api"
+	"wiremind/internal/apikey"
 	"wiremind/internal/models"
 	"wiremind/internal/store"
 )
 
-func connect(t *testing.T, apiURL string) *mcp.ClientSession {
+func connect(t *testing.T, apiURL string, key ...string) *mcp.ClientSession {
 	t.Helper()
-	server, err := New(apiURL)
+	server, err := New(apiURL, strings.Join(key, ""))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -73,9 +74,16 @@ func TestInvestigationUsesOnlyTokens(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	apiServer := httptest.NewServer(api.NewServer(&config.Config{}, nil, st, nil).Handler())
+	key, err := st.CreateAPIKey("ai", []apikey.Permission{apikey.Masked}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	apiServer := httptest.NewServer(api.NewServer(&config.Config{APIKeysRequired: true}, nil, st, nil).Handler())
 	defer apiServer.Close()
-	session := connect(t, apiServer.URL+"/")
+	if text, failed := call(t, connect(t, apiServer.URL), "list_jobs", nil); !failed || !strings.Contains(text, "WIREMIND_API_KEY") {
+		t.Errorf("without a key: expected advice to set one, got %q", text)
+	}
+	session := connect(t, apiServer.URL+"/", key)
 
 	step := func(tool string, args map[string]any, out any) {
 		t.Helper()
@@ -222,7 +230,7 @@ func TestErrorsTellThePersonWhatToDo(t *testing.T) {
 		t.Errorf("expected the status, got %q", text)
 	}
 	for _, bad := range []string{"", "localhost:8765", "ftp://localhost", "http://"} {
-		if _, err := New(bad); err == nil {
+		if _, err := New(bad, ""); err == nil {
 			t.Errorf("%q must be rejected as an API address", bad)
 		}
 	}

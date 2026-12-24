@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -21,7 +22,8 @@ var mcpCmd = &cobra.Command{
 	Long: `Serve masked, read-only evidence to an MCP client such as Claude Code.
 
 The client starts this command itself. It needs a running Wiremind API, but no
-config file, database access, or API key.`,
+config file or database access. Set WIREMIND_API_KEY to a key that allows only "masked",
+so that nothing on this path can read a real address or name.`,
 	Args:         cobra.NoArgs,
 	SilenceUsage: true,
 	RunE:         runMCP,
@@ -37,7 +39,7 @@ func runMCP(cmd *cobra.Command, args []string) error {
 	// Stdout belongs to the protocol. A log line there would break the client.
 	observability.ConfigureDefaultLogger(os.Stderr, "json", "info")
 
-	server, err := mcpserver.New(flagAPIURL)
+	server, err := mcpserver.New(flagAPIURL, strings.TrimSpace(os.Getenv("WIREMIND_API_KEY")))
 	if err != nil {
 		return err
 	}

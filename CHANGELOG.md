@@ -2,6 +2,27 @@
 
 ## Unreleased
 
+### 2026-12-24 - API Keys (M6, Step 1)
+
+What:
+- `forensics keys` creates, lists, and revokes API keys. Each has a name, an expiry date, and any of five permissions: `masked`, `read`, `write`, `admin`, and `unmask`.
+- Keys are optional. `API_KEYS_REQUIRED=true` refuses requests without one. The UI cannot send a key yet, so it stops working with that setting.
+- `POST /api/v1/jobs/{id}/unmask` and `forensics unmask --api-url` look up tokens without database access. They always need a key with `unmask`.
+- The agents and `forensics mcp` send the key in `WIREMIND_API_KEY`.
+- Each request's log line names the key. Refused requests count in `wiremind_auth_failures_total`, so the existing alert now works.
+
+Where:
+- `internal/apikey`, `internal/api/auth.go`, `internal/store/apikeys.go`, `cmd/forensics/keys.go`, `docs/openapi.yaml`
+- New table `api_keys`, and a `key_name` column in `token_lookups`. Both are added at startup.
+
+Why:
+- The API had no login, so nobody else could use it safely, and an AI client could read raw evidence through it.
+
+How:
+- Every endpoint names its permission, in the code and in the contract. A test checks each one with no key, with every other permission, and with only its own.
+- On the 2024 exercise capture, a `masked` key read every endpoint it could. None of 402 real values appeared.
+- The database holds only a hash of each key.
+
 ### 2026-12-24 - Automatic Checks On GitHub
 
 What:

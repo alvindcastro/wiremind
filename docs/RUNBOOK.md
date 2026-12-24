@@ -221,8 +221,49 @@ ssh -L 8765:127.0.0.1:8765 user@wiremind-host
 ```
 
 `forensics serve` outside Docker follows the same rule. `TOOL_SERVER_HOST` or
-`tool_server_host` in `config/config.yaml` changes it, but the API has no login, so
-anyone who can connect can read all evidence.
+`tool_server_host` in `config/config.yaml` changes it, but unless keys
+are required, anyone who can connect can read all evidence.
+
+### API keys
+
+A key says who is calling and what they may do. Keys are optional for now: a request
+without one works as before, but a key that is sent always counts.
+
+```bash
+# In containers, replace ./forensics with one of these:
+#   docker compose exec forensics ./wiremind
+#   podman exec -it wiremind-forensics-1 ./wiremind
+./forensics keys create --name sam --allow read,write,unmask
+./forensics keys create --name claude --allow masked --expires 30d
+./forensics keys list
+./forensics keys revoke sam
+```
+
+| Permission | Allows |
+|---|---|
+| `masked` | Evidence with tokens in place of addresses and names, and MCP |
+| `read` | Raw evidence, jobs, and findings |
+| `write` | Submitting captures, saving findings, and delivery decisions |
+| `admin` | Changing threat lists and settings, and live capture |
+| `unmask` | Looking up a masked token |
+
+- None includes another. Give an AI client `masked` and nothing else.
+- The key is shown once. If it is lost, revoke it and create another.
+- Keys stop working after 90 days unless you pass `--expires`.
+- Send it as a header:
+
+```bash
+curl -H "Authorization: Bearer $KEY" http://localhost:8765/api/v1/jobs
+```
+
+The agents and `forensics mcp` read their key from `WIREMIND_API_KEY`. The agents need
+`read,write`. For containers, put it in `.env`.
+
+To refuse requests without a key, set `API_KEYS_REQUIRED=true` in `.env` and recreate the
+`forensics` container. **The UI cannot send a key yet, so it stops working.** These stay
+open: `/metrics`, `/docs`, `/openapi.yaml`, and `/health`, which then shows only `status`.
+
+The log line of each request has `key_name` and `key_id`, never the key.
 
 ### Which websites can use the API
 
@@ -761,12 +802,11 @@ curl -N http://localhost:8765/api/v1/jobs/<job_id>/stream
 curl -s http://localhost:8765/metrics | grep -E 'wiremind_sse_(disconnects_total|errors_total)'
 curl -s http://localhost:9091/api/v1/alerts | grep WiremindSSEErrors
 
-# Auth failure spike placeholder
-# Phase 9A auth is not implemented yet. The alert rule is loaded against the
-# reserved wiremind_auth_failures_total metric and cannot fire from live traffic.
-curl -s http://localhost:9091/api/v1/rules | grep WiremindAuthFailureSpike
-# After auth lands, issue invalid Bearer and X-API-Key requests against
-# /api/v1/*, confirm 401/403 audit logs, and verify the alert fires.
+# Auth failure spike
+# More than 20 refused requests in 5 minutes set off the alert.
+for i in $(seq 25); do curl -s -o /dev/null -H 'Authorization: Bearer wrong' http://localhost:8765/api/v1/jobs; done
+curl -s http://localhost:8765/metrics | grep wiremind_auth_failures_total
+curl -s http://localhost:9091/api/v1/alerts | grep WiremindAuthFailureSpike
 
 # Rate-limit spike placeholder
 # Phase 9A rate limiting is not implemented yet. The alert rule is loaded

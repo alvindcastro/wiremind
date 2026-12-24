@@ -83,20 +83,23 @@ type CORSConfig struct {
 }
 
 type Config struct {
-	OutputDir      string            `yaml:"output_dir"`
-	LogLevel       string            `yaml:"log_level"`
-	ToolServerHost string            `yaml:"tool_server_host"`
-	ToolServerPort int               `yaml:"tool_server_port"`
-	PCAP           PCAPConfig        `yaml:"pcap"`
-	GeoIP          GeoIPConfig       `yaml:"geoip"`
-	IOC            IOCConfig         `yaml:"ioc"`
-	ThreatIntel    ThreatIntelConfig `yaml:"threat_intel"`
-	Postgres       PostgresConfig    `yaml:"postgres"`
-	Redis          RedisConfig       `yaml:"redis"`
-	Sentry         SentryConfig      `yaml:"sentry"`
-	Tracing        TracingConfig     `yaml:"tracing"`
-	Profiling      ProfilingConfig   `yaml:"profiling"`
-	CORS           CORSConfig        `yaml:"cors"`
+	OutputDir      string `yaml:"output_dir"`
+	LogLevel       string `yaml:"log_level"`
+	ToolServerHost string `yaml:"tool_server_host"`
+	ToolServerPort int    `yaml:"tool_server_port"`
+	// APIKeysRequired refuses API requests that send no key. Until the UI can send one, it
+	// is off by default.
+	APIKeysRequired bool              `yaml:"api_keys_required"`
+	PCAP            PCAPConfig        `yaml:"pcap"`
+	GeoIP           GeoIPConfig       `yaml:"geoip"`
+	IOC             IOCConfig         `yaml:"ioc"`
+	ThreatIntel     ThreatIntelConfig `yaml:"threat_intel"`
+	Postgres        PostgresConfig    `yaml:"postgres"`
+	Redis           RedisConfig       `yaml:"redis"`
+	Sentry          SentryConfig      `yaml:"sentry"`
+	Tracing         TracingConfig     `yaml:"tracing"`
+	Profiling       ProfilingConfig   `yaml:"profiling"`
+	CORS            CORSConfig        `yaml:"cors"`
 }
 
 func Load(path string) (*Config, error) {
@@ -222,6 +225,11 @@ func applyEnvOverrides(cfg *Config) {
 	}
 	if v := os.Getenv("VIRUSTOTAL_API_KEY"); v != "" {
 		// keys are used directly from env in enrichment/threatintel.go
+	}
+	if v := os.Getenv("API_KEYS_REQUIRED"); v != "" {
+		// A typo must not leave the API open.
+		required, err := strconv.ParseBool(v)
+		cfg.APIKeysRequired = required || err != nil
 	}
 	if v := os.Getenv("CORS_ALLOWED_ORIGINS"); v != "" {
 		// Replaces the list from the file. Comma-separated, or "*" to allow every site.

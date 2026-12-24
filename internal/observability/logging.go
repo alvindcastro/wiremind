@@ -23,7 +23,7 @@ var (
 	unixFilePathPattern      = regexp.MustCompile(`(?:/[A-Za-z0-9._~@%+\-=]+)+\.[A-Za-z0-9]+`)
 	windowsFilePathPattern   = regexp.MustCompile(`[A-Za-z]:\\(?:[^\\\s:]+\\)*[^\\\s:]+\.[A-Za-z0-9]+`)
 	secretAssignmentPattern  = regexp.MustCompile(`(?i)(api[_-]?key|token|password|secret|dsn)=([^\s,;]+)`)
-	secretCredentialPattern  = regexp.MustCompile(`(?i)sk-(?:ant-)?[A-Za-z0-9_-]+`)
+	secretCredentialPattern  = regexp.MustCompile(`(?i)sk-(?:ant-)?[A-Za-z0-9_-]+|wm_[0-9a-f]{8}_[0-9a-f]+`)
 	redactablePathFieldNames = map[string]struct{}{
 		"file":        {},
 		"path":        {},

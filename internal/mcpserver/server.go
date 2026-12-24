@@ -86,14 +86,16 @@ type flowArgs struct {
 	FlowID string `json:"flow_id" jsonschema:"flow token, such as flow-5d41402abc4b"`
 }
 
-// New returns an MCP server that reads from the Wiremind API at apiURL.
-func New(apiURL string) (*mcp.Server, error) {
+// New returns an MCP server that reads from the Wiremind API at apiURL. The key may be
+// empty while the API does not require one.
+func New(apiURL, apiKey string) (*mcp.Server, error) {
 	u, err := url.Parse(apiURL)
 	if err != nil || u.Scheme != "http" && u.Scheme != "https" || u.Host == "" {
 		return nil, errors.New("the API address must look like http://127.0.0.1:8765")
 	}
 	c := &client{
 		base: strings.TrimRight(apiURL, "/"),
+		key:  apiKey,
 		http: &http.Client{
 			Timeout: requestTimeout,
 			// A redirect could lead to an endpoint with raw evidence.
@@ -187,6 +189,7 @@ func (q query) page(p pageArgs) query {
 
 type client struct {
 	base string
+	key  string
 	http *http.Client
 }
 
@@ -208,6 +211,9 @@ func (c *client) get(ctx context.Context, q query, segments ...string) (string, 
 	if err != nil {
 		return "", err
 	}
+	if c.key != "" {
+		req.Header.Set("Authorization", "Bearer "+c.key)
+	}
 	resp, err := c.http.Do(req)
 	if err != nil {
 		if ctx.Err() != nil {
@@ -220,6 +226,9 @@ func (c *client) get(ctx context.Context, q query, segments ...string) (string, 
 	body, err := io.ReadAll(io.LimitReader(resp.Body, maxResponseBytes+1))
 	if err != nil {
 		return "", fmt.Errorf("the Wiremind API stopped answering: %w", err)
+	}
+	if resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden {
+		return "", fmt.Errorf("the Wiremind API refused the key (%d). Ask the person you work with to set WIREMIND_API_KEY for this MCP server to a working key that allows \"masked\"", resp.StatusCode)
 	}
 	if resp.StatusCode != http.StatusOK {
 		message := strings.TrimSpace(string(body[:min(len(body), 300)]))

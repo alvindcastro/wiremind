@@ -18,6 +18,7 @@ This is the short contributor guide for day-to-day Wiremind work. Use it with
 | `internal/api` | Go API | REST handlers, middleware, health, metrics, OpenAPI serving, and pprof gates. |
 | `internal/mcpserver` | Go MCP | Tools for MCP clients. Reads only the masked endpoints. See [MCP_SERVER.md](MCP_SERVER.md). |
 | `internal/masking` | Go privacy | Turns evidence into records that may be sent to a cloud model. See [MASKING.md](MASKING.md). |
+| `internal/apikey` | Go security | Key format and permissions. A new endpoint goes in `Server.apiRoutes` with a permission, and in `openapi.yaml` with the same `x-permission`. |
 | `internal/observability` | Go observability | Metrics, logging, Sentry, and OpenTelemetry helpers. |
 | `python/src/wiremind` | Python AI | API client, LangGraph agents, RAG helpers, tools, correlation, and reports. |
 | `python/tests` | Python tests | Pytest coverage with fake clients/providers and `respx` HTTP mocks. |

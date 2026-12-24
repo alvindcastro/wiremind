@@ -1,3 +1,5 @@
+import os
+
 import httpx
 from typing import List, Dict, Any, Optional
 from wiremind import tracing
@@ -13,6 +15,10 @@ class WiremindClient:
     def __init__(self, base_url: str = "http://localhost:8765"):
         self.base_url = f"{base_url.rstrip('/')}/api/v1"
         self.client = httpx.AsyncClient(timeout=30.0)
+        # Sentry removes variables called "api_key" from crash reports.
+        api_key = os.environ.get("WIREMIND_API_KEY", "").strip()
+        if api_key:
+            self.client.headers["Authorization"] = f"Bearer {api_key}"
 
     async def close(self):
         await self.client.aclose()

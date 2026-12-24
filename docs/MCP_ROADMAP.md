@@ -19,7 +19,7 @@ The Python agents become MCP clients only once a model chooses their tools.
 | M4 | Findings are stored and readable through the API | Done 2026-12-24 |
 | Masking | Evidence is masked before a cloud model sees it | Done 2026-12-24 |
 | M5 | `forensics mcp` over stdio, read-only | Done 2026-12-24 |
-| M6 | API keys, then `/mcp` over HTTP | Not started. Needed before a second person uses the server. |
+| M6 | API keys, then `/mcp` over HTTP | [Plan](M6_PLAN.md) approved, step 1 done. Paused before step 2. Needed before a second person uses the server. |
 | M7 | Write tools and MCP clients | Not started |
 
 **Decided 2026-12-24:** one person uses Wiremind at first, so M5 comes before the
@@ -33,7 +33,7 @@ phase is in [CHANGELOG.md](../CHANGELOG.md).
 - [x] Go 1.26 in `go.mod`; Docker builds with Go 1.27. The MCP Go SDK needs 1.25+.
 - [x] Go dependencies updated, including OpenTelemetry, Sentry, Prometheus, and Redis.
 - [x] Python moved to LangGraph 1.x. Unused `langchain`, `fastapi`, and `uvicorn` removed.
-- [ ] Docker images rebuilt and smoke-tested. Docker was not available where this was done.
+- [x] Images rebuilt and smoke-tested on 2026-12-24 with Podman. Docker itself was not tested.
 
 ## M1 - Job Scoping
 
@@ -80,9 +80,9 @@ model. How it works and how to extend it: [MASKING.md](MASKING.md).
 - [x] The API serves masked records, so an analyst's machine and the MCP process
       never hold the key or, for MCP calls, the raw evidence.
 - [x] People can turn a token back into its real value with `forensics unmask`. It needs
-      a terminal and database access, and each lookup is recorded. It is never an MCP
-      tool or API endpoint, because a model could then undo the masking.
-- [ ] Unmasking has its own permission per person. This needs the accounts from M6.
+      a terminal, and each lookup is recorded. It is never an MCP tool, because a model
+      could then undo the masking.
+- [x] Unmasking has its own permission, `unmask`, given to a key (M6, step 1).
 
 What the model still sees: ports, protocols, sizes, times (UTC), countries, public
 top-level domains, known HTTP clients, and threat verdicts. It can't see that a
@@ -118,13 +118,17 @@ human decision).
 
 ## M6 - Authentication And HTTP
 
-- [ ] API keys with read and admin scopes (Phase 9A in [PHASE9.md](PHASE9.md)), one
-      per person, plus a separate permission to unmask.
+The plan is in [M6_PLAN.md](M6_PLAN.md).
+
+- [x] API keys, one per person or program, with five permissions. Optional for now.
+- [ ] Default passwords gone from Postgres, Redis, and Grafana.
+- [ ] The UI sends a key.
+- [ ] Keys required by default.
 - [ ] Stateless Streamable HTTP at `/mcp`, with `Origin` validation.
+- [ ] `POST /api/v1/jobs` accepts only paths inside allowed folders (moved from M7).
 - [ ] Trace context from MCP `_meta` joined to the existing OpenTelemetry spans.
 
 ## M7 - Write Tools And MCP Clients
 
-- [ ] `POST /api/v1/jobs` accepts only paths inside allowed folders.
 - [ ] `submit_pcap`, admin scope only.
 - [ ] MCP clients in the Python agents, once a model chooses the tools.

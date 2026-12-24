@@ -44,7 +44,7 @@ func TestImageListensForOtherContainers(t *testing.T) {
 }
 
 // Compose reads .env, but a container sees only the variables listed for it.
-func TestComposePassesTheAllowedWebsitesToTheAPI(t *testing.T) {
+func TestComposePassesSettingsToTheContainers(t *testing.T) {
 	var compose struct {
 		Services map[string]struct {
 			Environment []string `yaml:"environment"`
@@ -53,9 +53,15 @@ func TestComposePassesTheAllowedWebsitesToTheAPI(t *testing.T) {
 	if err := yaml.Unmarshal(readFile(t, filepath.Join("..", "docker-compose.yaml")), &compose); err != nil {
 		t.Fatal(err)
 	}
-	// Empty when not set, so the API keeps the list from its config file.
-	const want = "CORS_ALLOWED_ORIGINS=${CORS_ALLOWED_ORIGINS:-}"
-	if !slices.Contains(compose.Services["forensics"].Environment, want) {
-		t.Fatalf("expected the forensics service to set %s", want)
+	// Empty when not set, so the program keeps its default.
+	for service, names := range map[string][]string{
+		"forensics": {"CORS_ALLOWED_ORIGINS", "API_KEYS_REQUIRED"},
+		"agents":    {"WIREMIND_API_KEY"},
+	} {
+		for _, name := range names {
+			if want := name + "=${" + name + ":-}"; !slices.Contains(compose.Services[service].Environment, want) {
+				t.Errorf("expected the %s service to set %s", service, want)
+			}
+		}
 	}
 }

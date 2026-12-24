@@ -44,8 +44,11 @@ and docs together.
 - Evidence stored before 2026-12-24 has an empty `job_id`.
 - The `masking_keys` table holds the key behind masked tokens. Replacing it
   changes every token issued before, so keep it with database backups.
-- `token_lookups` records which masked tokens were looked up, by job and time. It holds
-  neither the real value nor who asked, because there are no accounts yet.
+- `token_lookups` records which masked tokens were looked up, by job, time, and key name. It
+  never holds the real value. The key name is empty for a lookup made with database access.
+- An API key that is sent always counts, even while keys are optional. So a `masked` key
+  gets `403` on raw evidence that a request without any key can still read.
+- `API_KEYS_REQUIRED` treats a typo as `true`, so that a mistake never opens the API.
 - GORM migration uses an advisory lock to avoid API/worker migration races.
 - FK constraints are disabled during migration because an earlier GORM relation
   direction produced blocking constraints.

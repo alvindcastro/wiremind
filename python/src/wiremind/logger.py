@@ -34,7 +34,7 @@ SECRET_FIELDS = {"api_key", "token", "password", "secret", "dsn", "payload", "ev
 _UNIX_FILE_PATH = re.compile(r"(?:/[A-Za-z0-9._~@%+\-=]+)+\.[A-Za-z0-9]+")
 _WINDOWS_FILE_PATH = re.compile(r"[A-Za-z]:\\(?:[^\\\s:]+\\)*[^\\\s:]+\.[A-Za-z0-9]+")
 _SECRET_ASSIGNMENT = re.compile(r"(?i)(api[_-]?key|token|password|secret|dsn)=([^\s,;]+)")
-_SECRET_TOKEN = re.compile(r"(?i)sk-(?:ant-)?[A-Za-z0-9_-]+")
+_SECRET_TOKEN = re.compile(r"(?i)sk-(?:ant-)?[A-Za-z0-9_-]+|wm_[0-9a-f]{8}_[0-9a-f]+")
 
 
 def redact_path(path: str) -> str:

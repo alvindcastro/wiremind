@@ -21,14 +21,15 @@ back into real values needs its own permission here.
   - Issue tokens via `POST /api/v1/auth/token` (username + password)
   - Store hashed credentials in Postgres (`users` table)
   - Skip auth on `/health`, `/metrics`, `/openapi.yaml`, `/docs`
-- [ ] **API key support** — alternative to JWT for machine clients (`X-API-Key` header)
-  - Keys stored in Postgres with optional expiry and scope
-  - `POST /api/v1/config/apikeys`, `DELETE /api/v1/config/apikeys/{id}`
+- [x] **API key support** — done 2026-12-24 for people and programs, sent as `Authorization: Bearer <key>`
+  - Hashes stored in Postgres, with expiry and five permissions. See [RUNBOOK.md](RUNBOOK.md#api-keys)
+  - Created with `forensics keys`. No endpoint creates keys, on purpose
+  - Not required by default yet. See [M6_PLAN.md](M6_PLAN.md)
 - [ ] **Rate limiting** — per-IP (or per-key) token-bucket limiter
   - Default: 60 req/min per IP, 300 req/min per API key
   - Return `429 Too Many Requests` with `Retry-After` header
-- [ ] **RBAC** — two roles: `read` (GET only) and `admin` (all methods + config + capture)
-- [ ] **Audit logging** — structured log line for every authenticated API call: `user`, `method`, `endpoint`, `status`, `latency`
+- [x] **RBAC** — replaced by the permissions on each key
+- [x] **Audit logging** — each request's log line has `key_name`, `key_id`, `method`, `route`, `status`, and `latency_ms`
 - [ ] **Secret management (Vault)** — replace plaintext DB/API credentials in `config.yaml` with Vault dynamic secrets
   - Agent-based sidecar or `VAULT_ADDR` + `VAULT_TOKEN` env injection
   - Postgres dynamic credentials (short TTL leases)

@@ -23,3 +23,21 @@ func TestCORSVariableReplacesTheConfigFile(t *testing.T) {
 		t.Fatalf("expected %v, got %v", want, cfg.CORS.AllowedOrigins)
 	}
 }
+
+func TestAPIKeysRequiredVariable(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.yaml")
+	if err := os.WriteFile(path, []byte("log_level: info\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	// Anything but a clear "no" turns the check on. A typo must not leave the API open.
+	for value, want := range map[string]bool{"": false, "false": false, "0": false, "true": true, "1": true, "yes": true, "ture": true} {
+		t.Setenv("API_KEYS_REQUIRED", value)
+		cfg, err := Load(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if cfg.APIKeysRequired != want {
+			t.Errorf("%q: expected %v", value, want)
+		}
+	}
+}

@@ -157,10 +157,11 @@ curl http://localhost:8765/api/v1/stats       # summary statistics
 
 Add `?job_id=<job_id>` to see one capture. Without it, results cover every stored job.
 
-> **Security:** the API has no login and the databases use default passwords, so
-> every port is open to this machine only. Don't change that until authentication
-> exists ([M6](docs/MCP_ROADMAP.md)). The API also refuses requests from websites
-> other than the Wiremind UI.
+> **Security:** the API asks for a key only if you
+> [turn that on](docs/RUNBOOK.md#api-keys), and the databases use default passwords. So
+> every port is open to this machine only. Don't change that until
+> [M6](docs/M6_PLAN.md) is done. The API also refuses requests from websites other than
+> the Wiremind UI.
 
 **API docs:**
 ```bash
@@ -219,13 +220,14 @@ addresses and names are replaced with tokens before they leave your machine:
 
 ```bash
 go build ./cmd/forensics
-claude mcp add wiremind -- "$PWD/forensics" mcp
+docker compose exec forensics ./wiremind keys create --name claude --allow masked
+claude mcp add wiremind -e WIREMIND_API_KEY=<key> -- "$PWD/forensics" mcp
 ```
 
 When Claude mentions a token, look it up yourself in a separate terminal:
 
 ```bash
-./forensics unmask --job <job_id> ip-private-12928bea6ece
+docker compose exec forensics ./wiremind unmask --job <job_id> ip-private-12928bea6ece
 ```
 
 Claude Code also has a shell that can read raw evidence. Read

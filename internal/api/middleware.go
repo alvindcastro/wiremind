@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"log/slog"
 	"net/http"
 	"time"
@@ -38,6 +39,8 @@ func accessLogMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		start := time.Now()
 		rw := &responseWriter{ResponseWriter: w, status: http.StatusOK}
+		by := &caller{}
+		r = r.WithContext(context.WithValue(r.Context(), callerContextKey{}, by))
 
 		next.ServeHTTP(rw, r)
 
@@ -50,6 +53,9 @@ func accessLogMiddleware(next http.Handler) http.Handler {
 			"status", rw.status,
 			"latency_ms", float64(time.Since(start).Microseconds()) / 1000,
 			"stage", "api",
+		}
+		if by.keyName != "" {
+			attrs = append(attrs, "key_name", by.keyName, "key_id", by.keyID)
 		}
 		if rw.status >= http.StatusInternalServerError {
 			attrs = append(attrs, "error_class", "http_5xx")
