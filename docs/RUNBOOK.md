@@ -184,7 +184,7 @@ This starts 15 services. First build takes ~3-5 minutes. Subsequent starts are f
 | `jaeger` | 16686 | Distributed tracing UI (v2) |
 | `pyroscope` | 4040 | Profiling backend |
 | `cadvisor` | 8080 | Container CPU/memory metrics |
-| `chromadb` | 8000 | Vector store for AI agent memory |
+| `chromadb` | 8000 | Vector store for AI agent memory (not used yet) |
 | `loki` | 3100 | Log aggregation |
 | `promtail` | — | Docker stdout log shipper |
 | `n8n` | 5678 | Workflow automation |

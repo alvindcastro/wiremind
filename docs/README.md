@@ -20,6 +20,7 @@ system.
 | Need | Document |
 |---|---|
 | Package boundaries and data flow | [ARCHITECTURE.md](ARCHITECTURE.md) |
+| Diagrams of all of it | [DIAGRAMS.md](DIAGRAMS.md) |
 | API roadmap and endpoint intent | [API_PLAN.md](API_PLAN.md) |
 | API contract | [openapi.yaml](openapi.yaml) |
 | UI/backend integration | [UI_PLAN_WS.md](UI_PLAN_WS.md) and [UI_INTEGRATION_TESTING.md](UI_INTEGRATION_TESTING.md) |

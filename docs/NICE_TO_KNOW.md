@@ -38,7 +38,7 @@ and docs together.
 
 ## Persistence Facts
 
-- Postgres is the audit store; Redis is job queue state; ChromaDB is AI memory.
+- Postgres is the audit store; Redis is job queue state; ChromaDB is meant for AI memory, but nothing uses it yet. The RAG helper in `python/src/wiremind/knowledge` matches keywords in memory, and `wiremind.main` does not start it.
 - `flow_id` is not unique across captures. Join flows and events on `job_id` plus
   `flow_id`.
 - Evidence stored before 2026-12-24 has an empty `job_id`.
