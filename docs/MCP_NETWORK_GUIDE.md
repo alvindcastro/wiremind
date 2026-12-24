@@ -96,13 +96,14 @@ at `127.0.0.1`. The specification therefore requires HTTP servers to validate
 the `Origin` header and answer `403` when it is invalid. Local servers should
 bind to `127.0.0.1` only.
 
-Three current defaults matter before `/mcp` shares the existing API server:
+Three facts matter before `/mcp` shares the existing API server:
 
-- `config/config.yaml` allows every CORS origin (`"*"`).
+- Since 2026-12-24, `corsMiddleware` answers `403` to unknown origins and to public
+  host names. `/mcp` must sit behind it, and `"*"` must not be used with `/mcp`.
 - Since 2026-12-24, the API and every Compose port are open to the local machine
   only. An HTTP MCP endpoint must keep that default until it has authentication.
 - The Go SDK's built-in guard only covers requests that arrive on a loopback
-  address. Inside a container they don't, so we need our own `Origin` check.
+  address. Inside a container they don't, so our own check has to cover them.
 
 ### TLS and authorization
 

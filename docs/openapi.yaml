@@ -1,7 +1,12 @@
 openapi: 3.0.3
 info:
   title: Wiremind API
-  description: API for retrieving enriched network forensics results and managing processing jobs.
+  description: |
+    API for retrieving enriched network forensics results and managing processing jobs.
+
+    Any endpoint answers `403` with a plain-text message when a browser sends an
+    `Origin` that is not in `cors.allowed_origins`, or when the `Host` is a public
+    name that is not in that list. Clients that send no `Origin` are not affected.
   version: 1.0.0
 servers:
   - url: /api/v1

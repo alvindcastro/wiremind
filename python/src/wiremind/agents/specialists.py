@@ -1,4 +1,5 @@
 from typing import Dict, Any, List, Optional
+from wiremind.agents.dns_names import classify_name
 from wiremind.client import WiremindClient
 from wiremind.state import ForensicsState
 from wiremind.knowledge.consultant import SecurityConsultant
@@ -21,6 +22,12 @@ def _seen_in_flow(enriched: Dict[str, Any]) -> Dict[str, Any]:
     return {"flow_id": enriched.get("flow_id"), "timestamp": flow.get("start_time")}
 
 
+_SUSPICIOUS_NAMES = {
+    "generated": {"type": "DNS_DGA_SUSPICION", "confidence": 0.7, "details": "Domain name looks randomly generated"},
+    "encoded": {"type": "DNS_TUNNEL_SUSPICION", "confidence": 0.6, "details": "Subdomain looks like encoded data"},
+}
+
+
 class DNSAgent:
     def __init__(self, client: WiremindClient, consultant: Optional[SecurityConsultant] = None):
         self.client = client
@@ -37,6 +44,7 @@ class DNSAgent:
             dns_logs = await self.client.get_dns(job_id=state.get("job_id"))
             recorder.observation("dns_records_loaded", {"count": len(dns_logs)})
             findings = []
+            reported = set()
 
             # API returns EnrichedDNSEvent: {"event": {"questions": [{"name": ...}], "rcode": ..., ...}, ...}
             for log in dns_logs:
@@ -47,20 +55,20 @@ class DNSAgent:
                 for q in questions:
                     query = q.get("name", "")
 
-                    # Basic DGA detection
-                    if len(query) > 30 and "." in query:
+                    # A lookup and its response repeat the same name.
+                    kind = None if query.lower() in reported else classify_name(query)
+                    if kind:
+                        reported.add(query.lower())
                         finding = {
                             "agent": "DNSAgent",
                             **_seen_in(event),
-                            "type": "DNS_DGA_SUSPICION",
                             "query": query,
-                            "confidence": 0.7,
                             "severity": "HIGH",
-                            "description": f"Long query string detected: {query}",
-                            "details": "Long query string detected"
+                            **_SUSPICIOUS_NAMES[kind],
                         }
+                        finding["description"] = f"{finding['details']}: {query}"
                         if self.consultant:
-                            finding["mitre_context"] = self.consultant.search_mitre("DNS tunneling " + query, k=1)
+                            finding["mitre_context"] = self.consultant.search_mitre(f"{finding['details']} {query}", k=1)
                         findings.append(finding)
 
                 # Check for NXDOMAIN

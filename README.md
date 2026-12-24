@@ -32,7 +32,7 @@ PCAP / live capture / pipe
                  ▼
   ┌─────────────────────────────────────────┐
   │  AI Agent Orchestra  (LangGraph/Python) │
-  │  ├── DNSAgent      DGA · NXDOMAIN       │
+  │  ├── DNSAgent      random names·NXDOMAIN│
   │  ├── TLSAgent      weak ciphers · IOC   │
   │  ├── HTTPAgent     CLI agents · IOC     │
   │  ├── LateralAgent  SMB/RPC pivots       │
@@ -57,7 +57,7 @@ PCAP / live capture / pipe
 | TLS handshakes | 65 |
 | HTTP events | 4 |
 | ICMP events | 3 |
-| AI findings generated | **54** |
+| AI findings generated | **14** |
 | Analysis time (agents) | ~124 ms |
 
 ---
@@ -158,7 +158,8 @@ Add `?job_id=<job_id>` to see one capture. Without it, results cover every store
 
 > **Security:** the API has no login and the databases use default passwords, so
 > every port is open to this machine only. Don't change that until authentication
-> exists ([M6](docs/MCP_ROADMAP.md)).
+> exists ([M6](docs/MCP_ROADMAP.md)). The API also refuses requests from websites
+> other than the Wiremind UI.
 
 **API docs:**
 ```bash
@@ -189,7 +190,8 @@ See [RUNBOOK.md](docs/RUNBOOK.md) for the full step-by-step guide including data
 Each specialist agent is a LangGraph node that fetches its data slice from the Go REST API, applies heuristic and IOC-based detection, then emits structured findings. The orchestrator runs all five agents in sequence, collects findings, runs correlation, and generates a final report.
 
 ```
-DNS agent    →  DGA detection (long subdomain heuristic)
+DNS agent    →  Randomly generated domains (DGA)
+                Encoded data in subdomains (tunneling)
                 Failed lookups (NXDOMAIN)
 
 TLS agent    →  Weak cipher suites (RC4)

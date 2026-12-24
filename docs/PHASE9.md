@@ -16,7 +16,7 @@ back into real values needs its own permission here.
 
 ### Tasks
 
-- [x] **CORS middleware** — configurable `allowed_origins` in `config.yaml` + `CORS_ALLOWED_ORIGINS` env var; handles OPTIONS preflight (`internal/api/server.go`)
+- [x] **CORS middleware** — configurable `allowed_origins` in `config.yaml` + `CORS_ALLOWED_ORIGINS` env var; handles OPTIONS preflight (`internal/api/server.go`). Since 2026-12-24, only the UI is allowed by default and other sites get `403`
 - [ ] **JWT authentication** — Bearer token validation on all `/api/v1/*` endpoints
   - Issue tokens via `POST /api/v1/auth/token` (username + password)
   - Store hashed credentials in Postgres (`users` table)
@@ -138,7 +138,7 @@ Goal: browser UI for submitting jobs, viewing findings, and managing IOCs.
 - **Routing**: React Router v6
 - **Charts**: Recharts; **Graph**: Cytoscape.js
 - **Repo**: separate `wiremind-ui` — can open alongside `wiremind` in WebStorm workspace
-- **CORS**: ✅ already configured in Go server; add `http://localhost:5173` to `CORS_ALLOWED_ORIGINS`
+- **CORS**: ✅ already configured in Go server; ports 3001 and 5173 are allowed by default
 
 ---
 

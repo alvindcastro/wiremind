@@ -119,10 +119,12 @@ go test ./...
 5. Put each address or name in its own field (`src_ip`, `dest_ip`, `query`, `sni`,
    `host`, `user_agent`), not only in the description. Masked output drops the
    description.
-6. Use an identifier for `type`, such as `DNS_NXDOMAIN`. The API rejects free text.
+6. Test the rule on ordinary traffic too, not only on bad examples. The first DNS name
+   rule raised 40 false alarms on one normal capture.
+7. Use an identifier for `type`, such as `DNS_NXDOMAIN`. The API rejects free text.
    A new evidence field also needs `internal/models/finding.go`, `openapi.yaml`, and
    `internal/masking`; the API ignores fields it doesn't know.
-7. Run:
+8. Run:
 
 ```bash
 cd python

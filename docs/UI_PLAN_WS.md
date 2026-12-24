@@ -143,11 +143,12 @@ Regenerate its types from `docs/openapi.yaml`.
 > Configurable via `config.yaml` `cors.allowed_origins` or `CORS_ALLOWED_ORIGINS` env var.
 > No code changes needed before starting UI work.
 
-The middleware wraps the mux and handles OPTIONS preflight. To allow the Vite dev server,
-add `http://localhost:5173` to `CORS_ALLOWED_ORIGINS` in your `.env`:
+The middleware wraps the mux and handles OPTIONS preflight. The Docker UI (3001) and the
+Vite dev server (5173) are allowed by default. Other sites get `403`. To use another
+address, set the full list in your `.env`, because it replaces the default:
 
 ```
-CORS_ALLOWED_ORIGINS=http://localhost:5173,http://localhost:3001
+CORS_ALLOWED_ORIGINS=http://localhost:5174,http://localhost:3001
 ```
 
 ---
@@ -163,7 +164,7 @@ CORS_ALLOWED_ORIGINS=http://localhost:5173,http://localhost:3001
 - [x] **U1.4** Run codegen; commit `src/api/schema.d.ts`
 - [x] **U1.5** Write `src/api/client.ts` — `createClient<paths>` with base URL from `VITE_API_URL` env var
 - [x] **U1.6** Configure Vite dev proxy: `/api → http://localhost:8765`, `/openapi.yaml → http://localhost:8765`
-- [x] **U1.7** ~~Add CORS middleware to Go server~~ — already done in `internal/api/server.go`; add `http://localhost:5173` to `CORS_ALLOWED_ORIGINS` in `.env`
+- [x] **U1.7** ~~Add CORS middleware to Go server~~ — already done in `internal/api/server.go`; `http://localhost:5173` is allowed by default
 - [x] **U1.8** Install React Router v6; create Shell layout (sidebar + header + `<Outlet />`)
 - [x] **U1.9** Add placeholder routes for all 10 pages; confirm navigation works
 - [x] **U1.10** Add TanStack Query `QueryClientProvider` to `App.tsx`
@@ -257,7 +258,8 @@ Browser → nginx :3001
 ```
 
 nginx proxies `/api` internally — the browser sees one origin, so no CORS headers
-are needed in production. Dev workflow (`npm run dev` + Vite proxy) is unchanged.
+are needed in production. The UI's address must still be in the allowed list, because
+browsers send `Origin` with every POST and nginx drops the port from `Host`. Dev workflow (`npm run dev` + Vite proxy) is unchanged.
 
 #### Repo layout
 ```

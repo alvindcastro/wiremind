@@ -83,6 +83,7 @@ REDIS_DB=0
 # --- Go API server ---
 TOOL_SERVER_PORT=8765
 # TOOL_SERVER_HOST=127.0.0.1   # default outside Docker; the image sets 0.0.0.0
+# CORS_ALLOWED_ORIGINS=http://localhost:3001,http://localhost:5173   # replaces the list in config.yaml
 
 # --- GeoIP paths inside container (default — no change needed) ---
 MAXMIND_DB_PATH=/root/data/GeoLite2-City.mmdb
@@ -220,6 +221,21 @@ ssh -L 8765:127.0.0.1:8765 user@wiremind-host
 `forensics serve` outside Docker follows the same rule. `TOOL_SERVER_HOST` or
 `tool_server_host` in `config/config.yaml` changes it, but the API has no login, so
 anyone who can connect can read all evidence.
+
+### Which websites can use the API
+
+A web page open in your browser can send requests to your own machine. The API
+answers `403` unless the page is the Wiremind UI, on port 3001 (Docker) or 5173
+(development). Command line tools are not affected.
+
+To serve the UI from another address, list every address you need. The variable
+replaces the list in `config/config.yaml`:
+
+```bash
+CORS_ALLOWED_ORIGINS=http://localhost:3001,http://localhost:5174
+```
+
+`*` turns the check off and lets any website read your evidence.
 
 ## 4a. Managing individual services
 
@@ -949,8 +965,8 @@ curl http://localhost:8765/health
 **agents — analysis running and producing findings:**
 ```json
 {"api_url": "http://forensics:8765", "event": "starting_ai_analysis", "level": "info"}
-{"findings_count": 54, "event": "analysis_complete", "level": "info"}
-{"severity": "HIGH", "agent": "DNSAgent", "description": "Long query string detected: _ldap._tcp...", "event": "finding_detected", "level": "info"}
+{"findings_count": 14, "event": "analysis_complete", "level": "info"}
+{"severity": "MEDIUM", "agent": "DNSAgent", "description": "Query resulted in NXDOMAIN: wpad...", "event": "finding_detected", "level": "info"}
 {"severity": "CRITICAL", "agent": "TLSAgent", "description": "SNI matched threat intel: ...", "event": "finding_detected", "level": "info"}
 ```
 

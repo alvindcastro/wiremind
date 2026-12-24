@@ -6,8 +6,12 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net"
 	"net/http"
+	"net/url"
+	"slices"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -106,18 +110,29 @@ func (s *Server) routes() http.Handler {
 	return correlationMiddleware(accessLogMiddleware(recoveryMiddleware(mux)))
 }
 
-// corsMiddleware handles Cross-Origin Resource Sharing headers and OPTIONS preflight.
-// allowedOrigins may contain "*" (wildcard) or explicit origins like "http://localhost:3000".
-// If the slice is empty, it defaults to allowing all origins.
+// corsMiddleware refuses browser requests from sites other than the allowed ones.
+//
+// Leaving out the CORS headers is not enough. A browser still sends another site's
+// POST and only hides the reply, and a site that points its own name at 127.0.0.1
+// needs no CORS at all. Tools such as curl and the Python agents send no Origin and
+// are not affected.
 func corsMiddleware(allowedOrigins []string) func(http.Handler) http.Handler {
+	allowAll := slices.Contains(allowedOrigins, "*")
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			origin := r.Header.Get("Origin")
+			listed := slices.Contains(allowedOrigins, origin)
 
 			switch {
-			case len(allowedOrigins) == 0 || allowedOrigins[0] == "*":
+			case allowAll:
 				w.Header().Set("Access-Control-Allow-Origin", "*")
-			case origin != "" && originAllowed(origin, allowedOrigins):
+			case !hostAllowed(r.Host, allowedOrigins):
+				http.Error(w, "host not allowed", http.StatusForbidden)
+				return
+			case origin != "" && !listed && !sameOrigin(origin, r.Host):
+				http.Error(w, "origin not allowed", http.StatusForbidden)
+				return
+			case listed:
 				w.Header().Set("Access-Control-Allow-Origin", origin)
 				w.Header().Add("Vary", "Origin")
 			}
@@ -136,13 +151,27 @@ func corsMiddleware(allowedOrigins []string) func(http.Handler) http.Handler {
 	}
 }
 
-func originAllowed(origin string, allowed []string) bool {
-	for _, o := range allowed {
-		if o == "*" || o == origin {
-			return true
-		}
+// hostAllowed accepts names that a public website cannot have: addresses, single
+// words such as "localhost" or a container name, and Docker's ".internal" names. The
+// hosts of allowed origins are accepted too.
+func hostAllowed(hostport string, allowedOrigins []string) bool {
+	host := hostport
+	if h, _, err := net.SplitHostPort(hostport); err == nil {
+		host = h
 	}
-	return false
+	host = strings.ToLower(strings.TrimSuffix(host, "."))
+	if !strings.Contains(host, ".") || strings.HasSuffix(host, ".internal") || net.ParseIP(host) != nil {
+		return true
+	}
+	return slices.ContainsFunc(allowedOrigins, func(origin string) bool {
+		u, err := url.Parse(origin)
+		return err == nil && strings.EqualFold(u.Hostname(), host)
+	})
+}
+
+func sameOrigin(origin, host string) bool {
+	u, err := url.Parse(origin)
+	return err == nil && u.Host != "" && strings.EqualFold(u.Host, host)
 }
 
 func (s *Server) instrument(endpoint string, handler http.HandlerFunc) http.HandlerFunc {

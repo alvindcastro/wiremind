@@ -17,6 +17,7 @@ This phase focuses on the integration of Large Language Models (LLMs) and LangGr
 #### 🕵️ Phase 3.2: Specialist Agents (The "Expert Council")
 - [x] **Step 4: DNS Specialist Agent**
   - Focus: DGA detection, Tunneling, and NXDOMAIN spikes.
+  - Since 2026-12-24, DGA and tunneling are judged by how random a name looks, not by its length.
   - Tools: GeoIP lookup, WHOIS enrichment, passive DNS history.
 - [x] **Step 5: TLS/HTTP Specialist Agent**
   - Focus: JA3/JA4 fingerprinting, SNI mismatches, and unusual User-Agents.

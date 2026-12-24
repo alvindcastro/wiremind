@@ -8,7 +8,7 @@ Code changes still require the test-first policy in [TDD_RULES.md](TDD_RULES.md)
 | Priority | Area | Smell | Next step |
 |---|---|---|---|
 | P0 | `internal/queue/redis.go` | Queue uses list pop semantics without durable ack/retry/dead-letter transitions. Worker crashes after pop can lose jobs. | Future TDD task for durable queue semantics and worker reliability. |
-| P1 | `python/src/wiremind/agents/specialists.py` | The DGA rule flags any DNS name over 30 characters. In the 2024 exercise capture all 40 hits were Active Directory or Microsoft names. | Add failing tests with normal AD and CDN names, then score randomness instead of length. |
+| P2 | `python/src/wiremind/agents/dns_names.py` | The random-name rule misses names under 12 characters and names built from real words, and flags about 0.4% of popular domains. It has not been tried on a capture of real malware. | Test it on a labelled malware capture, and add a list of known-good domains if false alarms show up. |
 | P1 | `python/src/wiremind/agents/specialists.py` | No agent reports a DNS lookup of a known-bad domain. `/threats` does list the flow. | Add a failing test with `domain_threats`, then a `DNS_MALICIOUS_DOMAIN` finding. |
 | P2 | `python/src/wiremind/agents/correlation.py` | Every step of the attack chain is linked to the next, related or not. | Link steps that share a host or flow, behind failing tests. |
 | P2 | `docker-compose.yaml` | Postgres and Grafana use a default password, and Redis has none. Ports are limited to this machine since 2026-12-24, so this only matters if they are opened up. | Read the passwords from `.env`, and refuse to start without them. |

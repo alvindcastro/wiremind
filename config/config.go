@@ -224,7 +224,8 @@ func applyEnvOverrides(cfg *Config) {
 		// keys are used directly from env in enrichment/threatintel.go
 	}
 	if v := os.Getenv("CORS_ALLOWED_ORIGINS"); v != "" {
-		// comma-separated: "http://localhost:3000,https://app.example.com" or "*"
+		// Replaces the list from the file. Comma-separated, or "*" to allow every site.
+		cfg.CORS.AllowedOrigins = nil
 		for _, origin := range strings.Split(v, ",") {
 			if o := strings.TrimSpace(origin); o != "" {
 				cfg.CORS.AllowedOrigins = append(cfg.CORS.AllowedOrigins, o)

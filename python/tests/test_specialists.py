@@ -26,7 +26,7 @@ def empty_state():
 @pytest.mark.asyncio
 async def test_dns_agent(mock_client, empty_state):
     mock_client.get_dns.return_value = [
-        {"event": {"questions": [{"name": "extremelylongdganameprobalytoolong.com"}], "rcode": "NOERROR"}},
+        {"event": {"questions": [{"name": "xjwqkzvbnmtr.com"}], "rcode": "NOERROR"}},
         {"event": {"questions": [{"name": "legit.com"}], "rcode": "NXDOMAIN"}}
     ]
     agent = DNSAgent(mock_client)

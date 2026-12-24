@@ -51,5 +51,9 @@ profiling:
   admin_token: ""
   listen_addr: "127.0.0.1:6060"
 cors:
+  # Sites that may use the API from a browser: the UI in Docker and in development.
   allowed_origins:
-    - "*"
+    - "http://localhost:3001"
+    - "http://127.0.0.1:3001"
+    - "http://localhost:5173"
+    - "http://127.0.0.1:5173"

@@ -76,7 +76,7 @@ async def test_orchestrator_malicious_findings(respx_mock):
     respx_mock.get(f"{base_url}/dns").mock(return_value=Response(200, json=[
         {
             "event": {
-                "questions": [{"name": "super-suspicious-dga-domain-xyz123.com"}],
+                "questions": [{"name": "xjwqkzvbnmtr.com"}],
                 "rcode": "NOERROR",
                 "flow_id": "flow-dga",
             }
@@ -96,4 +96,4 @@ async def test_orchestrator_malicious_findings(respx_mock):
     # Check for DNS findings
     dns_findings = [f for f in final_state["findings"] if f["agent"] == "DNSAgent"]
     assert len(dns_findings) > 0
-    assert any("Long query" in f["description"] for f in dns_findings)
+    assert any(f["type"] == "DNS_DGA_SUSPICION" for f in dns_findings)

@@ -2,6 +2,43 @@
 
 ## Unreleased
 
+### 2026-12-24 - DNS Names Judged By Randomness
+
+What:
+- The DNS rule looks at how random a name is instead of flagging every name over 30 characters. On the 2024 exercise capture, findings went from 54 to 14: all 40 length alarms are gone, and the 14 failed lookups remain.
+- Added `DNS_TUNNEL_SUSPICION` for long subdomains that look like encoded data. `DNS_DGA_SUSPICION` now means a random registered domain, and maps to ATT&CK T1568.002.
+- A suspicious name is reported once per run. A lookup and its response used to give two findings.
+
+Where:
+- `python/src/wiremind/agents/dns_names.py`, `python/src/wiremind/agents/specialists.py`, `python/src/wiremind/ai_observability.py`
+
+Why:
+- All 40 alarms were ordinary Active Directory and Microsoft names.
+
+How:
+- Real names are made of common letter pairs and random ones are not. The pairs were learned from ranks 1 to 50,000 of the Tranco list of popular domains.
+- On ranks 200,001 to 400,000, 0.44% are flagged. Generated names of 12 or more letters, or letters and digits, are caught 93 to 100% of the time. Hexadecimal names of 12 characters are caught 72% of the time.
+
+Not verified:
+- The rule has not been tried on a capture of real malware.
+
+### 2026-12-24 - Only The UI Can Use The API From A Browser
+
+What:
+- The API answers `403` to websites other than the Wiremind UI. It used to accept every site.
+- It also refuses requests for a public host name, so a site cannot point its own name at `127.0.0.1` to get in.
+- `CORS_ALLOWED_ORIGINS` replaces the list in `config/config.yaml`. It used to add to it, so it could never remove `*`.
+
+Where:
+- `internal/api/server.go`, `config/config.go`, `config/config.yaml`
+
+Why:
+- The API has no login. Any page open in the user's browser could read evidence or submit jobs through their machine.
+
+How:
+- Ports 3001 and 5173 on `localhost` and `127.0.0.1` are allowed by default. A UI on any other address must be added.
+- An empty list now allows no other site. It used to allow all of them.
+
 ### 2026-12-24 - Ports Open To This Machine Only
 
 What:

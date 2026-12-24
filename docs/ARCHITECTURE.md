@@ -78,6 +78,8 @@ Multi-source enrichment pipeline.
 ### `internal/api`
 Listens on `127.0.0.1` by default. The Docker image listens on all container interfaces, and Compose publishes the port to the local machine only.
 
+`corsMiddleware` answers `403` to browser requests from any site not in `cors.allowed_origins`, and to requests whose `Host` is a public name, which stops DNS rebinding. Requests without an `Origin`, such as `curl` and the Python agents, are not affected.
+
 Go HTTP server (`internal/api/server.go`) providing REST endpoints (`/api/v1/flows`, `/dns`, `/stats`, etc.) to serve enriched results to Python agents.
 
 The public `GET /health` route returns the O1 runtime readiness payload: aggregate `up|degraded|down` status, `checked_at`, Postgres and Redis status/latency/error fields, queue depth, in-flight/retry/dead-letter counts, oldest queued job age, active/stale worker counts, worker metadata, disk free-space checks, and component error reasons. `/health`, `/metrics`, `/docs`, and `/openapi.yaml` remain public operational routes.
@@ -220,7 +222,7 @@ helpers, not external RAGAS or Vertex AI Evaluation integrations.
     | `BeaconingAgent` | `/api/v1/flows` | `is_beacon`, `beacon_interval_s`, `beacon_jitter` (all top-level) |
 
     Detection logic per agent:
-    - `DNSAgent`: Long query strings (DGA heuristic), NXDOMAIN responses.
+    - `DNSAgent`: NXDOMAIN responses, and names that look random (`agents/dns_names.py`). A random registered domain is `DNS_DGA_SUSPICION` (T1568.002); a random subdomain of 30 or more characters is `DNS_TUNNEL_SUSPICION` (T1071.004). Each name is reported once per run. Names under 12 characters and names made of real words are not detected.
     - `TLSAgent`: Weak/deprecated cipher suites (RC4), IOC-matched SNI hostnames.
     - `HTTPAgent`: CLI user-agents (`curl`, `python-requests`), IOC-matched request hosts.
     - `LateralMovementAgent`: Internal RFC1918→RFC1918 flows on SMB/RPC ports (445/135/139), IOC-matched destination IPs.

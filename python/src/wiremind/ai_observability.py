@@ -771,7 +771,8 @@ def _default_mitre_refs(finding: Dict[str, Any]) -> List[MITRERef]:
         return [MITRERef(technique_id=str(finding["mitre_attack_id"]))]
 
     mapping = {
-        "DNS_DGA_SUSPICION": MITRERef(technique_id="T1071.004", tactic="command-and-control", name="DNS"),
+        "DNS_DGA_SUSPICION": MITRERef(technique_id="T1568.002", tactic="command-and-control", name="Domain Generation Algorithms"),
+        "DNS_TUNNEL_SUSPICION": MITRERef(technique_id="T1071.004", tactic="command-and-control", name="DNS"),
         "DNS_NXDOMAIN": MITRERef(technique_id="T1071.004", tactic="command-and-control", name="DNS"),
         "TLS_WEAK_CIPHER": MITRERef(technique_id="T1573.001", tactic="command-and-control", name="Symmetric Cryptography"),
         "TLS_MALICIOUS_SNI": MITRERef(technique_id="T1573", tactic="command-and-control", name="Encrypted Channel"),
