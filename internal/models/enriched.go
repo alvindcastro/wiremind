@@ -69,22 +69,31 @@ type ThreatContext struct {
 
 // EnrichedFlow wraps a parsed Flow with threat context, entropy analysis,
 // and beacon detection results.
+//
+// FlowID is built from the 5-tuple, so two captures can share one. JobID and
+// FlowID together identify a flow.
 type EnrichedFlow struct {
 	gorm.Model     `json:"-"`
-	FlowID         string         `gorm:"index;unique" json:"flow_id"`
-	Flow           Flow           `gorm:"foreignKey:FlowID;references:FlowID" json:"flow"`
+	JobID          string         `gorm:"not null;default:'';uniqueIndex:idx_enriched_flows_job_flow,priority:1" json:"job_id,omitempty"`
+	FlowID         string         `gorm:"index;uniqueIndex:idx_enriched_flows_job_flow,priority:2" json:"flow_id"`
+	Flow           Flow           `gorm:"foreignKey:JobID,FlowID;references:JobID,FlowID" json:"flow"`
 	SrcThreat      *ThreatContext `gorm:"serializer:json" json:"src_threat,omitempty"`
 	DstThreat      *ThreatContext `gorm:"serializer:json" json:"dst_threat,omitempty"`
-	FlowHealth     *FlowHealth    `gorm:"foreignKey:FlowID;references:FlowID" json:"flow_health,omitempty"`
+	FlowHealth     *FlowHealth    `gorm:"foreignKey:JobID,FlowID;references:JobID,FlowID" json:"flow_health,omitempty"`
 	EntropyScore   float64        `json:"entropy_score"`               // Shannon entropy of payload (0–8 bits/byte)
 	IsBeacon       bool           `json:"is_beacon"`                   // true if C2 heartbeat pattern detected
 	BeaconInterval float64        `json:"beacon_interval_s,omitempty"` // mean inter-packet interval in seconds
 	BeaconJitter   float64        `json:"beacon_jitter,omitempty"`     // coefficient of variation (stddev/mean)
+
+	// ThreatReasons says why GetThreats returned this flow. It is computed per
+	// query and never stored.
+	ThreatReasons []string `gorm:"-" json:"threat_reasons,omitempty"`
 }
 
 // EnrichedDNSEvent wraps a DNSEvent with threat context on the queried domains.
 type EnrichedDNSEvent struct {
 	gorm.Model    `json:"-"`
+	JobID         string          `gorm:"not null;default:'';index" json:"job_id,omitempty"`
 	EventID       uint            `gorm:"index" json:"-"`
 	Event         DNSEvent        `gorm:"foreignKey:EventID" json:"event"`
 	DomainThreats []ThreatContext `gorm:"serializer:json" json:"domain_threats,omitempty"`
@@ -93,6 +102,7 @@ type EnrichedDNSEvent struct {
 // EnrichedTLSEvent wraps a TLSEvent with threat context on the SNI hostname.
 type EnrichedTLSEvent struct {
 	gorm.Model `json:"-"`
+	JobID      string         `gorm:"not null;default:'';index" json:"job_id,omitempty"`
 	EventID    uint           `gorm:"index" json:"-"`
 	Event      TLSEvent       `gorm:"foreignKey:EventID" json:"event"`
 	SNIThreat  *ThreatContext `gorm:"serializer:json" json:"sni_threat,omitempty"`
@@ -101,6 +111,7 @@ type EnrichedTLSEvent struct {
 // EnrichedHTTPEvent wraps an HTTPEvent with threat context on the request host.
 type EnrichedHTTPEvent struct {
 	gorm.Model `json:"-"`
+	JobID      string         `gorm:"not null;default:'';index" json:"job_id,omitempty"`
 	EventID    uint           `gorm:"index" json:"-"`
 	Event      HTTPEvent      `gorm:"foreignKey:EventID" json:"event"`
 	HostThreat *ThreatContext `gorm:"serializer:json" json:"host_threat,omitempty"`
@@ -109,8 +120,27 @@ type EnrichedHTTPEvent struct {
 // EnrichedICMPEvent wraps an ICMPEvent with threat context on the src/dst IPs.
 type EnrichedICMPEvent struct {
 	gorm.Model `json:"-"`
+	JobID      string         `gorm:"not null;default:'';index" json:"job_id,omitempty"`
 	EventID    uint           `gorm:"index" json:"-"`
 	Event      ICMPEvent      `gorm:"foreignKey:EventID" json:"event"`
 	SrcThreat  *ThreatContext `gorm:"serializer:json" json:"src_threat,omitempty"`
 	DstThreat  *ThreatContext `gorm:"serializer:json" json:"dst_threat,omitempty"`
+}
+
+// EvidenceCounts is the number of stored records per evidence type.
+type EvidenceCounts struct {
+	Flows int64 `json:"flows"`
+	DNS   int64 `json:"dns"`
+	TLS   int64 `json:"tls"`
+	HTTP  int64 `json:"http"`
+	ICMP  int64 `json:"icmp"`
+}
+
+// EnrichedResult holds the final enriched output of a parse run.
+type EnrichedResult struct {
+	Flows []EnrichedFlow      `json:"flows"`
+	DNS   []EnrichedDNSEvent  `json:"dns"`
+	TLS   []EnrichedTLSEvent  `json:"tls"`
+	HTTP  []EnrichedHTTPEvent `json:"http"`
+	ICMP  []EnrichedICMPEvent `json:"icmp"`
 }

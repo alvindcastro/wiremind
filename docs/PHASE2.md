@@ -140,7 +140,7 @@ GET  /dns            → []DNSEvent
 GET  /tls            → []TLSEvent
 GET  /http           → []HTTPEvent
 GET  /icmp           → []ICMPEvent
-GET  /threats        → []ThreatContext  (IOC + threat intel hits)
+GET  /threats        → []EnrichedFlow   (IOC, threat intel, and beacon hits, with threat_reasons)
 GET  /beacons        → []BeaconCandidate
 GET  /stats          → RawStats
 ```
@@ -159,6 +159,8 @@ GET  /stats          → RawStats
 - [x] Implement `SaveEnrichedResult` for batch persistence.
 - [x] Integrate persistence into the output writer and main pipeline.
 - [x] Update API server to query from Postgres if enabled.
+- [x] Scope evidence by job (2026-12-24). A flow is identified by `job_id` plus `flow_id`.
+- [x] Store agent findings as analysis runs (2026-12-24).
 
 > **Commit:**
 > ```

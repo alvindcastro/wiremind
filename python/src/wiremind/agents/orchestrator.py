@@ -1,3 +1,4 @@
+import uuid
 from typing import Dict, Any, List, Optional, Literal, Annotated, TypedDict
 from langchain_core.messages import BaseMessage, HumanMessage, AIMessage, SystemMessage
 from langgraph.graph import StateGraph, END
@@ -7,6 +8,8 @@ from wiremind.agents.specialists import DNSAgent, TLSAgent, HTTPAgent, LateralMo
 from wiremind.agents.correlation import AttackChainConstructor
 from wiremind.agents.reporting import SummaryGenerator
 from wiremind.knowledge.consultant import SecurityConsultant
+from wiremind import tracing
+from wiremind.ai_observability import attach_sentry_ai_context
 
 class Orchestrator:
     """
@@ -47,42 +50,53 @@ class Orchestrator:
         
         return "end"
 
-    async def call_dns(self, state: ForensicsState) -> ForensicsState:
-        result = await self.dns_agent.run(state)
-        state["findings"].extend(result["findings"])
-        return state
+    def _specialist_update(self, state: ForensicsState, result: Dict[str, Any]) -> Dict[str, Any]:
+        # Return only the new findings: ForensicsState.findings has an additive
+        # reducer, so returning the accumulated list doubles it at every node.
+        return {"findings": result["findings"], "agent_trace": state["agent_trace"]}
 
-    async def call_tls(self, state: ForensicsState) -> ForensicsState:
-        result = await self.tls_agent.run(state)
-        state["findings"].extend(result["findings"])
-        return state
+    async def call_dns(self, state: ForensicsState) -> Dict[str, Any]:
+        with tracing.start_span("dns_agent", {"agent": "DNSAgent"}) as span:
+            result = await self.dns_agent.run(state)
+            span.set_attribute("finding.count", len(result["findings"]))
+        return self._specialist_update(state, result)
 
-    async def call_http(self, state: ForensicsState) -> ForensicsState:
-        result = await self.http_agent.run(state)
-        state["findings"].extend(result["findings"])
-        return state
+    async def call_tls(self, state: ForensicsState) -> Dict[str, Any]:
+        with tracing.start_span("tls_agent", {"agent": "TLSAgent"}) as span:
+            result = await self.tls_agent.run(state)
+            span.set_attribute("finding.count", len(result["findings"]))
+        return self._specialist_update(state, result)
 
-    async def call_lateral(self, state: ForensicsState) -> ForensicsState:
-        result = await self.lateral_agent.run(state)
-        state["findings"].extend(result["findings"])
-        return state
+    async def call_http(self, state: ForensicsState) -> Dict[str, Any]:
+        with tracing.start_span("http_agent", {"agent": "HTTPAgent"}) as span:
+            result = await self.http_agent.run(state)
+            span.set_attribute("finding.count", len(result["findings"]))
+        return self._specialist_update(state, result)
 
-    async def call_beacon(self, state: ForensicsState) -> ForensicsState:
-        result = await self.beacon_agent.run(state)
-        state["findings"].extend(result["findings"])
-        return state
+    async def call_lateral(self, state: ForensicsState) -> Dict[str, Any]:
+        with tracing.start_span("lateral_agent", {"agent": "LateralMovementAgent"}) as span:
+            result = await self.lateral_agent.run(state)
+            span.set_attribute("finding.count", len(result["findings"]))
+        return self._specialist_update(state, result)
 
-    async def call_correlation(self, state: ForensicsState) -> ForensicsState:
-        chain = self.correlation_agent.construct(state["findings"])
-        state["evidence"]["attack_chain"] = chain.model_dump()
-        return state
+    async def call_beacon(self, state: ForensicsState) -> Dict[str, Any]:
+        with tracing.start_span("beacon_agent", {"agent": "BeaconingAgent"}) as span:
+            result = await self.beacon_agent.run(state)
+            span.set_attribute("finding.count", len(result["findings"]))
+        return self._specialist_update(state, result)
 
-    async def call_reporting(self, state: ForensicsState) -> ForensicsState:
+    async def call_correlation(self, state: ForensicsState) -> Dict[str, Any]:
+        with tracing.start_span("correlation", {"finding.count": len(state["findings"])}) as span:
+            chain = self.correlation_agent.construct(state["findings"])
+            span.set_attribute("chain.nodes", len(chain.nodes))
+            span.set_attribute("chain.edges", len(chain.edges))
+        return {"evidence": {**state["evidence"], "attack_chain": chain.model_dump()}}
+
+    async def call_reporting(self, state: ForensicsState) -> Dict[str, Any]:
         # Re-construct chain from evidence if needed, or we could pass it in state
         from wiremind.agents.correlation import AttackChain
         chain = AttackChain(**state["evidence"]["attack_chain"])
-        state["summary"] = self.reporting_agent.generate_summary(chain)
-        return state
+        return {"summary": self.reporting_agent.generate_summary(chain)}
 
     def create_graph(self):
         """Creates the LangGraph workflow."""
@@ -121,14 +135,31 @@ class Orchestrator:
                 next_steps=[],
                 summary=""
             )
+        initial_state.setdefault("run_id", str(uuid.uuid4()))
+        initial_state.setdefault("agent_trace", [])
+        initial_state.setdefault("cost_summary", {})
         
-        # Initial data fetch
-        if not initial_state.get("flows"):
-            try:
-                initial_state["flows"] = await self.client.get_flows()
-            except Exception:
-                pass
+        with tracing.start_span("orchestrator_run", {
+            "run.id": initial_state.get("run_id"),
+            "job.id": initial_state.get("job_id"),
+            "trace.id": initial_state.get("trace_id"),
+        }) as span:
+            attach_sentry_ai_context(
+                run_id=initial_state.get("run_id"),
+                job_id=initial_state.get("job_id"),
+                trace_id=initial_state.get("trace_id"),
+                agent="orchestrator",
+            )
+            # Initial data fetch
+            if not initial_state.get("flows"):
+                try:
+                    initial_state["flows"] = await self.client.get_flows(
+                        job_id=initial_state.get("job_id")
+                    )
+                except Exception:
+                    pass
 
-        app = self.create_graph()
-        final_state = await app.ainvoke(initial_state)
-        return final_state
+            app = self.create_graph()
+            final_state = await app.ainvoke(initial_state)
+            span.set_attribute("finding.count", len(final_state.get("findings", [])))
+            return final_state

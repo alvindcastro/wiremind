@@ -2,6 +2,8 @@
 
 This document tracks "nice to have" features and future enhancements that are outside the core MVP but would add significant value to the project.
 
+For non-backlog project facts and invariants, see [NICE_TO_KNOW.md](NICE_TO_KNOW.md).
+
 ---
 
 ## 🎨 Visualization & UI
@@ -31,6 +33,7 @@ This document tracks "nice to have" features and future enhancements that are ou
   - Use lightweight ML models (Isolation Forest, etc.) in Go to flag statistically unusual flows before agent analysis.
 - [ ] **Step N9: Automated PCAP Masking**
   - AI-driven PII/Sensitive data masking in PCAP payloads before sending to cloud LLMs.
+  - Stored evidence is covered by `internal/masking` (2026-12-24). Raw payloads are not stored or exposed, so this step only matters if that changes.
 
 ## 🛠 Tooling & Integration
 - [ ] **Step N10: Wireshark Plugin (Lua)**

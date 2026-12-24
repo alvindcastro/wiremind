@@ -28,12 +28,12 @@ class AttackChainConstructor:
         
         # Sort findings by timestamp if available
         sorted_findings = sorted(
-            findings, 
-            key=lambda x: x.get("timestamp", "") or ""
+            enumerate(findings),
+            key=lambda item: item[1].get("timestamp") or ""
         )
         
         # Create nodes
-        for i, finding in enumerate(sorted_findings):
+        for i, (finding_index, finding) in enumerate(sorted_findings):
             node_id = f"node_{i}"
             node_type = self._map_agent_to_type(finding.get("agent", "unknown"))
             
@@ -41,12 +41,12 @@ class AttackChainConstructor:
                 id=node_id,
                 type=node_type,
                 timestamp=finding.get("timestamp"),
-                source_ip=finding.get("source_ip"),
+                source_ip=finding.get("src_ip") or finding.get("source_ip"),
                 dest_ip=finding.get("dest_ip"),
                 description=finding.get("description", ""),
-                mitre_attack_id=finding.get("mitre_attack_id"),
+                mitre_attack_id=finding.get("mitre_attack_id") or self._first_mitre_ref(finding),
                 severity=finding.get("severity", "low"),
-                finding_ref=i
+                finding_ref=finding_index
             )
             chain.nodes.append(node)
             
@@ -74,6 +74,15 @@ class AttackChainConstructor:
             "BeaconingAgent": "COMMAND_AND_CONTROL"
         }
         return mapping.get(agent, "UNKNOWN_ACTIVITY")
+
+    def _first_mitre_ref(self, finding: Dict[str, Any]) -> Optional[str]:
+        refs = finding.get("mitre_refs") or []
+        if not refs:
+            return None
+        first = refs[0]
+        if isinstance(first, dict):
+            return first.get("technique_id")
+        return getattr(first, "technique_id", None)
 
     def _should_link(self, n1: AttackChainNode, n2: AttackChainNode) -> bool:
         # Link if they share an IP (source or dest)

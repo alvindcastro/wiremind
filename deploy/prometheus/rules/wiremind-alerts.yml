@@ -1,0 +1,125 @@
+groups:
+  - name: wiremind-o2
+    rules:
+      - alert: WiremindAPIDown
+        expr: up{job="wiremind-api"} == 0
+        for: 1m
+        labels:
+          severity: critical
+          service: wiremind
+        annotations:
+          summary: Wiremind API scrape target is down
+          runbook: docs/RUNBOOK.md#observability-smoke-commands
+
+      - alert: WiremindHighAPIErrorRate
+        expr: sum(rate(wiremind_api_requests_total{status=~"5.."}[5m])) / clamp_min(sum(rate(wiremind_api_requests_total[5m])), 1) > 0.05
+        for: 5m
+        labels:
+          severity: warning
+          service: wiremind
+        annotations:
+          summary: Wiremind API 5xx error rate is above 5 percent
+          runbook: docs/RUNBOOK.md#o8-failure-drills
+
+      - alert: WiremindHighAPILatency
+        expr: histogram_quantile(0.95, sum(rate(wiremind_api_request_duration_seconds_bucket[5m])) by (le)) > 1
+        for: 5m
+        labels:
+          severity: warning
+          service: wiremind
+        annotations:
+          summary: Wiremind API p95 latency is above 1 second
+          runbook: docs/RUNBOOK.md#o8-failure-drills
+
+      - alert: WiremindDependencyDegraded
+        expr: increase(wiremind_dependency_errors_total[5m]) > 0
+        for: 2m
+        labels:
+          severity: warning
+          service: wiremind
+        annotations:
+          summary: Wiremind dependency errors were recorded
+          runbook: docs/RUNBOOK.md#o8-failure-drills
+
+      - alert: WiremindNoActiveWorkers
+        expr: wiremind_queue_active_workers == 0
+        for: 2m
+        labels:
+          severity: warning
+          service: wiremind
+        annotations:
+          summary: No active Wiremind worker heartbeats are visible
+          runbook: docs/RUNBOOK.md#o8-failure-drills
+
+      - alert: WiremindQueueBacklogOld
+        expr: wiremind_queue_oldest_job_age_seconds > 300
+        for: 5m
+        labels:
+          severity: warning
+          service: wiremind
+        annotations:
+          summary: Oldest pending Wiremind job has waited more than 5 minutes
+          runbook: docs/RUNBOOK.md#o8-failure-drills
+
+      - alert: WiremindDeadLetterJobsPresent
+        expr: wiremind_queue_dead_letter_count > 0
+        for: 1m
+        labels:
+          severity: warning
+          service: wiremind
+        annotations:
+          summary: Wiremind dead-letter queue contains jobs
+          runbook: docs/RUNBOOK.md#o8-failure-drills
+
+      - alert: WiremindSSEErrors
+        expr: increase(wiremind_sse_errors_total[5m]) > 0
+        for: 2m
+        labels:
+          severity: warning
+          service: wiremind
+        annotations:
+          summary: Wiremind SSE stream errors were recorded
+          runbook: docs/RUNBOOK.md#o8-failure-drills
+
+      - alert: WiremindAuthFailureSpike
+        expr: increase(wiremind_auth_failures_total[5m]) > 20
+        for: 5m
+        labels:
+          severity: warning
+          service: wiremind
+        annotations:
+          summary: Wiremind authentication failures spiked
+          runbook: docs/RUNBOOK.md#o8-failure-drills
+          note: Metric is reserved until Phase 9A auth is implemented.
+
+      - alert: WiremindRateLimitSpike
+        expr: increase(wiremind_rate_limited_requests_total[5m]) > 50
+        for: 5m
+        labels:
+          severity: warning
+          service: wiremind
+        annotations:
+          summary: Wiremind rate-limit responses spiked
+          runbook: docs/RUNBOOK.md#o8-failure-drills
+          note: Metric is reserved until Phase 9A rate limiting is implemented.
+
+      - alert: WiremindAIBudgetExhaustionSpike
+        expr: increase(wiremind_ai_budget_exhausted_total[10m]) > 0
+        for: 2m
+        labels:
+          severity: warning
+          service: wiremind
+        annotations:
+          summary: Wiremind AI budget exhaustion events were recorded
+          runbook: docs/RUNBOOK.md#o8-failure-drills
+          note: O5 cost records are currently in-process Python telemetry; Prometheus export remains future work.
+
+      - alert: WiremindDeliveryFailures
+        expr: increase(wiremind_delivery_failures_total[10m]) > 0
+        for: 2m
+        labels:
+          severity: warning
+          service: wiremind
+        annotations:
+          summary: Wiremind delivery failures were recorded
+          runbook: docs/RUNBOOK.md#o8-failure-drills

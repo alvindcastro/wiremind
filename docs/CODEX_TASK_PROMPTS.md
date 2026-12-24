@@ -123,14 +123,15 @@ Extract worker logic only as needed to make it testable. Run go test
 docs/RUNBOOK.md worker logs and troubleshooting.
 ```
 
-### Worker 3.3 - Health And Scale Reporting
+### Worker 3.3 - Health And Scale Reporting Regression
 
 ```text
-Use the Standard TDD Preamble. First add failing API tests that /health reports
-Redis status, active worker count, and degraded status when workers disappear.
-Add queue heartbeat tests with TTL expiry. Then implement worker heartbeat
-registration and health aggregation. Run go test ./internal/api ./internal/queue.
-Update docs/openapi.yaml, docs/PHASE8.md, docs/PHASE9.md, and docs/RUNBOOK.md.
+Use the Standard TDD Preamble. First add failing API and queue tests that /health
+continues to report Redis status, active/stale worker counts, worker metadata,
+and degraded/down status when workers disappear or dependencies fail. Then extend
+scale reporting only as needed, keeping durable consumer-group queue semantics in
+the Worker 3.1 task. Run go test ./internal/api ./internal/queue and update
+docs/openapi.yaml, docs/PHASE8.md, docs/PHASE9.md, and docs/RUNBOOK.md.
 ```
 
 ### Runtime 4.1 - Resource Limits
@@ -163,16 +164,16 @@ serve/worker or a CLI subcommand. Run go test ./internal/prune ./internal/store
 Use the Standard TDD Preamble. Reconcile Wiremind observability contracts before adding new behavior. First add failing API/OpenAPI tests proving /health, /metrics, /api/v1/jobs, and /api/v1/jobs/{id}/stream match docs and response schemas. Define whether SSE emits raw Job snapshots or typed progress events, and ensure Prometheus metrics avoid job_id labels. Then make the smallest spec/docs/runtime changes needed. Run go test ./internal/api ./internal/store and update docs/openapi.yaml, docs/API_PLAN.md, docs/PHASE8.md, docs/RUNBOOK.md, and docs/OBSERVABILITY_ROADMAP.md.
 ```
 
-### Observability O1 - Health Aggregation
+### Observability O1 - Health Aggregation Regression
 
 ```text
-Use the Standard TDD Preamble. Implement Go/runtime health aggregation. First add failing internal/api and internal/queue tests proving /health reports postgres, redis, queue_depth, in_flight_jobs, active_worker_count, stale_worker_count, disk_free_bytes, component errors, and aggregate status up|degraded|down. Then implement minimal health providers and worker heartbeat registration. Run go test ./internal/api ./internal/queue ./config and go test ./... . Update docs/openapi.yaml, docs/RUNBOOK.md, docs/ARCHITECTURE.md, docs/PHASE8.md, docs/PHASE9.md, and docs/OBSERVABILITY_ROADMAP.md.
+Use the Standard TDD Preamble. Verify or extend Go/runtime health aggregation. First add failing internal/api and internal/queue tests proving /health still reports postgres, redis, queue_depth, in_flight_jobs, retry_count, dead_letter_count, oldest_queued_job_age_seconds, active_worker_count, stale_worker_count, workers, disk_free_bytes, component errors, and aggregate status up|degraded|down. Then make the smallest runtime or contract changes needed. Run go test ./internal/api ./internal/queue ./config and go test ./... when libpcap headers are available. Update docs/openapi.yaml, docs/RUNBOOK.md, docs/ARCHITECTURE.md, docs/PHASE8.md, docs/PHASE9.md, and docs/OBSERVABILITY_ROADMAP.md.
 ```
 
 ### Observability O2 - Metrics
 
 ```text
-Use the Standard TDD Preamble. Expand Prometheus metrics for Go runtime observability. First add failing prometheus/testutil coverage for job submitted/claimed/started/completed/failed/retried/dead-lettered counters, parse/enrich duration histograms, packet/flow/protocol counters, queue depth gauges, worker count gauges, dependency latency metrics, cache hit/miss metrics, and SSE stream metrics. Then implement scoped collectors without duplicate global registration failures in tests. Run go test ./internal/api ./internal/queue ./internal/worker ./internal/enrichment ./config and go test ./... . Update deploy/prometheus.yml, docs/RUNBOOK.md, and docs/OBSERVABILITY_ROADMAP.md.
+Use the Standard TDD Preamble. Expand Prometheus metrics for Go runtime observability. First add failing prometheus/testutil coverage for job submitted/claimed/started/completed/failed/retried/dead-lettered counters, parse/enrich duration histograms, packet/flow/protocol counters, queue depth gauges, worker count gauges, dependency latency metrics, cache hit/miss metrics, and SSE stream metrics. Then implement scoped collectors without duplicate global registration failures in tests. Run go test ./internal/api ./internal/queue ./cmd/forensics ./internal/enrichment ./config and go test ./... when libpcap headers are available. Update deploy/prometheus.yml, docs/RUNBOOK.md, and docs/OBSERVABILITY_ROADMAP.md.
 ```
 
 ### Observability O2 - Dashboards Alerts SLOs
@@ -184,19 +185,19 @@ Use the Standard TDD Preamble. Add Grafana provisioning, Prometheus alert rules,
 ### Observability O3 - Logs And Loki
 
 ```text
-Use the Standard TDD Preamble. Fix structured logging and Loki/Promtail wiring. First add failing log-capture tests proving API requests and worker jobs emit logs with request_id, trace_id, job_id, worker_id, method, route, status, latency, stage, packet_count, flow_count, and error_class. Then implement request ID middleware and worker log context. Fix compose/promtail so Loki receives real logs. Run targeted Go tests, docker compose config, and a Loki labels smoke check. Update docs/RUNBOOK.md, docs/PHASE8.md, and docs/OBSERVABILITY_ROADMAP.md.
+Use the Standard TDD Preamble. Regress O3 structured logging and Loki/Promtail wiring. First add or update failing log-capture tests proving API requests and worker jobs still emit request_id, trace_id, job_id, worker_id, method, route, status, latency, stage, packet_count, flow_count, and error_class without full paths or secrets. Then make the smallest runtime/config changes needed. Run go test ./internal/api ./internal/observability ./deploy, docker compose config, and a Loki labels smoke check. Update docs/RUNBOOK.md, docs/PHASE8.md, and docs/OBSERVABILITY_ROADMAP.md.
 ```
 
 ### Observability O3 - Sentry
 
 ```text
-Use the Standard TDD Preamble. Add API/worker Sentry observability. First add failing tests with a fake Sentry transport proving API panics are captured with request_id and route, worker job failures are captured with job_id/stage/error_class, and sensitive paths or secrets are redacted. Then implement recovery/capture middleware and worker failure capture. Run go test ./internal/api ./internal/worker ./config and update docs/RUNBOOK.md and docs/OBSERVABILITY_ROADMAP.md.
+Use the Standard TDD Preamble. Extend API/worker Sentry observability. First add failing tests with a fake Sentry transport proving the new failure path is captured with request_id, trace_id, route or job_id, stage, error_class, and redacted sensitive values. Then implement the smallest capture/redaction change. Run go test ./internal/api ./internal/observability ./config and update docs/RUNBOOK.md and docs/OBSERVABILITY_ROADMAP.md.
 ```
 
 ### Observability O4 - Go Tracing
 
 ```text
-Use the Standard TDD Preamble. Add OpenTelemetry tracing for the Go API and worker. First add tests with an in-memory exporter proving spans exist for submit_job, redis_publish, worker_consume, parse, enrich, postgres_persist, output_write, and job_complete, with job_id and error status attributes. Then wire configurable OTLP export to Jaeger. Run go test ./internal/api ./internal/queue ./internal/worker ./config and a Jaeger/OTLP compose smoke. Update docs/ARCHITECTURE.md, docs/RUNBOOK.md, and docs/OBSERVABILITY_ROADMAP.md.
+Use the Standard TDD Preamble. Regress OpenTelemetry tracing for the Go API and worker. First add tests with an in-memory exporter proving spans exist for submit_job, redis_publish, worker_consume, parse, enrich, postgres_persist, output_write, and job_complete, with job_id and error status attributes. Then verify configurable OTLP export to Jaeger. Run go test ./internal/api ./internal/queue ./cmd/forensics ./config when libpcap headers are available and a Jaeger/OTLP compose smoke in the target environment. Update docs/ARCHITECTURE.md, docs/RUNBOOK.md, and docs/OBSERVABILITY_ROADMAP.md.
 ```
 
 ### Observability O4 - Python Tracing
@@ -232,13 +233,13 @@ Use the Standard TDD Preamble. Add local AI quality, RAG, cost, provider, and co
 ### Observability O6 - Profiling
 
 ```text
-Use the Standard TDD Preamble. Add profiling gates and resource visibility. First add failing config and httptest coverage proving pprof is disabled by default, only enabled by explicit config, and protected by localhost or admin access. Then add pprof wiring and defer Pyroscope service addition until pprof tests pass. Add dashboard/runbook notes for CPU, memory, parse duration, worker duration, and LLM token spend. Run go test ./internal/api ./config and docker compose config. Update docs/RUNBOOK.md, docs/PHASE8.md, docs/PHASE9.md, and docs/OBSERVABILITY_ROADMAP.md.
+Use the Standard TDD Preamble. Regress O6 profiling gates and resource visibility. First add or update failing config, httptest, worker-helper, and deploy config coverage proving pprof is disabled by default, enabled only by explicit config, protected by loopback or X-Profiling-Token, worker profiling uses a separate listener, Prometheus scrapes cAdvisor, and Grafana provisions Pyroscope plus the resource dashboard. Then make the smallest runtime/config changes needed. Run go test ./config ./internal/api ./cmd/forensics ./deploy and docker compose config. Update docs/RUNBOOK.md, docs/PHASE8.md, docs/PHASE9.md, and docs/OBSERVABILITY_ROADMAP.md.
 ```
 
 ### Observability O7 - Delivery Observability
 
 ```text
-Use the Standard TDD Preamble. Design the minimal delivery/HITL observability contract n8n needs. Start with failing API/store tests for delivery attempts, artifact discovery, approval/rejection state, workflow run IDs, retry counts, last error, and delivery metrics. Resolve the analyst_rejected status mismatch in docs and OpenAPI. Then implement the smallest contract support. Run go test ./internal/api ./internal/store and update docs/openapi.yaml, docs/PHASE9.md, docs/API_PLAN.md, docs/RUNBOOK.md, and docs/OBSERVABILITY_ROADMAP.md.
+Use the Standard TDD Preamble. Regress or extend the O7 delivery/HITL observability contract n8n uses. Start with failing API/store/metrics tests for delivery attempts, artifact paths, approval/rejection state, workflow run IDs, retry counts, last error classes, dry-run/retry paths, and low-cardinality delivery metrics. Preserve the resolved analyst_rejected mismatch: rejection belongs in DeliveryState.status, not Job.status. Then implement the smallest contract support. Run go test ./internal/api ./internal/store ./internal/observability ./deploy and update docs/openapi.yaml, docs/PHASE9.md, docs/API_PLAN.md, docs/RUNBOOK.md, and docs/OBSERVABILITY_ROADMAP.md.
 ```
 
 ### Observability O8 - Smoke And Failure Drills
@@ -428,9 +429,10 @@ path. Keep docs/UI_INTEGRATION_TESTING.md and docs/RUNBOOK.md synchronized.
 Use the Standard TDD Preamble. You are Agent 3 for contract design and Agent 4 for
 runtime automation. Implement the minimal delivery contract needed by n8n. Start
 with failing tests for report artifact discovery, agent/report run trigger or
-status, and HITL decision recording. Resolve the mismatch where docs mention
-analyst_rejected but Job.status does not. Update docs/openapi.yaml, generated Go
-types, API handlers, and docs/PHASE9.md. Run go test ./internal/api ./internal/store.
+status, and HITL decision recording. Preserve the resolved O7 contract:
+approval/rejection belongs in `DeliveryState.status`, not `Job.status`. Update
+docs/openapi.yaml, generated Go types if present, API handlers, and
+docs/PHASE9.md. Run go test ./internal/api ./internal/store.
 ```
 
 ### n8n Workflow Automation

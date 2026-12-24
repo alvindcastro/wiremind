@@ -1,11 +1,15 @@
 package enrichment
 
 import (
+	"context"
 	"net"
 	"time"
 
+	"go.opentelemetry.io/otel/attribute"
+
 	"wiremind/config"
 	"wiremind/internal/models"
+	"wiremind/internal/observability"
 	"wiremind/internal/parser"
 )
 
@@ -44,18 +48,36 @@ func NewPipeline(cfg *config.Config) (*Pipeline, error) {
 	return p, nil
 }
 
-// EnrichedResult holds the final, fully-enriched output of the pipeline.
-type EnrichedResult struct {
-	Flows []models.EnrichedFlow      `json:"flows"`
-	DNS   []models.EnrichedDNSEvent  `json:"dns"`
-	TLS   []models.EnrichedTLSEvent  `json:"tls"`
-	HTTP  []models.EnrichedHTTPEvent `json:"http"`
-	ICMP  []models.EnrichedICMPEvent `json:"icmp"`
+// Enrich runs all flows and events through the enrichment suite.
+func (p *Pipeline) Enrich(res parser.ParseResult) models.EnrichedResult {
+	return p.EnrichContext(context.Background(), res)
 }
 
-// Enrich runs all flows and events through the enrichment suite.
-func (p *Pipeline) Enrich(res parser.ParseResult) EnrichedResult {
-	out := EnrichedResult{}
+// EnrichContext runs all flows and events through the enrichment suite with trace context.
+func (p *Pipeline) EnrichContext(ctx context.Context, res parser.ParseResult) models.EnrichedResult {
+	ctx, span := observability.StartSpan(ctx, "enrich")
+	defer span.End()
+
+	start := time.Now()
+	out := models.EnrichedResult{}
+	defer func() {
+		span.SetAttributes(
+			attribute.Int("flow.count", len(out.Flows)),
+			attribute.Int("dns.count", len(out.DNS)),
+			attribute.Int("tls.count", len(out.TLS)),
+			attribute.Int("http.count", len(out.HTTP)),
+			attribute.Int("icmp.count", len(out.ICMP)),
+		)
+		observability.DefaultMetrics().ObserveEnrichment(observability.EnrichmentStats{
+			Flows: len(out.Flows),
+			Events: map[string]int{
+				"dns":  len(out.DNS),
+				"tls":  len(out.TLS),
+				"http": len(out.HTTP),
+				"icmp": len(out.ICMP),
+			},
+		}, time.Since(start))
+	}()
 
 	// --- 1. Flows (GeoIP + IOC + ThreatIntel + Entropy + Beacon) ---
 	entropy := NewEntropyScorer(0)
@@ -75,8 +97,8 @@ func (p *Pipeline) Enrich(res parser.ParseResult) EnrichedResult {
 		ef := models.EnrichedFlow{
 			FlowID:       f.FlowID,
 			Flow:         f,
-			SrcThreat:    p.enrichIndicator(f.SrcIP.String()),
-			DstThreat:    p.enrichIndicator(f.DstIP.String()),
+			SrcThreat:    p.enrichIndicator(ctx, f.SrcIP.String()),
+			DstThreat:    p.enrichIndicator(ctx, f.DstIP.String()),
 			EntropyScore: entropy.Score(f.FlowID),
 			IsBeacon:     false,
 		}
@@ -93,7 +115,7 @@ func (p *Pipeline) Enrich(res parser.ParseResult) EnrichedResult {
 	for _, e := range res.DNS {
 		ee := models.EnrichedDNSEvent{Event: e}
 		for _, q := range e.Questions {
-			if tc := p.enrichIndicator(q.Name); tc != nil {
+			if tc := p.enrichIndicator(ctx, q.Name); tc != nil {
 				ee.DomainThreats = append(ee.DomainThreats, *tc)
 			}
 		}
@@ -104,7 +126,7 @@ func (p *Pipeline) Enrich(res parser.ParseResult) EnrichedResult {
 	for _, e := range res.TLS {
 		out.TLS = append(out.TLS, models.EnrichedTLSEvent{
 			Event:     e,
-			SNIThreat: p.enrichIndicator(e.SNI),
+			SNIThreat: p.enrichIndicator(ctx, e.SNI),
 		})
 	}
 
@@ -112,7 +134,7 @@ func (p *Pipeline) Enrich(res parser.ParseResult) EnrichedResult {
 	for _, e := range res.HTTP {
 		out.HTTP = append(out.HTTP, models.EnrichedHTTPEvent{
 			Event:      e,
-			HostThreat: p.enrichIndicator(e.Host),
+			HostThreat: p.enrichIndicator(ctx, e.Host),
 		})
 	}
 
@@ -120,15 +142,15 @@ func (p *Pipeline) Enrich(res parser.ParseResult) EnrichedResult {
 	for _, e := range res.ICMP {
 		out.ICMP = append(out.ICMP, models.EnrichedICMPEvent{
 			Event:     e,
-			SrcThreat: p.enrichIndicator(e.SrcIP.String()),
-			DstThreat: p.enrichIndicator(e.DstIP.String()),
+			SrcThreat: p.enrichIndicator(ctx, e.SrcIP.String()),
+			DstThreat: p.enrichIndicator(ctx, e.DstIP.String()),
 		})
 	}
 
 	return out
 }
 
-func (p *Pipeline) enrichIndicator(val string) *models.ThreatContext {
+func (p *Pipeline) enrichIndicator(ctx context.Context, val string) *models.ThreatContext {
 	if val == "" {
 		return nil
 	}
@@ -151,7 +173,7 @@ func (p *Pipeline) enrichIndicator(val string) *models.ThreatContext {
 	// 3. External Threat Intel (for IPs or domains)
 	// We only query if the indicator isn't local-only (private IP)
 	if ip == nil || !isPrivateIP(ip) {
-		tc.ThreatIntel = p.ThreatIntel.Lookup(val)
+		tc.ThreatIntel = p.ThreatIntel.LookupContext(ctx, val)
 	}
 
 	// 4. Final Verdict
@@ -174,4 +196,13 @@ func (p *Pipeline) Close() {
 	if p.GeoIP != nil {
 		p.GeoIP.Close()
 	}
+}
+
+// AddIOCMatch lets API handlers inject manually managed indicators without
+// importing the enrichment package into the API test boundary.
+func (p *Pipeline) AddIOCMatch(indicator string, source string, iocType models.IOCType, severity models.IOCSeverity) {
+	if p.IOC == nil {
+		return
+	}
+	p.IOC.AddMatch(indicator, source, iocType, severity)
 }

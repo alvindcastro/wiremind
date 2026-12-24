@@ -2,6 +2,7 @@ package config
 
 import (
 	"fmt"
+	"net"
 	"os"
 	"strconv"
 	"strings"
@@ -64,6 +65,19 @@ type SentryConfig struct {
 	Enabled     bool   `yaml:"enabled"`
 }
 
+type TracingConfig struct {
+	Enabled      bool    `yaml:"enabled"`
+	ServiceName  string  `yaml:"service_name"`
+	OTLPEndpoint string  `yaml:"otlp_endpoint"`
+	SampleRatio  float64 `yaml:"sample_ratio"`
+}
+
+type ProfilingConfig struct {
+	Enabled    bool   `yaml:"enabled"`
+	AdminToken string `yaml:"admin_token"`
+	ListenAddr string `yaml:"listen_addr"`
+}
+
 type CORSConfig struct {
 	AllowedOrigins []string `yaml:"allowed_origins"` // e.g. ["*"] or ["http://localhost:3000"]
 }
@@ -71,6 +85,7 @@ type CORSConfig struct {
 type Config struct {
 	OutputDir      string            `yaml:"output_dir"`
 	LogLevel       string            `yaml:"log_level"`
+	ToolServerHost string            `yaml:"tool_server_host"`
 	ToolServerPort int               `yaml:"tool_server_port"`
 	PCAP           PCAPConfig        `yaml:"pcap"`
 	GeoIP          GeoIPConfig       `yaml:"geoip"`
@@ -79,6 +94,8 @@ type Config struct {
 	Postgres       PostgresConfig    `yaml:"postgres"`
 	Redis          RedisConfig       `yaml:"redis"`
 	Sentry         SentryConfig      `yaml:"sentry"`
+	Tracing        TracingConfig     `yaml:"tracing"`
+	Profiling      ProfilingConfig   `yaml:"profiling"`
 	CORS           CORSConfig        `yaml:"cors"`
 }
 
@@ -98,12 +115,25 @@ func Load(path string) (*Config, error) {
 	return &cfg, nil
 }
 
+// ToolServerAddr is the address the API listens on. It defaults to this machine
+// only, because the API has no login.
+func (c *Config) ToolServerAddr() string {
+	host := c.ToolServerHost
+	if host == "" {
+		host = "127.0.0.1"
+	}
+	return net.JoinHostPort(host, strconv.Itoa(c.ToolServerPort))
+}
+
 func applyEnvOverrides(cfg *Config) {
 	if v := os.Getenv("OUTPUT_DIR"); v != "" {
 		cfg.OutputDir = v
 	}
 	if v := os.Getenv("LOG_LEVEL"); v != "" {
 		cfg.LogLevel = v
+	}
+	if v := os.Getenv("TOOL_SERVER_HOST"); v != "" {
+		cfg.ToolServerHost = v
 	}
 	if v := os.Getenv("TOOL_SERVER_PORT"); v != "" {
 		if port, err := strconv.Atoi(v); err == nil {
@@ -167,11 +197,35 @@ func applyEnvOverrides(cfg *Config) {
 	if v := os.Getenv("SENTRY_ENABLED"); v != "" {
 		cfg.Sentry.Enabled = (v == "true" || v == "1")
 	}
+	if v := os.Getenv("OTEL_ENABLED"); v != "" {
+		cfg.Tracing.Enabled = (v == "true" || v == "1")
+	}
+	if v := os.Getenv("OTEL_SERVICE_NAME"); v != "" {
+		cfg.Tracing.ServiceName = v
+	}
+	if v := os.Getenv("OTEL_EXPORTER_OTLP_ENDPOINT"); v != "" {
+		cfg.Tracing.OTLPEndpoint = v
+	}
+	if v := os.Getenv("OTEL_TRACES_SAMPLER_ARG"); v != "" {
+		if ratio, err := strconv.ParseFloat(v, 64); err == nil {
+			cfg.Tracing.SampleRatio = ratio
+		}
+	}
+	if v := os.Getenv("PROFILING_ENABLED"); v != "" {
+		cfg.Profiling.Enabled = (v == "true" || v == "1")
+	}
+	if v := os.Getenv("PROFILING_ADMIN_TOKEN"); v != "" {
+		cfg.Profiling.AdminToken = v
+	}
+	if v := os.Getenv("PROFILING_LISTEN_ADDR"); v != "" {
+		cfg.Profiling.ListenAddr = v
+	}
 	if v := os.Getenv("VIRUSTOTAL_API_KEY"); v != "" {
 		// keys are used directly from env in enrichment/threatintel.go
 	}
 	if v := os.Getenv("CORS_ALLOWED_ORIGINS"); v != "" {
-		// comma-separated: "http://localhost:3000,https://app.example.com" or "*"
+		// Replaces the list from the file. Comma-separated, or "*" to allow every site.
+		cfg.CORS.AllowedOrigins = nil
 		for _, origin := range strings.Split(v, ",") {
 			if o := strings.TrimSpace(origin); o != "" {
 				cfg.CORS.AllowedOrigins = append(cfg.CORS.AllowedOrigins, o)

@@ -16,16 +16,14 @@ async def test_full_agent_orchestration_e2e(respx_mock):
     # Mocking flows endpoint
     respx_mock.get(f"{base_url}/flows").mock(return_value=Response(200, json=[
         {
-            "id": "flow-123",
-            "src_ip": "192.168.1.10",
-            "dst_ip": "8.8.8.8",
-            "protocol": "TCP",
-            "dst_port": 443,
-            "threat_info": {
-                "malicious": True,
-                "score": 85,
-                "entropy_score": 7.8
-            }
+            "flow": {
+                "id": "flow-123",
+                "src_ip": "192.168.1.10",
+                "dst_ip": "8.8.8.8",
+                "protocol": "TCP",
+                "dst_port": 443,
+            },
+            "dst_threat": {"is_malicious": True, "threat_score": 85},
         }
     ]))
     
@@ -77,9 +75,11 @@ async def test_orchestrator_malicious_findings(respx_mock):
     # Mock malicious DNS activity
     respx_mock.get(f"{base_url}/dns").mock(return_value=Response(200, json=[
         {
-            "query": "super-suspicious-dga-domain-xyz123.com",
-            "type": "A",
-            "flow_id": "flow-dga"
+            "event": {
+                "questions": [{"name": "xjwqkzvbnmtr.com"}],
+                "rcode": "NOERROR",
+                "flow_id": "flow-dga",
+            }
         }
     ]))
     respx_mock.get(f"{base_url}/flows").mock(return_value=Response(200, json=[]))
@@ -96,4 +96,4 @@ async def test_orchestrator_malicious_findings(respx_mock):
     # Check for DNS findings
     dns_findings = [f for f in final_state["findings"] if f["agent"] == "DNSAgent"]
     assert len(dns_findings) > 0
-    assert any("Long query" in f["description"] for f in dns_findings)
+    assert any(f["type"] == "DNS_DGA_SUSPICION" for f in dns_findings)

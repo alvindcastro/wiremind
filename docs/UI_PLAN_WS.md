@@ -108,7 +108,7 @@ wiremind-ui/
 |---|---|---|
 | `/` | Dashboard | Stats cards, protocol breakdown doughnut, top-5 threat IPs, recent jobs widget |
 | `/flows` | Flows | Table: src_ip/dst_ip/port/protocol/entropy/beacon/threat score. Filters: src_ip, dst_ip, protocol, job_id |
-| `/threats` | Threats | Malicious flows only, sorted by threat_score desc, IOC match details |
+| `/threats` | Threats | Known-bad flows first, then beacons, with a badge per `threat_reasons` value. Filter: job_id |
 | `/dns` | DNS Events | Table + domain search. Expandable row shows full question/answer records |
 | `/tls` | TLS Events | Table + SNI search. Highlight weak ciphers |
 | `/http` | HTTP Events | Table + host search. Flag CLI user-agents |
@@ -120,17 +120,35 @@ wiremind-ui/
 
 ---
 
+## Backend Changes For The UI (2026-12-24)
+
+The UI lives in `wiremind-ui` and has not been updated or tested against these.
+Regenerate its types from `docs/openapi.yaml`.
+
+| Change | Effect on the UI |
+|---|---|
+| `job_id` filters work on every evidence endpoint, `/threats`, and `/stats` | The job filter can be used everywhere. It used to return an error. |
+| `job_id` on every evidence record | Use `job_id` plus `flow_id` as the row key. `flow_id` alone can repeat. |
+| `/threats` no longer lists flows for high entropy alone | Far fewer rows. An empty list is normal. |
+| `threat_reasons` on `/threats` rows | Values: `src_ip`, `dst_ip`, `dns_query`, `tls_sni`, `http_host`, `beacon`. |
+| `/stats` counts stored evidence | Dashboard cards show real totals instead of zeros. |
+| `rcode` uses short names, such as `NXDOMAIN` | Older records keep the long names, such as `Non-Existent Domain`. |
+| `GET /jobs/{id}/findings` | New data for the job page. Show "not analyzed" when `latest` is `null`, and "nothing found" when `findings` is empty. |
+
+---
+
 ## Pre-requisite: CORS on the Go server
 
 > **Status: ✅ Done** — `corsMiddleware` is implemented in `internal/api/server.go`.
 > Configurable via `config.yaml` `cors.allowed_origins` or `CORS_ALLOWED_ORIGINS` env var.
 > No code changes needed before starting UI work.
 
-The middleware wraps the mux and handles OPTIONS preflight. To allow the Vite dev server,
-add `http://localhost:5173` to `CORS_ALLOWED_ORIGINS` in your `.env`:
+The middleware wraps the mux and handles OPTIONS preflight. The Docker UI (3001) and the
+Vite dev server (5173) are allowed by default. Other sites get `403`. To use another
+address, set the full list in your `.env`, because it replaces the default:
 
 ```
-CORS_ALLOWED_ORIGINS=http://localhost:5173,http://localhost:3001
+CORS_ALLOWED_ORIGINS=http://localhost:5174,http://localhost:3001
 ```
 
 ---
@@ -146,7 +164,7 @@ CORS_ALLOWED_ORIGINS=http://localhost:5173,http://localhost:3001
 - [x] **U1.4** Run codegen; commit `src/api/schema.d.ts`
 - [x] **U1.5** Write `src/api/client.ts` — `createClient<paths>` with base URL from `VITE_API_URL` env var
 - [x] **U1.6** Configure Vite dev proxy: `/api → http://localhost:8765`, `/openapi.yaml → http://localhost:8765`
-- [x] **U1.7** ~~Add CORS middleware to Go server~~ — already done in `internal/api/server.go`; add `http://localhost:5173` to `CORS_ALLOWED_ORIGINS` in `.env`
+- [x] **U1.7** ~~Add CORS middleware to Go server~~ — already done in `internal/api/server.go`; `http://localhost:5173` is allowed by default
 - [x] **U1.8** Install React Router v6; create Shell layout (sidebar + header + `<Outlet />`)
 - [x] **U1.9** Add placeholder routes for all 10 pages; confirm navigation works
 - [x] **U1.10** Add TanStack Query `QueryClientProvider` to `App.tsx`
@@ -240,7 +258,8 @@ Browser → nginx :3001
 ```
 
 nginx proxies `/api` internally — the browser sees one origin, so no CORS headers
-are needed in production. Dev workflow (`npm run dev` + Vite proxy) is unchanged.
+are needed in production. The UI's address must still be in the allowed list, because
+browsers send `Origin` with every POST and nginx drops the port from `Host`. Dev workflow (`npm run dev` + Vite proxy) is unchanged.
 
 #### Repo layout
 ```

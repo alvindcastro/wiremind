@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/google/gopacket"
 	"github.com/google/gopacket/layers"
@@ -93,7 +94,7 @@ func (f *httpStreamFactory) New(netFlow, transport gopacket.Flow) tcpassembly.St
 	}
 	f.wg.Add(1)
 	go s.run(&f.wg)
-	return &s.reader
+	return s
 }
 
 // ---------------------------------------------------------------------------
@@ -106,6 +107,30 @@ type httpStream struct {
 	reader    tcpreader.ReaderStream
 	events    chan<- models.HTTPEvent
 	isRequest bool
+	seen      time.Time // capture time of the bytes being read
+}
+
+// Reassembled records the capture time, then hands the bytes to the reader. The
+// reader blocks here until they are consumed, so seen is never read while it is
+// being written.
+func (s *httpStream) Reassembled(data []tcpassembly.Reassembly) {
+	if len(data) > 0 {
+		s.seen = data[0].Seen
+	}
+	s.reader.Reassembled(data)
+}
+
+func (s *httpStream) ReassemblyComplete() {
+	s.reader.ReassemblyComplete()
+}
+
+// nextMessageTime waits for the next message and returns when it began. It
+// returns the zero time at end of stream, which the message parser reports.
+func (s *httpStream) nextMessageTime(buf *bufio.Reader) time.Time {
+	if _, err := buf.Peek(1); err != nil {
+		return time.Time{}
+	}
+	return s.seen
 }
 
 func (s *httpStream) run(wg *sync.WaitGroup) {
@@ -122,6 +147,7 @@ func (s *httpStream) run(wg *sync.WaitGroup) {
 func (s *httpStream) readRequests(buf *bufio.Reader) {
 	flowID := s.flowID()
 	for {
+		started := s.nextMessageTime(buf)
 		req, err := http.ReadRequest(buf)
 		if err == io.EOF || err == io.ErrUnexpectedEOF {
 			return
@@ -136,6 +162,7 @@ func (s *httpStream) readRequests(buf *bufio.Reader) {
 
 		s.events <- models.HTTPEvent{
 			FlowID:    flowID,
+			Timestamp: started,
 			Direction: "request",
 			Method:    req.Method,
 			URL:       req.URL.String(),
@@ -150,6 +177,7 @@ func (s *httpStream) readRequests(buf *bufio.Reader) {
 func (s *httpStream) readResponses(buf *bufio.Reader) {
 	flowID := s.flowID()
 	for {
+		started := s.nextMessageTime(buf)
 		resp, err := http.ReadResponse(buf, nil)
 		if err == io.EOF || err == io.ErrUnexpectedEOF {
 			return
@@ -164,6 +192,7 @@ func (s *httpStream) readResponses(buf *bufio.Reader) {
 
 		s.events <- models.HTTPEvent{
 			FlowID:      flowID,
+			Timestamp:   started,
 			Direction:   "response",
 			StatusCode:  resp.StatusCode,
 			ContentType: resp.Header.Get("Content-Type"),

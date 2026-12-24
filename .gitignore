@@ -1,9 +1,9 @@
-# Binaries
-forensics
-forensics.exe
+# Binaries (anchored: cmd/forensics is source)
+/forensics
+/forensics.exe
 
 # Output — generated every run, not source-controlled
-output/
+/output/
 
 # Secrets
 .env

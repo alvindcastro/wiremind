@@ -1,9 +1,11 @@
 # AI Costing Plan
 
-This document is a docs-only planning artifact. It does not mean cost tracking
-has been implemented. Future code tasks must follow [TDD_RULES.md](TDD_RULES.md):
-write the failing test first, prove the failure, then make the smallest code
-change.
+This document is the canonical cost-governance plan. The O5 baseline now
+implements local, deterministic cost telemetry scaffolding in
+`python/src/wiremind/ai_observability.py`; live provider calls, durable cost
+storage, API/UI exposure, and Grafana cost panels remain future work. Future
+code tasks must still follow [TDD_RULES.md](TDD_RULES.md): write the failing
+test first, prove the failure, then make the smallest code change.
 
 Wiremind's current Python specialists are mostly deterministic heuristics over
 the Go API data. This plan covers the next stage where LangGraph specialists,
@@ -17,7 +19,8 @@ fallbacks may make real model calls.
 - [ ] Track cost by run, job, agent, provider, model, purpose, and budget scope.
 - [ ] Keep deterministic parser, enrichment, IOC, and heuristic findings available when budget is exhausted.
 - [ ] Make skipped AI work explicit with structured `budget_exhausted` metadata.
-- [ ] Surface spend in reports, logs, traces, metrics, dashboards, and future UI/delivery flows.
+- [x] Surface spend in local O5 trace/cost records and compatible log fields.
+- [ ] Surface spend in reports, OpenTelemetry model-call spans, Prometheus metrics, dashboards, and future UI/delivery flows.
 - [ ] Avoid hardcoding current vendor prices in production code or tests.
 
 ## Non-Goals
@@ -92,10 +95,10 @@ run_estimated_cost =
 
 Goal: define the cost accounting contract before implementation.
 
-- [ ] Decide the canonical budget fields: `run_id`, `job_id`, `agent`, `provider`, `model`, `purpose`, `pricing_version`, `estimated_cost`, `actual_cost`, `budget_remaining`, `budget_state`.
-- [ ] Decide where durable cost records live: Python trace file first, Postgres API contract later if UI/report history needs it.
-- [ ] Define config names for provider pricing, default budgets, per-agent overrides, and development-mode behavior.
-- [ ] Define redaction rules for prompt summaries and evidence refs.
+- [x] Decide the canonical budget fields: `run_id`, `job_id`, `agent`, `provider`, `model`, `purpose`, `pricing_version`, `estimated_cost`, `actual_cost`, `budget_remaining`, `budget_state`, skipped-call reason, fallback reason, retry count, terminal provider, quality delta, and cost delta.
+- [x] Decide where durable cost records live first: O5 keeps local Python trace/cost records; Postgres API contract remains later if UI/report history needs it.
+- [ ] Define config names for provider pricing, default budgets, per-agent overrides, and development-mode behavior beyond the reserved runbook names.
+- [x] Define redaction rules for prompt summaries and evidence refs in the O5 trace recorder.
 - [ ] Define report behavior when budget is exhausted: include skipped stages and deterministic findings.
 - [ ] Link this plan from `docs/AI_ROADMAP.md`, `docs/OBSERVABILITY_ROADMAP.md`, and `docs/CODEX_PHASE_CHECKLISTS.md`.
 
@@ -109,9 +112,9 @@ TDD gate for later code:
 Goal: estimate cost before each provider call and fail closed when budget is not available.
 
 - [ ] Add a provider-neutral token estimator interface with deterministic tests.
-- [ ] Add a budget ledger that reserves estimated spend before calls.
-- [ ] Deny over-budget calls before network access.
-- [ ] Emit structured `budget_exhausted` events with skipped agent, purpose, estimated cost, and remaining budget.
+- [x] Add a budget ledger that reserves estimated spend before calls.
+- [x] Deny over-budget calls before network access in fake-provider tests.
+- [x] Emit structured `budget_exhausted` events with skipped agent, purpose, estimated cost, and remaining budget.
 - [ ] Keep heuristic findings, correlation, and reporting running with explicit degraded metadata.
 - [ ] Test unknown provider/model pricing and missing budget config.
 
@@ -124,10 +127,10 @@ TDD gate:
 
 Goal: reconcile estimates with provider usage data after successful calls.
 
-- [ ] Capture provider-reported input tokens, output tokens, cached tokens, model, stop reason, retry count, and fallback reason.
-- [ ] Reconcile reserved estimate with actual cost and release unused reservation.
-- [ ] Aggregate totals by run, job, agent, provider, model, and purpose.
-- [ ] Add budget state to final `ForensicsState` or the future normalized finding/run envelope.
+- [x] Capture provider/model metadata, prompt tokens, completion tokens, cached tokens, retry count, fallback reason, terminal provider, and cost/quality deltas in O5 cost records.
+- [x] Reconcile reserved estimate with actual cost and release unused reservation.
+- [x] Aggregate local totals by low-cardinality provider, model tier, agent class, and purpose.
+- [x] Add budget state support to the Python `ForensicsState` and normalized finding/run envelope helpers.
 - [ ] Preserve raw confidence and evidence while adding cost metadata.
 - [ ] Keep accounting deterministic in tests with fake provider responses.
 
@@ -140,11 +143,11 @@ TDD gate:
 
 Goal: make AI spend visible without leaking sensitive evidence.
 
-- [ ] Add log fields for cost events: `run_id`, `job_id`, `agent`, `provider`, `model`, `purpose`, `budget_state`, `estimated_cost`, `actual_cost`, and `error_class`.
+- [x] Add log fields for cost events: `run_id`, `job_id`, `agent`, `provider`, `model`, `purpose`, `budget_state`, `estimated_cost`, `actual_cost`, `budget_remaining`, `pricing_version`, and `error_class`.
 - [ ] Add traces around model calls, skipped calls, RAG lookups, fallback, and report generation.
-- [ ] Add Prometheus counters/histograms for calls, skipped calls, estimated spend, actual spend, token usage, and fallback count without high-cardinality labels.
-- [ ] Add Sentry context for budget-exhausted and provider-failure events using redacted summaries.
-- [ ] Add Grafana panels for run spend, token usage, budget exhaustion, fallback cost, and cost by agent.
+- [x] Add in-process low-cardinality counters for planned calls, executed calls, skipped calls, estimated spend, actual spend, token usage, and fallback spend delta.
+- [x] Add Sentry AI context helper for run, job, agent, trace, provider, budget state, tool name, and redacted evidence count.
+- [ ] Add Grafana panels for run spend, token usage, budget exhaustion, fallback cost, and cost by agent. O6 added the resource dashboard baseline, but these spend panels remain blocked until O5 cost records are exported to Prometheus.
 - [ ] Add alert and failure-drill guidance for budget exhaustion spikes.
 
 TDD gate:

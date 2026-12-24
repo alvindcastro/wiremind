@@ -16,7 +16,7 @@ PCAP / live capture / pipe
   │  Go Parser  (gopacket)                  │
   │  ├── TCP/UDP flow tracker               │
   │  ├── DNS · TLS · HTTP · ICMP extractors │
-  │  └── Flow health (retransmissions, RST) │
+  │  └── Flow health (retransmits/RST/ACK)  │
   └──────────────┬──────────────────────────┘
                  │
                  ▼
@@ -32,7 +32,7 @@ PCAP / live capture / pipe
                  ▼
   ┌─────────────────────────────────────────┐
   │  AI Agent Orchestra  (LangGraph/Python) │
-  │  ├── DNSAgent      DGA · NXDOMAIN       │
+  │  ├── DNSAgent      random names·NXDOMAIN│
   │  ├── TLSAgent      weak ciphers · IOC   │
   │  ├── HTTPAgent     CLI agents · IOC     │
   │  ├── LateralAgent  SMB/RPC pivots       │
@@ -57,7 +57,7 @@ PCAP / live capture / pipe
 | TLS handshakes | 65 |
 | HTTP events | 4 |
 | ICMP events | 3 |
-| AI findings generated | **2,816** |
+| AI findings generated | **17** |
 | Analysis time (agents) | ~124 ms |
 
 ---
@@ -71,7 +71,7 @@ PCAP / live capture / pipe
 | Persistence | PostgreSQL · GORM | Structured audit trail, queryable via REST |
 | Job queue | Redis | Async PCAP processing, horizontal scale |
 | Agent framework | LangGraph · Python | Stateful graphs, parallel nodes, HITL support |
-| LLM | Anthropic Claude | Best reasoning for security context |
+| LLM | Anthropic Claude (planned) | The agents use fixed rules today and call no model |
 | Observability | Prometheus · Grafana · Jaeger · Loki | Full metrics/tracing/log stack |
 | Workflow automation | n8n | Trigger, deliver, archive |
 | Vector memory | ChromaDB | Past investigation context for agents |
@@ -92,7 +92,24 @@ PCAP / live capture / pipe
 | **Phase 8** | 🚧 | Productionization, observability, auth |
 | **Phase 11** | 🚧 | [Frontend dashboard](docs/UI_PLAN_WS.md) — separate `wiremind-ui` repo; U1/U2 done, job management next |
 
-For coding-agent context, start with [AGENTS.md](AGENTS.md), [CODEX_AGENTS.md](docs/CODEX_AGENTS.md), [TDD_RULES.md](docs/TDD_RULES.md), [CODEX_PHASE_CHECKLISTS.md](docs/CODEX_PHASE_CHECKLISTS.md), [CODEX_TASK_PROMPTS.md](docs/CODEX_TASK_PROMPTS.md), [OBSERVABILITY_ROADMAP.md](docs/OBSERVABILITY_ROADMAP.md), and [AI_COSTING.md](docs/AI_COSTING.md).
+For the full documentation index, start with [docs/README.md](docs/README.md).
+For coding-agent context, start with [AGENTS.md](AGENTS.md).
+
+## Documentation map
+
+| Need | Start here |
+|---|---|
+| Full docs index | [docs/README.md](docs/README.md) |
+| New contributor workflow | [docs/DEVELOPER_GUIDE.md](docs/DEVELOPER_GUIDE.md) |
+| Common task recipes | [docs/HOWTOS.md](docs/HOWTOS.md) |
+| Test commands and blockers | [docs/TESTING.md](docs/TESTING.md) |
+| Runtime triage | [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md) and [docs/RUNBOOK.md](docs/RUNBOOK.md) |
+| Non-obvious project invariants | [docs/NICE_TO_KNOW.md](docs/NICE_TO_KNOW.md) |
+| Code smells and cleanup backlog | [docs/REPO_HOUSEKEEPING.md](docs/REPO_HOUSEKEEPING.md) |
+| Feature backlog | [docs/NICE_TO_HAVE.md](docs/NICE_TO_HAVE.md) |
+| Ask Claude about a capture | [docs/MCP_SERVER.md](docs/MCP_SERVER.md) |
+| MCP plan and status | [docs/MCP_ROADMAP.md](docs/MCP_ROADMAP.md) |
+| What an AI model may see | [docs/MASKING.md](docs/MASKING.md) |
 
 ---
 
@@ -103,14 +120,14 @@ For coding-agent context, start with [AGENTS.md](AGENTS.md), [CODEX_AGENTS.md](d
 git clone https://github.com/alvindcastro/wiremind
 cd wiremind
 
-# Copy and fill in your keys
-cp .env.example .env          # set ANTHROPIC_API_KEY at minimum
+# Settings and optional keys
+touch .env                    # no key is required to start; see docs/RUNBOOK.md
 
 # Download a PCAP (e.g. from malware-traffic-analysis.net)
 mkdir -p data
 cp /path/to/your.pcap data/sample.pcap
 
-# Bring up all 11 services
+# Bring up all 15 services
 docker compose up --build
 ```
 
@@ -123,6 +140,10 @@ curl -X POST http://localhost:8765/api/v1/jobs \
 
 # Watch progress
 curl http://localhost:8765/api/v1/jobs/<job_id>
+
+# When it completes, run the agents on it and read their findings
+docker compose run --rm agents python -m wiremind.main --job-id <job_id>
+curl http://localhost:8765/api/v1/jobs/<job_id>/findings
 ```
 
 **Query results:**
@@ -130,9 +151,16 @@ curl http://localhost:8765/api/v1/jobs/<job_id>
 curl http://localhost:8765/api/v1/flows       # enriched flows with GeoIP/IOC/beacon data
 curl http://localhost:8765/api/v1/dns         # DNS events
 curl http://localhost:8765/api/v1/tls         # TLS handshakes
-curl http://localhost:8765/api/v1/threats     # flows flagged malicious
+curl http://localhost:8765/api/v1/threats     # known-bad IPs and domains, and beacons
 curl http://localhost:8765/api/v1/stats       # summary statistics
 ```
+
+Add `?job_id=<job_id>` to see one capture. Without it, results cover every stored job.
+
+> **Security:** the API has no login and the databases use default passwords, so
+> every port is open to this machine only. Don't change that until authentication
+> exists ([M6](docs/MCP_ROADMAP.md)). The API also refuses requests from websites
+> other than the Wiremind UI.
 
 **API docs:**
 ```bash
@@ -147,7 +175,9 @@ curl http://localhost:8765/openapi.yaml  # raw OpenAPI 3.0.3 spec
 | Swagger UI | http://localhost:8765/docs |
 | Grafana dashboards | http://localhost:3000 |
 | Jaeger tracing | http://localhost:16686 |
+| Pyroscope profiling | http://localhost:4040 |
 | Prometheus | http://localhost:9091 |
+| cAdvisor container metrics | http://localhost:8080 |
 | n8n workflows | http://localhost:5678 |
 | wiremind-ui (dev) | http://localhost:5173 |
 | wiremind-ui (prod) | http://localhost:3001 |
@@ -161,24 +191,45 @@ See [RUNBOOK.md](docs/RUNBOOK.md) for the full step-by-step guide including data
 Each specialist agent is a LangGraph node that fetches its data slice from the Go REST API, applies heuristic and IOC-based detection, then emits structured findings. The orchestrator runs all five agents in sequence, collects findings, runs correlation, and generates a final report.
 
 ```
-DNS agent    →  DGA detection (long subdomain heuristic)
-                NXDOMAIN response spikes
-                IOC-matched domain threats
+DNS agent    →  Randomly generated domains (DGA)
+                Encoded data in subdomains (tunneling)
+                Failed lookups (NXDOMAIN)
 
-TLS agent    →  Weak / deprecated cipher suites (RC4, export-grade)
+TLS agent    →  Weak cipher suites (RC4)
                 SNI hostnames matched against threat intel
 
 HTTP agent   →  CLI user-agents (curl, python-requests)
                 Request hosts matched against threat intel
 
-Lateral      →  Internal RFC1918 → RFC1918 flows on SMB/RPC ports
-Movement        Destination IPs matched against IOC blocklists
+Lateral      →  Internal hosts using SMB/RPC, once per pair (low severity)
+Movement        Known-bad IPs at either end of a flow
 
 Beaconing    →  Flows flagged is_beacon=true by Go jitter analysis
                 Confidence inversely proportional to jitter coefficient
 ```
 
-The Go enrichment engine does the heavy lifting — entropy calculation, beacon detection, IOC matching — before data ever reaches the Python agents. Agents focus on reasoning and correlation, not raw computation.
+The Go enrichment engine does the heavy lifting — entropy calculation, beacon detection, IOC matching — before data ever reaches the Python agents. Agents apply rules and correlate the results. They call no AI model today.
+
+---
+
+## Ask Claude about a capture
+
+`forensics mcp` connects Claude Code to your processed captures. It is read-only, and
+addresses and names are replaced with tokens before they leave your machine:
+
+```bash
+go build ./cmd/forensics
+claude mcp add wiremind -- "$PWD/forensics" mcp
+```
+
+When Claude mentions a token, look it up yourself in a separate terminal:
+
+```bash
+./forensics unmask --job <job_id> ip-private-12928bea6ece
+```
+
+Claude Code also has a shell that can read raw evidence. Read
+[MCP_SERVER.md](docs/MCP_SERVER.md) before using it on a sensitive capture.
 
 ---
 

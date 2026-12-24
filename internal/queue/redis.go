@@ -7,7 +7,10 @@ import (
 	"time"
 
 	"github.com/redis/go-redis/v9"
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/propagation"
 	"wiremind/config"
+	"wiremind/internal/observability"
 )
 
 const (
@@ -15,14 +18,40 @@ const (
 )
 
 type Job struct {
-	ID         string    `json:"id"`
-	InputPath  string    `json:"input_path"`
-	OutputPath string    `json:"output_path"`
-	CreatedAt  time.Time `json:"created_at"`
+	ID          string    `json:"id"`
+	InputPath   string    `json:"input_path"`
+	OutputPath  string    `json:"output_path"`
+	RequestID   string    `json:"request_id,omitempty"`
+	TraceID     string    `json:"trace_id,omitempty"`
+	TraceParent string    `json:"traceparent,omitempty"`
+	TraceState  string    `json:"tracestate,omitempty"`
+	CreatedAt   time.Time `json:"created_at"`
+}
+
+func (j *Job) InjectTraceContext(ctx context.Context) {
+	if j == nil {
+		return
+	}
+	carrier := propagation.MapCarrier{}
+	observability.InjectTraceContext(ctx, carrier)
+	j.TraceParent = carrier["traceparent"]
+	j.TraceState = carrier["tracestate"]
+}
+
+func (j Job) TraceCarrier() propagation.MapCarrier {
+	carrier := propagation.MapCarrier{}
+	if j.TraceParent != "" {
+		carrier["traceparent"] = j.TraceParent
+	}
+	if j.TraceState != "" {
+		carrier["tracestate"] = j.TraceState
+	}
+	return carrier
 }
 
 type RedisQueue struct {
-	client *redis.Client
+	client  *redis.Client
+	metrics *observability.Metrics
 }
 
 func NewRedisQueue(cfg config.RedisConfig) (*RedisQueue, error) {
@@ -43,10 +72,11 @@ func NewRedisQueue(cfg config.RedisConfig) (*RedisQueue, error) {
 		return nil, fmt.Errorf("redis ping: %w", err)
 	}
 
-	return &RedisQueue{client: client}, nil
+	return &RedisQueue{client: client, metrics: observability.DefaultMetrics()}, nil
 }
 
 func (q *RedisQueue) PublishJob(ctx context.Context, job Job) error {
+	job.InjectTraceContext(ctx)
 	data, err := json.Marshal(job)
 	if err != nil {
 		return fmt.Errorf("marshal job: %w", err)
@@ -56,6 +86,7 @@ func (q *RedisQueue) PublishJob(ctx context.Context, job Job) error {
 		return fmt.Errorf("lpush: %w", err)
 	}
 
+	q.metrics.RecordJobLifecycle(observability.JobSubmitted)
 	return nil
 }
 
@@ -75,6 +106,15 @@ func (q *RedisQueue) ConsumeJob(ctx context.Context) (*Job, error) {
 		return nil, fmt.Errorf("unmarshal job: %w", err)
 	}
 
+	spanCtx := observability.ExtractTraceContext(ctx, job.TraceCarrier())
+	_, span := observability.StartSpan(spanCtx, "worker_consume",
+		attribute.String("job.id", job.ID),
+		attribute.String("messaging.system", "redis"),
+		attribute.String("messaging.destination.name", QueueName),
+	)
+	span.End()
+
+	q.metrics.RecordJobLifecycle(observability.JobClaimed)
 	return &job, nil
 }
 

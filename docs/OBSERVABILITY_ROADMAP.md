@@ -5,46 +5,63 @@ observability baseline into future TDD-first hardening tasks across the Go API,
 worker, queue, Python agents, delivery automation, dashboards, and operations.
 
 All future code tasks in this file must follow [TDD_RULES.md](TDD_RULES.md).
-This document is planning only; it does not imply code has been implemented.
+Unchecked sections are planning only; checked sections document implemented
+behavior and source-controlled operational assets.
 
 ## Current Baseline
 
-- [x] `/metrics` exists for basic API request count and duration.
+- [x] `/metrics` exists for API request count/duration plus O2 job, queue,
+      parser, enrichment, dependency, threat-intel cache, and SSE metrics.
 - [x] `/health` exists.
-- [x] Structured logging is planned/partially wired across Go and Python.
-- [x] Sentry is initialized for Go/Python error reporting.
-- [x] Docker Compose includes Prometheus, Grafana, Jaeger, Loki, and Promtail.
+- [x] Go has `slog` wiring in some paths and Python has a `structlog` logger setup.
+- [x] Sentry SDK/config baseline exists for Go/Python error reporting.
+- [x] Docker Compose includes service baselines for Prometheus, Grafana, Jaeger, Loki, and Promtail.
 - [x] SSE exists for job status streaming.
 
 Known gaps to close before calling observability production-grade:
 
-- [ ] `/health` contract must match docs: Postgres, Redis, queue depth, active workers, stale workers, disk, status, and degraded reasons.
-- [ ] SSE route and job progress events need explicit metrics, typed progress semantics, and immediate first event behavior.
-- [ ] Redis queue needs ack/retry/dead-letter telemetry before worker scaling can be trusted.
-- [ ] Worker failures need durable failed-state reporting and structured transition logs.
-- [ ] Promtail/log paths need to match actual container logging behavior.
-- [ ] Grafana dashboards, datasource provisioning, and Prometheus alert rules need source-controlled definitions.
-- [ ] OpenTelemetry spans need verifiable API -> queue -> worker -> parser -> enrichment -> persistence -> agent flow.
-- [ ] Python AI agents need trace, tool-call, eval, token/cost, fallback, confidence, and Sentry context telemetry; cost policy details live in [AI_COSTING.md](AI_COSTING.md).
-- [ ] n8n delivery needs workflow run IDs, delivery attempts, HITL state, and artifact observability.
+- [x] `/health` must evolve beyond the O0 baseline into Postgres, Redis, queue depth, active workers, stale workers, disk, status, and degraded/down reasons.
+- [x] SSE route has active stream, duration, emitted event, disconnect, and error metrics.
+- [ ] SSE route still needs typed progress semantics beyond the raw-Job snapshot baseline; the current snapshot now emits immediately on connect.
+- [ ] Redis queue still needs durable ack/retry/dead-letter transition semantics before worker scaling can be fully trusted.
+- [x] Worker failures now emit structured failure logs, Sentry events, low-cardinality error classes, and failed job status updates when Postgres is available. Durable ack/retry/dead-letter queue transitions remain future worker reliability work.
+- [x] Promtail/log paths match the selected ingestion path: Promtail uses Docker stdout discovery through the read-only Docker socket and keeps `forensics`, `worker`, and `agents` container logs.
+- [x] Concrete Loki gap resolved for Compose config: Docker stdout is the canonical O3 ingestion path instead of unproven mounted `/var/log/wiremind/*.log` files.
+- [x] Grafana dashboards, datasource provisioning, and Prometheus alert rules have source-controlled O2 definitions.
+- [x] OpenTelemetry spans now cover the verifiable API -> queue -> worker -> parser -> enrichment -> persistence -> Python agent flow.
+- [x] Python AI agents now have O5 local eval helpers, normalized finding envelopes,
+      deterministic trace events, tool-call telemetry, cost/budget event
+      scaffolding, fallback metadata, confidence calibration metrics, and AI
+      Sentry context helpers. Live model-provider execution, durable API/UI run
+      history, and Prometheus/Grafana AI cost panels remain future integration work.
+- [x] O7 adds the backend delivery observability contract n8n needs: workflow run IDs, delivery attempts, HITL state, artifact paths, API logs, metrics, and Grafana panels.
 
 ## O0 - Contract And Baseline
 
 Goal: make the documented observability contract match runtime behavior before adding more telemetry.
 
-- [ ] Verify `docs/openapi.yaml`, API handlers, runbook examples, and phase docs agree on `/health`, `/metrics`, `/api/v1/jobs`, and `/api/v1/jobs/{id}/stream`.
-- [ ] Decide whether SSE emits raw `Job` snapshots or typed progress events: `queued`, `claimed`, `parsing`, `enriching`, `writing`, `persisted`, `completed`, `failed`.
-- [ ] Define `/health` component schema: `postgres`, `redis`, `queue_depth`, `active_workers`, `stale_workers`, `disk`, and aggregate `status`.
-- [ ] Define cardinality rules: no `job_id` Prometheus labels; use logs, traces, and SSE for per-job IDs.
-- [ ] Define observability ownership: metrics names, dashboard ownership, runbook checks, alert response.
+- [x] Verify `docs/openapi.yaml`, API handlers, runbook examples, and phase docs agree on `/health`, `/metrics`, `/api/v1/jobs`, and `/api/v1/jobs/{id}/stream`.
+- [x] Decide whether SSE emits raw `Job` snapshots or typed progress events: O0 keeps raw `Job` snapshots as data-only SSE; typed `queued`, `claimed`, `parsing`, `enriching`, `writing`, `persisted`, `completed`, and `failed` events are future O2 work.
+- [x] Define `/health` O0 schema: aggregate `status` and optional `postgres` state. Redis, `queue_depth`, `active_workers`, `stale_workers`, `disk`, and full `up|degraded|down` aggregation were added in O1.
+- [x] Define cardinality rules: no `job_id` Prometheus labels; use logs, traces, and SSE for per-job IDs.
+- [x] Define observability ownership: metrics names, dashboard ownership, runbook checks, alert response.
+
+O0 ownership baseline:
+
+| Area | Owner | Source of truth | Response path |
+|---|---|---|---|
+| API metric names and labels | Go runtime/API owner | `internal/api/server.go`, `docs/openapi.yaml` | Code review plus O2 metric tests before new labels |
+| Dashboard and alert definitions | Runtime/observability owner | `deploy/` provisioning, dashboard, and alert files | Update `docs/RUNBOOK.md` with smoke and triage steps |
+| Runbook checks | Runtime/observability owner | `docs/RUNBOOK.md` | Keep commands aligned with Compose service names and ports |
+| Incident response | Operator/on-call owner | O2 alert rules plus future failure drills | Use logs, traces, and SSE for per-job diagnosis; keep Prometheus labels low-cardinality |
 
 TDD gate:
 
-- [ ] Add failing API/OpenAPI contract tests before changing handler behavior.
-- [ ] Use focused checks: `go test ./internal/api ./internal/store`.
-- [ ] Update `docs/openapi.yaml`, `docs/API_PLAN.md`, `docs/PHASE8.md`, and `docs/RUNBOOK.md` after tests pass.
+- [x] Add failing API/OpenAPI contract tests before changing handler behavior.
+- [x] Use focused checks: `go test ./internal/api ./internal/store`.
+- [x] Update `docs/openapi.yaml`, `docs/API_PLAN.md`, `docs/PHASE8.md`, and `docs/RUNBOOK.md` after tests pass.
 
-Future prompt:
+Regression prompt for future O0 contract checks:
 
 ```text
 Use the Standard TDD Preamble. Reconcile Wiremind observability contracts before adding new behavior. First add failing API/OpenAPI tests proving /health, /metrics, /api/v1/jobs, and /api/v1/jobs/{id}/stream match docs and response schemas. Define whether SSE emits raw Job snapshots or typed progress events, and ensure Prometheus metrics avoid job_id labels. Then make the smallest spec/docs/runtime changes needed. Run go test ./internal/api ./internal/store and update docs/openapi.yaml, docs/API_PLAN.md, docs/PHASE8.md, docs/RUNBOOK.md, and docs/OBSERVABILITY_ROADMAP.md.
@@ -54,50 +71,63 @@ Use the Standard TDD Preamble. Reconcile Wiremind observability contracts before
 
 Goal: expose actionable liveness/readiness state for the API, database, Redis, workers, queue, and disk.
 
-- [ ] Split liveness/readiness semantics or add structured health fields under one `/health` response.
-- [ ] Add Postgres ping latency and error details.
-- [ ] Add Redis ping latency and error details.
-- [ ] Add queue depth, in-flight count, retry count, dead-letter count, and oldest queued job age.
-- [ ] Add worker heartbeat count, stale worker detection, and worker metadata.
-- [ ] Add disk free-space check for input/output/temp locations.
-- [ ] Preserve public access for `/health`, `/metrics`, `/docs`, and `/openapi.yaml` after auth lands.
+- [x] Add structured health fields under one public `/health` response.
+- [x] Add Postgres ping latency and error details.
+- [x] Add Redis ping latency and error details.
+- [x] Add queue depth, in-flight count, retry count, dead-letter count, and oldest queued job age.
+- [x] Add worker heartbeat count, stale worker detection, and worker metadata.
+- [x] Add disk free-space check for input/output/temp locations.
+- [x] Preserve public access for `/health`, `/metrics`, `/docs`, and `/openapi.yaml` after auth lands.
 
 TDD gate:
 
-- [ ] Failing tests for DB down, Redis down, zero workers, stale worker TTL, low disk, and degraded aggregation.
-- [ ] Use focused checks: `go test ./internal/api ./internal/queue ./config`.
+- [x] Failing tests for DB down, Redis down, zero workers, stale worker TTL, low disk, and degraded/down aggregation.
+- [x] Use focused checks: `go test ./internal/api ./internal/queue ./config`.
 
-Future prompt:
+Regression prompt for future O1 health checks:
 
 ```text
-Use the Standard TDD Preamble. Implement Go/runtime health aggregation. First add failing internal/api and internal/queue tests proving /health reports postgres, redis, queue_depth, in_flight_jobs, active_worker_count, stale_worker_count, disk_free_bytes, component errors, and aggregate status up|degraded|down. Then implement minimal health providers and worker heartbeat registration. Run go test ./internal/api ./internal/queue ./config and go test ./... . Update docs/openapi.yaml, docs/RUNBOOK.md, docs/ARCHITECTURE.md, docs/PHASE8.md, docs/PHASE9.md, and docs/OBSERVABILITY_ROADMAP.md.
+Use the Standard TDD Preamble. Verify or extend Go/runtime health aggregation. First add failing internal/api and internal/queue tests proving /health still reports postgres, redis, queue_depth, in_flight_jobs, retry_count, dead_letter_count, oldest_queued_job_age_seconds, active_worker_count, stale_worker_count, workers, disk_free_bytes, component errors, and aggregate status up|degraded|down. Then make the smallest runtime or contract changes needed. Run go test ./internal/api ./internal/queue ./config and go test ./... when libpcap headers are available. Update docs/openapi.yaml, docs/RUNBOOK.md, docs/ARCHITECTURE.md, docs/PHASE8.md, docs/PHASE9.md, and docs/OBSERVABILITY_ROADMAP.md.
 ```
 
 ## O2 - Metrics, Dashboards, Alerts, And SLOs
 
 Goal: give operators measurable service, job, parser, queue, dependency, and delivery signals.
 
-- [ ] Add job lifecycle counters: submitted, claimed, started, completed, failed, retried, dead-lettered.
-- [ ] Add parser/enrichment metrics: packets, bytes, flows, protocol event counts, parse duration, enrich duration.
-- [ ] Add queue metrics: pending depth, in-flight count, retry count, dead-letter count, worker count, oldest job age.
-- [ ] Add dependency metrics: DB latency, Redis latency, threat-intel latency, threat-intel error count, cache hit/miss.
-- [ ] Add SSE metrics: active streams, stream duration, emitted events, disconnects, errors.
+- [x] Add job lifecycle counters for submitted, claimed, started, completed, and failed. Metric event names for retried and dead-lettered are reserved, but real increments remain deferred until durable retry/dead-letter semantics exist.
+- [x] Add parser/enrichment metrics: packets, bytes, flows, protocol event counts, parse duration, enrich duration.
+- [x] Add queue metrics: pending depth, in-flight count, retry count, dead-letter count, worker count, oldest job age.
+- [x] Add dependency metrics: DB latency, Redis latency, threat-intel latency, threat-intel error count, cache hit/miss.
+- [x] Add SSE metrics: active streams, stream duration, emitted events, disconnects, errors.
 - [ ] Add auth/rate metrics after auth exists: token requests, auth failures, RBAC denials, allowed/limited requests.
-- [ ] Add delivery metrics: attempts, failures, latency, pending HITL, approvals, rejections.
-- [ ] Add Grafana provisioning for Prometheus and Loki datasources.
-- [ ] Add starter dashboards for API, jobs/workers, parser/enrichment, dependencies, AI agents, delivery, and logs.
-- [ ] Add Prometheus alert rules for API down, DB/Redis degraded, no active workers, queue backlog age, dead-letter growth, SSE failures, auth failure spikes, rate-limit spikes, delivery failures, and high p95 latency.
-- [ ] Define initial SLOs: API availability, job completion success, queue latency, parse throughput, agent/report latency, and delivery completion.
+- [x] Add delivery metrics after delivery state exists: attempts, failures, latency, pending HITL, approvals, rejections.
+- [x] Add Grafana provisioning for Prometheus and Loki datasources.
+- [x] Add starter dashboards for API, jobs/workers, parser/enrichment, dependencies, AI agents, delivery, and logs.
+- [x] Add Prometheus alert rules for API down, dependency degradation, no active workers, queue backlog age, dead-letter growth, SSE failures, high p95 latency, auth failure spikes, rate-limit spikes, provider budget exhaustion, and delivery failures. Auth/rate-limit and AI budget alerts use reserved metric names until those runtime exports exist.
+- [x] Define initial SLOs: API availability, job completion success, queue latency, parse throughput, agent/report latency, and delivery completion in [OBSERVABILITY_SLOS.md](OBSERVABILITY_SLOS.md).
+- [x] Keep the current service baseline explicit: `deploy/prometheus.yml`, `deploy/prometheus/rules/wiremind-alerts.yml`, and Grafana provisioning/dashboard files now exist in `deploy/`.
 
 TDD gate:
 
-- [ ] Use `prometheus/testutil` for counter/gauge/histogram assertions before implementation.
-- [ ] Validate dashboard/provisioning/alert files with smoke or config checks before compose rollout.
+- [x] Use `prometheus/testutil` for counter/gauge/histogram assertions before implementation.
+- [x] Validate dashboard/provisioning/alert files with config tests before compose rollout.
+
+Implemented O2 source files:
+
+- `internal/observability/metrics.go`
+- `internal/observability/metrics_test.go`
+- `deploy/observability_config_test.go`
+- `deploy/prometheus.yml`
+- `deploy/prometheus/rules/wiremind-alerts.yml`
+- `deploy/grafana/provisioning/datasources/datasources.yml`
+- `deploy/grafana/provisioning/dashboards/dashboards.yml`
+- `deploy/grafana/dashboards/*.json`
+- `docs/OBSERVABILITY_SLOS.md`
 
 Future prompts:
 
 ```text
-Use the Standard TDD Preamble. Expand Prometheus metrics for Go runtime observability. First add failing prometheus/testutil coverage for job submitted/claimed/started/completed/failed/retried/dead-lettered counters, parse/enrich duration histograms, packet/flow/protocol counters, queue depth gauges, worker count gauges, dependency latency metrics, cache hit/miss metrics, and SSE stream metrics. Then implement scoped collectors without duplicate global registration failures in tests. Run go test ./internal/api ./internal/queue ./internal/worker ./internal/enrichment ./config and go test ./... . Update deploy/prometheus.yml, docs/RUNBOOK.md, and docs/OBSERVABILITY_ROADMAP.md.
+Use the Standard TDD Preamble. Expand Prometheus metrics for Go runtime observability. First add failing prometheus/testutil coverage for job submitted/claimed/started/completed/failed/retried/dead-lettered counters, parse/enrich duration histograms, packet/flow/protocol counters, queue depth gauges, worker count gauges, dependency latency metrics, cache hit/miss metrics, and SSE stream metrics. Then implement scoped collectors without duplicate global registration failures in tests. Run go test ./internal/api ./internal/queue ./cmd/forensics ./internal/enrichment ./config and go test ./... when libpcap headers are available. Update deploy/prometheus.yml, docs/RUNBOOK.md, and docs/OBSERVABILITY_ROADMAP.md.
 ```
 
 ```text
@@ -108,55 +138,107 @@ Use the Standard TDD Preamble. Add Grafana provisioning, Prometheus alert rules,
 
 Goal: make logs and error events useful for incident response without leaking sensitive packet content.
 
-- [ ] Standardize container Go logs as JSON or document the actual stdout format.
-- [ ] Standardize Python logs through `structlog` with compatible fields.
-- [ ] Add request IDs and propagate them through job submission, queue payloads, workers, and agent runs where practical.
-- [ ] Include `request_id`, `trace_id`, `job_id`, `worker_id`, `run_id`, route, status, latency, stage, packet/flow counts, and error class.
-- [ ] Redact full PCAP paths, payload content, secrets, API keys, and raw evidence where needed.
-- [ ] Fix Promtail config/compose so Loki receives actual container stdout or actual app log files.
+- [x] Standardize container Go logs as JSON with a shared `slog` redaction handler.
+- [x] Standardize Python logs through `structlog` redaction/context helpers with compatible correlation fields.
+- [x] Add request IDs and trace IDs to API requests, response headers, job submission, queue payloads, and worker logs.
+- [x] Include implemented O3 fields on API/worker paths: `request_id`, `trace_id`, `job_id`, `worker_id`, route, method, status, latency, stage, packet count, flow count, and error class.
+- [x] Wire `run_id` through Python orchestrator, specialist agent, and finding logs through the O5 run/finding contract.
+- [x] Redact full PCAP paths, payload content, secrets, API keys, and raw evidence where needed.
+- [x] Fix Promtail config/compose so Loki receives actual Docker container stdout for `forensics`, `worker`, and `agents`.
+- [x] Decide the Loki ingestion path: Docker/container stdout is canonical for Compose; mounted app log files remain optional local artifacts, not the Loki source.
 - [ ] Add auth audit logs after auth exists: subject, auth type, role, method, endpoint, status, latency, correlation ID.
-- [ ] Add Sentry panic/recovery middleware for API panics.
-- [ ] Capture worker job failures with job context and stable fingerprints.
-- [ ] Attach AI agent context to Sentry events: `run_id`, `job_id`, `agent`, `trace_id`, provider, budget state, tool name, redacted evidence count.
+- [x] Add Sentry panic/recovery middleware for API panics.
+- [x] Capture worker job failures with job context and stable fingerprints.
+- [x] Attach AI agent context to Sentry events: `run_id`, `job_id`, `agent`, `trace_id`, provider, budget state, tool name, redacted evidence count.
 
 TDD gate:
 
-- [ ] Log-capture tests prove required fields on success and failure paths.
-- [ ] Sentry tests use fake transport; no real Sentry calls in unit tests.
+- [x] Log-capture tests prove required fields on success and failure paths.
+- [x] Sentry tests use fake transport; no real Sentry calls in unit tests.
 
-Future prompts:
+Implemented O3 source files:
+
+- `internal/observability/logging.go`
+- `internal/observability/sentry.go`
+- `internal/api/middleware.go`
+- `internal/api/server.go`
+- `internal/queue/redis.go`
+- `cmd/forensics/main.go`
+- `python/src/wiremind/logger.py`
+- `deploy/promtail.yml`
+- `docker-compose.yaml`
+
+Regression and follow-up prompts:
 
 ```text
-Use the Standard TDD Preamble. Fix structured logging and Loki/Promtail wiring. First add failing log-capture tests proving API requests and worker jobs emit logs with request_id, trace_id, job_id, worker_id, method, route, status, latency, stage, packet_count, flow_count, and error_class. Then implement request ID middleware and worker log context. Fix compose/promtail so Loki receives real logs. Run targeted Go tests, docker compose config, and a Loki labels smoke check. Update docs/RUNBOOK.md, docs/PHASE8.md, and docs/OBSERVABILITY_ROADMAP.md.
+Use the Standard TDD Preamble. Regress O3 structured logging and Loki/Promtail wiring. First add or update failing log-capture tests proving API requests and worker jobs still emit request_id, trace_id, job_id, worker_id, method, route, status, latency, stage, packet_count, flow_count, and error_class without full paths or secrets. Then make the smallest runtime/config changes needed. Run go test ./internal/api ./internal/observability ./deploy, docker compose config, and a Loki labels smoke check. Update docs/RUNBOOK.md, docs/PHASE8.md, and docs/OBSERVABILITY_ROADMAP.md.
 ```
 
 ```text
-Use the Standard TDD Preamble. Add API/worker Sentry observability. First add failing tests with a fake Sentry transport proving API panics are captured with request_id and route, worker job failures are captured with job_id/stage/error_class, and sensitive paths or secrets are redacted. Then implement recovery/capture middleware and worker failure capture. Run go test ./internal/api ./internal/worker ./config and update docs/RUNBOOK.md and docs/OBSERVABILITY_ROADMAP.md.
+Use the Standard TDD Preamble. Extend API/worker Sentry observability. First add failing tests with a fake Sentry transport proving the new failure path is captured with request_id, trace_id, route or job_id, stage, error_class, and redacted sensitive values. Then implement the smallest capture/redaction change. Run go test ./internal/api ./internal/observability ./config and update docs/RUNBOOK.md and docs/OBSERVABILITY_ROADMAP.md.
 ```
 
 ## O4 - Distributed Tracing
 
 Goal: trace a single investigation across API, Redis, worker, parser, enrichment, Postgres, Python agents, report generation, and delivery.
 
-- [ ] Add OpenTelemetry config: service name, endpoint, sampling, enabled flag.
-- [ ] Trace `POST /api/v1/jobs`.
-- [ ] Propagate trace/job context through queue payload or metadata.
-- [ ] Trace Redis publish/claim/ack/fail.
-- [ ] Trace worker consume, parser, enrichment, output write, and Postgres persist.
-- [ ] Trace threat-intel lookups and mark external-provider errors.
-- [ ] Trace SSE subscription lifecycle.
-- [ ] Trace Python orchestrator, specialist agents, tool calls, RAG lookup, report generation, and provider fallback.
+- [x] Add OpenTelemetry config: service name, endpoint, sampling, enabled flag.
+- [x] Trace `POST /api/v1/jobs`.
+- [x] Propagate trace/job context through queue payload or metadata.
+- [x] Trace Redis publish/claim. Ack/fail spans remain blocked by future durable queue transitions.
+- [x] Trace worker consume, parser, enrichment, output write, and Postgres persist.
+- [x] Trace threat-intel lookups and mark external-provider errors.
+- [x] Trace SSE subscription lifecycle.
+- [x] Trace Python orchestrator, specialist agents, tool calls, RAG lookup, and report generation. Provider fallback spans remain blocked until provider fallback runtime exists.
 - [ ] Trace n8n delivery handoff with workflow run ID when available.
-- [ ] Keep Jaeger compose ports and runbook smoke checks aligned.
+- [x] Keep Jaeger compose ports and runbook smoke checks aligned.
+- [x] Prove application spans with in-memory exporter tests before relying on Jaeger.
+- [ ] Run a target-environment OTLP smoke proving exported spans appear in Jaeger after compose startup.
 
 TDD gate:
 
-- [ ] Use an in-memory OpenTelemetry exporter to assert span names, attributes, parent/child linkage, and error status before OTLP rollout.
+- [x] Use an in-memory OpenTelemetry exporter to assert span names, attributes, parent/child linkage, and error status before OTLP rollout.
+
+Implemented O4 source files:
+
+- `config/config.go`
+- `config/config_test.go`
+- `internal/observability/tracing.go`
+- `internal/observability/tracing_test.go`
+- `internal/api/server.go`
+- `internal/api/server_tracing_test.go`
+- `internal/api/middleware.go`
+- `internal/queue/redis.go`
+- `internal/parser/pcap.go`
+- `internal/enrichment/pipeline.go`
+- `internal/enrichment/threatintel.go`
+- `internal/output/writer.go`
+- `cmd/forensics/main.go`
+- `python/src/wiremind/tracing.py`
+- `python/src/wiremind/client.py`
+- `python/src/wiremind/agents/orchestrator.py`
+- `python/src/wiremind/agents/specialists.py`
+- `python/src/wiremind/agents/reporting.py`
+- `python/src/wiremind/tools/base.py`
+- `python/src/wiremind/tools/core.py`
+- `python/src/wiremind/knowledge/vectorstore.py`
+- `python/src/wiremind/main.py`
+- `python/tests/test_client.py`
+- `python/tests/test_tracing.py`
+- `python/tests/test_orchestrator.py`
+- `python/tests/test_specialists.py`
+- `docker-compose.yaml`
+
+Remaining O4 boundaries:
+
+- Durable Redis ack/fail/retry/dead-letter spans require the future queue reliability work.
+- Provider fallback spans require provider fallback runtime.
+- n8n delivery handoff spans require a delivery workflow/run contract.
 
 Future prompts:
 
 ```text
-Use the Standard TDD Preamble. Add OpenTelemetry tracing for the Go API and worker. First add tests with an in-memory exporter proving spans exist for submit_job, redis_publish, worker_consume, parse, enrich, postgres_persist, output_write, and job_complete, with job_id and error status attributes. Then wire configurable OTLP export to Jaeger. Run go test ./internal/api ./internal/queue ./internal/worker ./config and a Jaeger/OTLP compose smoke. Update docs/ARCHITECTURE.md, docs/RUNBOOK.md, and docs/OBSERVABILITY_ROADMAP.md.
+Use the Standard TDD Preamble. Regress OpenTelemetry tracing for the Go API and worker. First add tests with an in-memory exporter proving spans exist for submit_job, redis_publish, worker_consume, parse, enrich, postgres_persist, output_write, and job_complete, with job_id and error status attributes. Then verify configurable OTLP export to Jaeger. Run go test ./internal/api ./internal/queue ./cmd/forensics ./config when libpcap headers are available and a Jaeger/OTLP compose smoke in the target environment. Update docs/ARCHITECTURE.md, docs/RUNBOOK.md, and docs/OBSERVABILITY_ROADMAP.md.
 ```
 
 ```text
@@ -171,24 +253,52 @@ AI cost governance is detailed in [AI_COSTING.md](AI_COSTING.md). O5 owns the
 observable signals; Phase 8B in [CODEX_PHASE_CHECKLISTS.md](CODEX_PHASE_CHECKLISTS.md)
 owns the execution checklist.
 
-- [ ] Clean Python tests so specialist and E2E fixtures use nested Go API wrappers.
-- [ ] Add normalized finding/verdict envelope with `trace_id`, `run_id`, `agent`, `finding_id`, severity, raw confidence, optional calibrated confidence, evidence refs, MITRE refs, tool trace summary, and critique status.
-- [ ] Add deterministic agent trace recorder events: `reason`, `tool_call`, `observation`, `decision`, `finding_emitted`, `error`, `budget_exhausted`.
-- [ ] Add tool-call observability: allow/deny decisions, argument validation failures, latency, result size, API error class, and nested-shape warnings.
-- [ ] Add local finding-quality evals: precision/recall by finding type, severity correctness, evidence completeness, MITRE mapping correctness, duplicate finding rate, false-positive suppression impact.
-- [ ] Add RAG evals: recall@k, MRR, empty-store behavior, stale/irrelevant context rate.
-- [ ] Add cost/token telemetry: selected provider, model, purpose, prompt tokens, completion tokens, cached tokens, estimated cost, actual cost, pricing version, budget remaining, skipped-call metadata.
-- [ ] Add budget state events: `budget_available`, `reserved`, `reconciled`, `budget_exhausted`, `unknown_pricing`, and `incomplete_usage`.
-- [ ] Add cost metrics without high-cardinality labels: planned calls, executed calls, skipped calls, token usage, estimated spend, actual spend, and fallback spend delta by provider/model tier/agent class.
-- [ ] Add provider fallback visibility: fallback reason, retry count, terminal provider, quality/cost change.
-- [ ] Add confidence calibration metrics: calibration method/version, labelled history count, Brier score, expected calibration error.
-- [ ] Add AI Sentry context: run, job, agent, trace, provider, budget state, tool name, redacted evidence counts.
+- [x] Clean Python tests so specialist and E2E fixtures use nested Go API wrappers.
+- [x] Add normalized finding/verdict envelope with `trace_id`, `run_id`, `agent`, `finding_id`, severity, raw confidence, optional calibrated confidence, evidence refs, MITRE refs, tool trace summary, and critique status.
+- [x] Add deterministic agent trace recorder events: `reason`, `tool_call`, `observation`, `decision`, `finding_emitted`, `error`, `budget_exhausted`.
+- [x] Add tool-call observability: allow/deny decisions, argument validation failures, latency, result size, API error class, and nested-shape warnings.
+- [x] Add local finding-quality evals: precision/recall by finding type, severity correctness, evidence completeness, MITRE mapping correctness, duplicate finding rate, false-positive suppression impact.
+- [x] Add RAG evals: recall@k, MRR, empty-store behavior, stale/irrelevant context rate.
+- [x] Add cost/token telemetry: selected provider, model, purpose, prompt tokens, completion tokens, cached tokens, estimated cost, actual cost, pricing version, budget remaining, skipped-call metadata.
+- [x] Add budget state events: `budget_available`, `reserved`, `reconciled`, `budget_exhausted`, `unknown_pricing`, and `incomplete_usage`.
+- [x] Add cost metrics without high-cardinality labels: planned calls, executed calls, skipped calls, token usage, estimated spend, actual spend, and fallback spend delta by provider/model tier/agent class.
+- [x] Add provider fallback visibility: fallback reason, retry count, terminal provider, quality/cost change.
+- [x] Add confidence calibration metrics: raw versus calibrated confidence, Brier score, and expected calibration error.
+- [x] Add AI Sentry context: run, job, agent, trace, provider, budget state, tool name, redacted evidence counts.
 
 TDD gate:
 
-- [ ] Add failing pytest coverage before each behavior.
-- [ ] Use fake clients/providers; no live LLM, Sentry, ChromaDB cloud, or network calls.
-- [ ] Run `cd python && python -m pytest tests/ -v` before handoff unless blocked.
+- [x] Add failing pytest coverage before each behavior.
+- [x] Use fake clients/providers; no live LLM, Sentry, ChromaDB cloud, or network calls.
+- [x] Run `cd python && python -m pytest tests/ -v` before handoff unless blocked.
+
+Implemented O5 source files:
+
+- `python/src/wiremind/ai_observability.py`
+- `python/src/wiremind/state.py`
+- `python/src/wiremind/agents/specialists.py`
+- `python/src/wiremind/agents/orchestrator.py`
+- `python/src/wiremind/agents/correlation.py`
+- `python/src/wiremind/agents/reporting.py`
+- `python/src/wiremind/tools/base.py`
+- `python/src/wiremind/logger.py`
+- `python/src/wiremind/main.py`
+- `python/tests/test_ai_observability.py`
+- `python/tests/test_specialists.py`
+- `python/tests/test_e2e.py`
+
+Remaining O5 boundaries:
+
+- O5 cost metrics are deterministic in-process records for tests and agent
+  runtime metadata; source-controlled Prometheus/Grafana AI cost panels remain
+  future O2/O6 integration work.
+- Provider fallback visibility records fallback metadata, retry count, terminal
+  provider, quality delta, and cost delta, but live multi-provider model calls
+  are still future Phase 12 work.
+- Finding, cost, and eval state is not exposed through the Go API or UI yet, so
+  `docs/openapi.yaml` is unchanged.
+- Full Python pytest passes with temporary test dependencies installed under
+  `/tmp/wiremind-o5-deps`.
 
 Future prompts:
 
@@ -212,64 +322,136 @@ Use the Standard TDD Preamble. Add local AI quality, RAG, cost, provider, and co
 
 Goal: make CPU, memory, parse cost, worker cost, and Python agent cost visible without exposing unsafe profiling in production.
 
-- [ ] Add configurable Go pprof endpoint, disabled by default or localhost/admin-gated.
-- [ ] Add pprof route tests proving disabled-by-default behavior and access gates.
-- [ ] Add Pyroscope service/config only after pprof basics are testable.
-- [ ] Profile `forensics serve`, `forensics worker`, and Python agents separately.
-- [ ] Add container CPU/memory dashboard panels.
-- [ ] Add LLM token budget and spend panels after cost telemetry exists.
-- [ ] Document safe profiling in Docker and production-like runs.
+- [x] Add configurable Go pprof endpoint, disabled by default or localhost/admin-gated.
+- [x] Add pprof route tests proving disabled-by-default behavior and access gates.
+- [x] Add Pyroscope service/config after pprof basics are testable.
+- [x] Profile `forensics serve` and `forensics worker` separately with gated pprof paths. Python agent continuous profiling remains future profiling-agent selection work.
+- [x] Add container CPU/memory dashboard panels through cAdvisor and the Wiremind Resource Visibility dashboard.
+- [ ] Add LLM token budget and spend panels after O5 Python cost telemetry is exported to Prometheus.
+- [x] Document safe profiling in Docker and production-like runs.
 
 TDD gate:
 
-- [ ] Config tests for profiling enabled/disabled behavior.
-- [ ] Route tests for pprof gate.
-- [ ] Compose smoke for Pyroscope only after service is added.
+- [x] Config tests for profiling enabled/disabled behavior.
+- [x] Route tests for pprof gate.
+- [x] Compose/config validation for Pyroscope and cAdvisor service provisioning.
 
-Future prompt:
+Implemented O6 source files:
+
+- `config/config.go`
+- `config/config.yaml`
+- `config/config_test.go`
+- `internal/api/pprof.go`
+- `internal/api/server.go`
+- `internal/api/server_test.go`
+- `cmd/forensics/profiling.go`
+- `cmd/forensics/profiling_test.go`
+- `cmd/forensics/main.go`
+- `docker-compose.yaml`
+- `deploy/prometheus.yml`
+- `deploy/observability_config_test.go`
+- `deploy/grafana/provisioning/datasources/datasources.yml`
+- `deploy/grafana/dashboards/wiremind-resource-visibility.json`
+
+Remaining O6 boundaries:
+
+- Pyroscope is provisioned as the profiling backend, but continuous profile
+  ingestion still needs a future Go/Python agent integration.
+- Python agent profiling remains manual until the project selects a Python
+  profiling approach.
+- O5 token/spend records are still in-process Python telemetry, so LLM
+  budget/spend Grafana panels remain blocked on Prometheus export.
+
+Regression prompt:
 
 ```text
-Use the Standard TDD Preamble. Add profiling gates and resource visibility. First add failing config and httptest coverage proving pprof is disabled by default, only enabled by explicit config, and protected by localhost or admin access. Then add pprof wiring and defer Pyroscope service addition until pprof tests pass. Add dashboard/runbook notes for CPU, memory, parse duration, worker duration, and LLM token spend. Run go test ./internal/api ./config and docker compose config. Update docs/RUNBOOK.md, docs/PHASE8.md, docs/PHASE9.md, and docs/OBSERVABILITY_ROADMAP.md.
+Use the Standard TDD Preamble. Regress O6 profiling gates and resource
+visibility. First add or update failing config, httptest, and deploy config
+coverage proving pprof is disabled by default, enabled only by explicit config,
+protected by loopback or X-Profiling-Token, worker profiling uses a separate
+listener, Prometheus scrapes cAdvisor, and Grafana provisions Pyroscope plus the
+resource dashboard. Then make the smallest runtime/config changes needed. Run
+go test ./config ./internal/api ./cmd/forensics ./deploy and docker compose
+config. Update docs/RUNBOOK.md, docs/PHASE8.md, docs/PHASE9.md, and
+docs/OBSERVABILITY_ROADMAP.md.
 ```
 
 ## O7 - Delivery And Workflow Observability
 
 Goal: make n8n, HITL, and report delivery measurable and diagnosable.
 
-- [ ] Define delivery state separately from parse job state, or explicitly extend `Job.status`.
-- [ ] Resolve the planned `analyst_rejected` mismatch before implementation.
-- [ ] Track delivery attempts for Slack, email, Jira, S3, and Confluence.
-- [ ] Store delivery status, retry count, last error, artifact paths, and workflow run ID.
-- [ ] Add n8n workflow run IDs to logs and audit records.
-- [ ] Add metrics for delivery attempts, failures, latency, pending HITL, approvals, and rejections.
-- [ ] Provide dry-run workflow tests before real credentials.
-- [ ] Add runbook failure drills for missing artifacts, rejected HITL, failed job, and connector failure.
+- [x] Define delivery state separately from parse job state.
+- [x] Resolve the planned `analyst_rejected` mismatch: `PHASE9.md` now keeps parse `Job.status` limited to `pending`, `processing`, `completed`, and `failed`; analyst rejection is `DeliveryState.status=rejected`.
+- [x] Track delivery attempts for Slack, email, Jira, S3, and Confluence.
+- [x] Store delivery status, retry count, last error, artifact paths, and workflow run ID.
+- [x] Add n8n workflow run IDs to logs and audit records.
+- [x] Add metrics for delivery attempts, failures, latency, pending HITL, approvals, and rejections.
+- [x] Provide dry-run workflow tests before real credentials.
+- [x] Add runbook failure drills for missing artifacts, rejected HITL, failed job, and connector failure.
 
 TDD gate:
 
-- [ ] API/store tests for delivery state and HITL recording.
-- [ ] Mocked workflow smoke for approve, reject, failed job, missing artifact, and retry paths.
+- [x] API/store tests for delivery state and HITL recording.
+- [x] Mocked workflow smoke for approve, reject, failed job, missing artifact, dry-run, and retry paths.
+
+Implemented O7 source files:
+
+- `internal/models/delivery.go`
+- `internal/store/postgres.go`
+- `internal/store/postgres_test.go`
+- `internal/api/server.go`
+- `internal/api/server_test.go`
+- `internal/observability/metrics.go`
+- `internal/observability/metrics_test.go`
+- `deploy/observability_config_test.go`
+- `deploy/grafana/dashboards/wiremind-delivery.json`
+- `docs/openapi.yaml`
+
+Remaining O7 boundaries:
+
+- The backend contract and dry-run API tests exist; source-controlled n8n workflow JSON and real Slack/email/Jira/S3/Confluence connector credentials remain Phase 9C delivery automation work.
+- O4 delivery handoff spans still need runtime n8n workflow execution to emit or forward trace context.
 
 Future prompt:
 
 ```text
-Use the Standard TDD Preamble. Design the minimal delivery/HITL observability contract n8n needs. Start with failing API/store tests for delivery attempts, artifact discovery, approval/rejection state, workflow run IDs, retry counts, last error, and delivery metrics. Resolve the analyst_rejected status mismatch in docs and OpenAPI. Then implement the smallest contract support. Run go test ./internal/api ./internal/store and update docs/openapi.yaml, docs/PHASE9.md, docs/API_PLAN.md, docs/RUNBOOK.md, and docs/OBSERVABILITY_ROADMAP.md.
+Use the Standard TDD Preamble. Regress or extend the O7 delivery/HITL observability contract n8n uses. Start with failing API/store/metrics tests for delivery attempts, artifact paths, approval/rejection state, workflow run IDs, retry counts, last error classes, dry-run/retry paths, and low-cardinality delivery metrics. Preserve the resolved analyst_rejected mismatch: rejection belongs in DeliveryState.status, not Job.status. Then implement the smallest contract support. Run go test ./internal/api ./internal/store ./internal/observability ./deploy and update docs/openapi.yaml, docs/PHASE9.md, docs/API_PLAN.md, docs/RUNBOOK.md, and docs/OBSERVABILITY_ROADMAP.md.
 ```
 
 ## O8 - Smoke, Operations, And Failure Drills
 
 Goal: give operators exact checks for every observability layer.
 
-- [ ] Add runbook smoke commands for health, metrics, Prometheus targets, Grafana datasource, Jaeger traces, Loki labels/log queries, Sentry test capture, and Pyroscope when added.
-- [ ] Add failure drills: DB down, Redis down, no workers, queue backlog, dead-letter growth, SSE disconnects, auth failure spike, rate-limit spike, delivery failure, provider budget exhaustion.
-- [ ] Add expected dashboard panels and alert names.
-- [ ] Keep commands compatible with local Docker Compose.
-- [ ] Document known local test blockers, including missing `pcap.h` when libpcap headers are absent.
+- [x] Add runbook smoke commands for health, metrics, Prometheus targets, Grafana datasource, Jaeger traces, Loki labels/log queries, Sentry test capture, and Pyroscope.
+- [x] Add failure drills: DB down, Redis down, no workers, queue backlog, dead-letter growth, SSE disconnects, auth failure spike, rate-limit spike, delivery failure, provider budget exhaustion.
+- [x] Add docs-only placeholders for live Sentry test capture and provider budget exhaustion drills now; replace them with executable commands only after target-environment Sentry credentials and cost-telemetry runtime support exist. API/worker Sentry unit tests already use fake transports. Cost drill details stay aligned with [AI_COSTING.md](AI_COSTING.md#phase-c3---cost-observability) and [AI_COSTING.md](AI_COSTING.md#phase-c6---operations-and-governance).
+- [x] Add expected dashboard panels and alert names.
+- [x] Keep commands compatible with local Docker Compose.
+- [x] Document known local test blockers, including missing `pcap.h` when libpcap headers are absent.
 
 TDD/smoke gate:
 
-- [ ] Docs-only additions are allowed without code tests.
-- [ ] Scripts or smoke automation must fail first against a missing condition before implementation.
+- [x] Docs-only additions are allowed without code tests.
+- [x] Alert-rule config changes are covered by deploy config assertions.
+- [x] Scripts or smoke automation must fail first against a missing condition before implementation.
+
+Implemented O8 files:
+
+- `deploy/prometheus/rules/wiremind-alerts.yml`
+- `deploy/observability_config_test.go`
+- `docs/RUNBOOK.md`
+- `docs/OBSERVABILITY_ROADMAP.md`
+- `docs/PHASE8.md`
+- `docs/PHASE9.md`
+- `docs/CODEX_PHASE_CHECKLISTS.md`
+- `docs/CODEX_AGENTS.md`
+- `CHANGELOG.md`
+
+O8 keeps auth/rate-limit, live Sentry, provider budget-exhaustion, continuous
+profile ingestion, and real connector delivery execution as documented
+placeholders until their runtime features and credentials exist. Local
+executable validation remains `docker compose config` plus the runbook smoke
+commands.
 
 Future prompt:
 

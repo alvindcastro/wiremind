@@ -3,79 +3,103 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
+	"net"
 	"net/http"
+	"net/url"
+	"slices"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/prometheus/client_golang/prometheus"
-	"github.com/prometheus/client_golang/prometheus/promauto"
-	"github.com/prometheus/client_golang/prometheus/promhttp"
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/codes"
+	"gorm.io/gorm"
 	"wiremind/config"
 	"wiremind/docs"
-	"wiremind/internal/enrichment"
 	"wiremind/internal/models"
+	"wiremind/internal/observability"
 	"wiremind/internal/queue"
 	"wiremind/internal/store"
 )
 
-var (
-	requestsTotal = promauto.NewCounterVec(prometheus.CounterOpts{
-		Name: "wiremind_api_requests_total",
-		Help: "Total number of HTTP requests to the Wiremind API",
-	}, []string{"method", "endpoint", "status"})
-
-	requestDuration = promauto.NewHistogramVec(prometheus.HistogramOpts{
-		Name:    "wiremind_api_request_duration_seconds",
-		Help:    "Duration of HTTP requests to the Wiremind API in seconds",
-		Buckets: prometheus.DefBuckets,
-	}, []string{"method", "endpoint"})
-)
-
 // Server provides a JSON API for retrieving enriched forensics results.
 type Server struct {
-	cfg      *config.Config
-	pipeline *enrichment.Pipeline
-	store    *store.PostgresStore
-	queue    interface {
-		PublishJob(context.Context, queue.Job) error
-	}
-	results enrichment.EnrichedResult
-	mu      sync.RWMutex
+	cfg         *config.Config
+	pipeline    iocUpdater
+	store       *store.PostgresStore
+	queue       healthQueue
+	metrics     *observability.Metrics
+	results     models.EnrichedResult
+	mu          sync.RWMutex
+	diskChecker diskCheckFunc
 }
 
-func NewServer(cfg *config.Config, p *enrichment.Pipeline, s *store.PostgresStore, q interface {
+type iocUpdater interface {
+	AddIOCMatch(indicator string, source string, iocType models.IOCType, severity models.IOCSeverity)
+}
+
+type healthQueue interface {
 	PublishJob(context.Context, queue.Job) error
-}) *Server {
+	QueueHealth(context.Context, time.Duration) (queue.Health, error)
+}
+
+func NewServer(cfg *config.Config, p iocUpdater, s *store.PostgresStore, q healthQueue) *Server {
 	return &Server{
-		cfg:      cfg,
-		pipeline: p,
-		store:    s,
-		queue:    q,
+		cfg:         cfg,
+		pipeline:    p,
+		store:       s,
+		queue:       q,
+		metrics:     observability.DefaultMetrics(),
+		diskChecker: checkDiskHealth,
 	}
 }
 
 // UpdateResults replaces the current in-memory dataset with a new enriched result.
-func (s *Server) UpdateResults(res enrichment.EnrichedResult) {
+func (s *Server) UpdateResults(res models.EnrichedResult) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.results = res
 	slog.Info("api server: dataset updated", "flows", len(res.Flows))
 }
 
-func (s *Server) Start() error {
-	mux := http.NewServeMux()
+// Handler returns the whole API, including the check on browser requests.
+func (s *Server) Handler() http.Handler {
+	return corsMiddleware(s.cfg.CORS.AllowedOrigins)(s.routes())
+}
 
+func (s *Server) Start() error {
+	addr := s.cfg.ToolServerAddr()
+	slog.Info("api server starting", "addr", addr)
+
+	return http.ListenAndServe(addr, s.Handler())
+}
+
+func (s *Server) routes() http.Handler {
+	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/v1/flows", s.instrument("flows", s.handleFlows))
 	mux.HandleFunc("GET /api/v1/flows/search", s.instrument("flow_search", s.handleFlows))
 	mux.HandleFunc("GET /api/v1/threats", s.instrument("threats", s.handleThreats))
 	mux.HandleFunc("GET /api/v1/jobs", s.instrument("list_jobs", s.handleListJobs))
 	mux.HandleFunc("POST /api/v1/jobs", s.instrument("submit_job", s.handleSubmitJob))
 	mux.HandleFunc("GET /api/v1/jobs/{id}", s.instrument("get_job", s.handleGetJob))
+	mux.HandleFunc("GET /api/v1/jobs/{id}/delivery", s.instrument("get_job_delivery", s.handleGetJobDelivery))
+	mux.HandleFunc("PATCH /api/v1/jobs/{id}/delivery", s.instrument("update_job_delivery", s.handleUpdateJobDelivery))
+	mux.HandleFunc("POST /api/v1/jobs/{id}/delivery/attempts", s.instrument("record_delivery_attempt", s.handleRecordDeliveryAttempt))
+	mux.HandleFunc("GET /api/v1/jobs/{id}/findings", s.instrument("get_job_findings", s.handleGetJobFindings))
+	mux.HandleFunc("POST /api/v1/jobs/{id}/findings", s.instrument("save_job_findings", s.handleSaveJobFindings))
 	mux.HandleFunc("GET /api/v1/jobs/{id}/stream", s.handleJobStream)
+	mux.HandleFunc("GET /api/v1/masked/jobs", s.instrument("masked_jobs", s.handleMaskedJobs))
+	mux.HandleFunc("GET /api/v1/masked/jobs/{id}/overview", s.instrument("masked_overview", s.handleMaskedOverview))
+	mux.HandleFunc("GET /api/v1/masked/jobs/{id}/flows", s.instrument("masked_flows", s.handleMaskedFlows))
+	mux.HandleFunc("GET /api/v1/masked/jobs/{id}/flows/{flow}", s.instrument("masked_flow", s.handleMaskedFlow))
+	mux.HandleFunc("GET /api/v1/masked/jobs/{id}/events", s.instrument("masked_events", s.handleMaskedEvents))
+	mux.HandleFunc("GET /api/v1/masked/jobs/{id}/hosts/{host}", s.instrument("masked_host", s.handleMaskedHost))
+	mux.HandleFunc("GET /api/v1/masked/jobs/{id}/findings", s.instrument("masked_findings", s.handleMaskedFindings))
 	mux.HandleFunc("GET /api/v1/dns", s.instrument("dns", s.handleDNS))
 	mux.HandleFunc("GET /api/v1/tls", s.instrument("tls", s.handleTLS))
 	mux.HandleFunc("GET /api/v1/http", s.instrument("http", s.handleHTTP))
@@ -88,34 +112,43 @@ func (s *Server) Start() error {
 	mux.HandleFunc("POST /api/v1/capture/start", s.instrument("start_capture", s.handleStartCapture))
 	mux.HandleFunc("POST /api/v1/capture/stop", s.instrument("stop_capture", s.handleStopCapture))
 	mux.HandleFunc("GET /health", s.handleHealth)
-	mux.Handle("GET /metrics", promhttp.Handler())
+	mux.Handle("GET /metrics", s.metrics.Handler())
 	mux.HandleFunc("GET /openapi.yaml", handleOpenAPISpec)
 	mux.HandleFunc("GET /docs", handleSwaggerUI)
+	s.registerPprofRoutes(mux)
 
-	addr := ":" + strconv.Itoa(s.cfg.ToolServerPort)
-	slog.Info("api server starting", "addr", addr)
-
-	return http.ListenAndServe(addr, corsMiddleware(s.cfg.CORS.AllowedOrigins)(mux))
+	return correlationMiddleware(accessLogMiddleware(recoveryMiddleware(mux)))
 }
 
-// corsMiddleware handles Cross-Origin Resource Sharing headers and OPTIONS preflight.
-// allowedOrigins may contain "*" (wildcard) or explicit origins like "http://localhost:3000".
-// If the slice is empty, it defaults to allowing all origins.
+// corsMiddleware refuses browser requests from sites other than the allowed ones.
+//
+// Leaving out the CORS headers is not enough. A browser still sends another site's
+// POST and only hides the reply, and a site that points its own name at 127.0.0.1
+// needs no CORS at all. Tools such as curl and the Python agents send no Origin and
+// are not affected.
 func corsMiddleware(allowedOrigins []string) func(http.Handler) http.Handler {
+	allowAll := slices.Contains(allowedOrigins, "*")
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			origin := r.Header.Get("Origin")
+			listed := slices.Contains(allowedOrigins, origin)
 
 			switch {
-			case len(allowedOrigins) == 0 || allowedOrigins[0] == "*":
+			case allowAll:
 				w.Header().Set("Access-Control-Allow-Origin", "*")
-			case origin != "" && originAllowed(origin, allowedOrigins):
+			case !hostAllowed(r.Host, allowedOrigins):
+				http.Error(w, "host not allowed", http.StatusForbidden)
+				return
+			case origin != "" && !listed && !sameOrigin(origin, r.Host):
+				http.Error(w, "origin not allowed", http.StatusForbidden)
+				return
+			case listed:
 				w.Header().Set("Access-Control-Allow-Origin", origin)
 				w.Header().Add("Vary", "Origin")
 			}
 
 			w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PATCH, DELETE, OPTIONS")
-			w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization, X-API-Key")
+			w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization, X-API-Key, X-Request-ID, X-Trace-ID, traceparent, tracestate")
 			w.Header().Set("Access-Control-Max-Age", "86400")
 
 			if r.Method == http.MethodOptions {
@@ -128,24 +161,54 @@ func corsMiddleware(allowedOrigins []string) func(http.Handler) http.Handler {
 	}
 }
 
-func originAllowed(origin string, allowed []string) bool {
-	for _, o := range allowed {
-		if o == "*" || o == origin {
-			return true
-		}
+// hostAllowed accepts names that a public website cannot have: addresses, single
+// words such as "localhost" or a container name, and Docker's ".internal" names. The
+// hosts of allowed origins are accepted too.
+func hostAllowed(hostport string, allowedOrigins []string) bool {
+	host := hostport
+	if h, _, err := net.SplitHostPort(hostport); err == nil {
+		host = h
 	}
-	return false
+	host = strings.ToLower(strings.TrimSuffix(host, "."))
+	if !strings.Contains(host, ".") || strings.HasSuffix(host, ".internal") || net.ParseIP(host) != nil {
+		return true
+	}
+	return slices.ContainsFunc(allowedOrigins, func(origin string) bool {
+		u, err := url.Parse(origin)
+		return err == nil && strings.EqualFold(u.Hostname(), host)
+	})
+}
+
+func sameOrigin(origin, host string) bool {
+	u, err := url.Parse(origin)
+	return err == nil && u.Host != "" && strings.EqualFold(u.Host, host)
 }
 
 func (s *Server) instrument(endpoint string, handler http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		start := time.Now()
 		rw := &responseWriter{ResponseWriter: w, status: http.StatusOK}
+		ctx, span := observability.StartSpan(r.Context(), endpoint,
+			attribute.String("http.request.method", r.Method),
+			attribute.String("http.route", routePattern(r)),
+		)
+		r = r.WithContext(ctx)
 
 		defer func() {
-			duration := time.Since(start).Seconds()
-			requestDuration.WithLabelValues(r.Method, endpoint).Observe(duration)
-			requestsTotal.WithLabelValues(r.Method, endpoint, strconv.Itoa(rw.status)).Inc()
+			if recovered := recover(); recovered != nil {
+				rw.status = http.StatusInternalServerError
+				span.SetAttributes(attribute.Int("http.response.status_code", rw.status))
+				observability.SetSpanErrorClass(span, "panic")
+				span.End()
+				s.metrics.ObserveAPIRequest(r.Method, endpoint, rw.status, time.Since(start))
+				panic(recovered)
+			}
+			span.SetAttributes(attribute.Int("http.response.status_code", rw.status))
+			if rw.status >= http.StatusInternalServerError {
+				span.SetStatus(codes.Error, "http_5xx")
+			}
+			span.End()
+			s.metrics.ObserveAPIRequest(r.Method, endpoint, rw.status, time.Since(start))
 		}()
 
 		handler(rw, r)
@@ -160,6 +223,12 @@ type responseWriter struct {
 func (rw *responseWriter) WriteHeader(code int) {
 	rw.status = code
 	rw.ResponseWriter.WriteHeader(code)
+}
+
+func (rw *responseWriter) Flush() {
+	if flusher, ok := rw.ResponseWriter.(http.Flusher); ok {
+		flusher.Flush()
+	}
 }
 
 func (s *Server) handleFlows(w http.ResponseWriter, r *http.Request) {
@@ -198,7 +267,7 @@ func (s *Server) handleThreats(w http.ResponseWriter, r *http.Request) {
 		limit = l
 	}
 
-	threats, err := s.store.GetThreats(limit)
+	threats, err := s.store.GetThreats(limit, r.URL.Query().Get("job_id"))
 	if err != nil {
 		http.Error(w, "database error", http.StatusInternalServerError)
 		return
@@ -298,17 +367,26 @@ func (s *Server) handleICMP(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleStats(w http.ResponseWriter, r *http.Request) {
+	if s.store != nil {
+		counts, err := s.store.CountEvidence(r.URL.Query().Get("job_id"))
+		if err != nil {
+			http.Error(w, "database error", http.StatusInternalServerError)
+			return
+		}
+		s.writeJSON(w, counts)
+		return
+	}
+
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 
-	stats := map[string]int{
-		"flows": len(s.results.Flows),
-		"dns":   len(s.results.DNS),
-		"tls":   len(s.results.TLS),
-		"http":  len(s.results.HTTP),
-		"icmp":  len(s.results.ICMP),
-	}
-	s.writeJSON(w, stats)
+	s.writeJSON(w, models.EvidenceCounts{
+		Flows: int64(len(s.results.Flows)),
+		DNS:   int64(len(s.results.DNS)),
+		TLS:   int64(len(s.results.TLS)),
+		HTTP:  int64(len(s.results.HTTP)),
+		ICMP:  int64(len(s.results.ICMP)),
+	})
 }
 
 func (s *Server) handleListJobs(w http.ResponseWriter, r *http.Request) {
@@ -350,7 +428,7 @@ func (s *Server) handleGetJob(w http.ResponseWriter, r *http.Request) {
 	s.writeJSON(w, job)
 }
 
-func (s *Server) handleJobStream(w http.ResponseWriter, r *http.Request) {
+func (s *Server) handleGetJobDelivery(w http.ResponseWriter, r *http.Request) {
 	if s.store == nil {
 		http.Error(w, "persistence disabled", http.StatusNotImplemented)
 		return
@@ -361,9 +439,196 @@ func (s *Server) handleJobStream(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "missing job id", http.StatusBadRequest)
 		return
 	}
+	if _, err := s.store.GetJob(id); err != nil {
+		http.Error(w, "job not found", http.StatusNotFound)
+		return
+	}
+
+	var state *models.DeliveryState
+	state, err := s.store.GetDeliveryState(id)
+	if err != nil {
+		if !errors.Is(err, gorm.ErrRecordNotFound) {
+			http.Error(w, "database error", http.StatusInternalServerError)
+			return
+		}
+		state = nil
+	}
+
+	attempts, err := s.store.GetDeliveryAttempts(id, 50)
+	if err != nil {
+		http.Error(w, "database error", http.StatusInternalServerError)
+		return
+	}
+
+	s.refreshDeliveryHITLPendingMetric()
+	s.writeJSON(w, models.DeliverySummary{
+		JobID:    id,
+		State:    state,
+		Attempts: attempts,
+	})
+}
+
+func (s *Server) handleUpdateJobDelivery(w http.ResponseWriter, r *http.Request) {
+	if s.store == nil {
+		http.Error(w, "persistence disabled", http.StatusNotImplemented)
+		return
+	}
+
+	id := r.PathValue("id")
+	if id == "" {
+		http.Error(w, "missing job id", http.StatusBadRequest)
+		return
+	}
+	if _, err := s.store.GetJob(id); err != nil {
+		http.Error(w, "job not found", http.StatusNotFound)
+		return
+	}
+
+	var req struct {
+		Status        models.DeliveryStatus `json:"status"`
+		WorkflowRunID string                `json:"workflow_run_id"`
+		RetryCount    int                   `json:"retry_count"`
+		LastError     string                `json:"last_error"`
+		ArtifactPaths []string              `json:"artifact_paths"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		http.Error(w, "invalid request body", http.StatusBadRequest)
+		return
+	}
+	if !validDeliveryStatus(req.Status) {
+		http.Error(w, "invalid delivery status", http.StatusBadRequest)
+		return
+	}
+
+	state, err := s.store.GetDeliveryState(id)
+	if err != nil {
+		if !errors.Is(err, gorm.ErrRecordNotFound) {
+			http.Error(w, "database error", http.StatusInternalServerError)
+			return
+		}
+		state = &models.DeliveryState{JobID: id}
+	}
+	state.Status = req.Status
+	state.WorkflowRunID = req.WorkflowRunID
+	state.RetryCount = req.RetryCount
+	state.LastError = req.LastError
+	if req.ArtifactPaths != nil {
+		state.ArtifactPaths = req.ArtifactPaths
+	}
+
+	if err := s.store.SaveDeliveryState(state); err != nil {
+		http.Error(w, "database error", http.StatusInternalServerError)
+		return
+	}
+	if req.Status == models.DeliveryStatusApproved || req.Status == models.DeliveryStatusRejected {
+		s.metrics.RecordDeliveryHITLDecision(string(req.Status))
+	}
+	s.refreshDeliveryHITLPendingMetric()
+	slog.Info("delivery state updated",
+		"job_id", id,
+		"workflow_run_id", req.WorkflowRunID,
+		"delivery_status", req.Status,
+		"stage", "delivery",
+		"error_class", deliveryErrorClass(req.LastError),
+	)
+	s.writeJSON(w, state)
+}
+
+func (s *Server) handleRecordDeliveryAttempt(w http.ResponseWriter, r *http.Request) {
+	if s.store == nil {
+		http.Error(w, "persistence disabled", http.StatusNotImplemented)
+		return
+	}
+
+	id := r.PathValue("id")
+	if id == "" {
+		http.Error(w, "missing job id", http.StatusBadRequest)
+		return
+	}
+	if _, err := s.store.GetJob(id); err != nil {
+		http.Error(w, "job not found", http.StatusNotFound)
+		return
+	}
+
+	var attempt models.DeliveryAttempt
+	if err := json.NewDecoder(r.Body).Decode(&attempt); err != nil {
+		http.Error(w, "invalid request body", http.StatusBadRequest)
+		return
+	}
+	if !validDeliveryChannel(attempt.Channel) {
+		http.Error(w, "invalid delivery channel", http.StatusBadRequest)
+		return
+	}
+	if !validDeliveryAttemptStatus(attempt.Status) {
+		http.Error(w, "invalid delivery attempt status", http.StatusBadRequest)
+		return
+	}
+	attempt.ID = 0
+	attempt.JobID = id
+
+	if err := s.store.SaveDeliveryAttempt(&attempt); err != nil {
+		http.Error(w, "database error", http.StatusInternalServerError)
+		return
+	}
+	s.metrics.RecordDeliveryAttempt(string(attempt.Channel), string(attempt.Status), time.Duration(attempt.DurationMS)*time.Millisecond)
+	if attempt.Status == models.DeliveryAttemptFailure {
+		s.metrics.RecordDeliveryFailure(string(attempt.Channel), deliveryErrorClass(attempt.Error))
+	}
+	slog.Info("delivery attempt recorded",
+		"job_id", id,
+		"workflow_run_id", attempt.WorkflowRunID,
+		"delivery_channel", attempt.Channel,
+		"delivery_status", attempt.Status,
+		"stage", "delivery",
+		"error_class", deliveryErrorClass(attempt.Error),
+	)
+	s.writeJSON(w, attempt)
+}
+
+func (s *Server) refreshDeliveryHITLPendingMetric() {
+	if s.store == nil {
+		return
+	}
+	count, err := s.store.CountDeliveryStatesByStatus(models.DeliveryStatusPendingHITL)
+	if err != nil {
+		return
+	}
+	s.metrics.SetDeliveryHITLPending(count)
+}
+
+func (s *Server) handleJobStream(w http.ResponseWriter, r *http.Request) {
+	_, span := observability.StartSpan(r.Context(), "sse_subscription",
+		attribute.String("sse.stream", "job_status"),
+	)
+	defer span.End()
+
+	endStream := s.metrics.StartSSEStream("job_status")
+	streamStatus := observability.SSECompleted
+	defer func() {
+		span.SetAttributes(attribute.String("sse.status", string(streamStatus)))
+		endStream(streamStatus)
+	}()
+
+	if s.store == nil {
+		streamStatus = observability.SSEErrored
+		s.metrics.RecordSSEError("job_status", "persistence_disabled")
+		http.Error(w, "persistence disabled", http.StatusNotImplemented)
+		return
+	}
+
+	id := r.PathValue("id")
+	if id == "" {
+		streamStatus = observability.SSEErrored
+		s.metrics.RecordSSEError("job_status", "missing_job_id")
+		http.Error(w, "missing job id", http.StatusBadRequest)
+		return
+	}
+	span.SetAttributes(attribute.String("job.id", id))
 
 	flusher, ok := w.(http.Flusher)
 	if !ok {
+		streamStatus = observability.SSEErrored
+		s.metrics.RecordSSEError("job_status", "streaming_unsupported")
 		http.Error(w, "streaming unsupported", http.StatusInternalServerError)
 		return
 	}
@@ -372,6 +637,27 @@ func (s *Server) handleJobStream(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-cache")
 	w.Header().Set("Connection", "keep-alive")
 
+	writeSnapshot := func() bool {
+		job, err := s.store.GetJob(id)
+		if err != nil {
+			slog.Error("stream: job fetch failed", "id", id, "err", err)
+			streamStatus = observability.SSEErrored
+			s.metrics.RecordSSEError("job_status", "job_fetch_failed")
+			return true
+		}
+
+		data, _ := json.Marshal(job)
+		fmt.Fprintf(w, "data: %s\n\n", data)
+		flusher.Flush()
+		s.metrics.RecordSSEEvent("job_status")
+
+		return job.Status == models.JobCompleted || job.Status == models.JobFailed
+	}
+
+	if writeSnapshot() {
+		return
+	}
+
 	ctx := r.Context()
 	ticker := time.NewTicker(2 * time.Second)
 	defer ticker.Stop()
@@ -379,19 +665,11 @@ func (s *Server) handleJobStream(w http.ResponseWriter, r *http.Request) {
 	for {
 		select {
 		case <-ctx.Done():
+			streamStatus = observability.SSEClientClosed
+			s.metrics.RecordSSEDisconnect("job_status")
 			return
 		case <-ticker.C:
-			job, err := s.store.GetJob(id)
-			if err != nil {
-				slog.Error("stream: job fetch failed", "id", id, "err", err)
-				return
-			}
-
-			data, _ := json.Marshal(job)
-			fmt.Fprintf(w, "data: %s\n\n", data)
-			flusher.Flush()
-
-			if job.Status == models.JobCompleted || job.Status == models.JobFailed {
+			if writeSnapshot() {
 				return
 			}
 		}
@@ -424,8 +702,11 @@ func (s *Server) handleSubmitJob(w http.ResponseWriter, r *http.Request) {
 		ID:         jobID,
 		InputPath:  req.InputPath,
 		OutputPath: req.OutputPath,
+		RequestID:  observability.RequestID(r.Context()),
+		TraceID:    observability.TraceID(r.Context()),
 		CreatedAt:  time.Now(),
 	}
+	job.InjectTraceContext(r.Context())
 
 	// Persist job as pending if DB enabled
 	if s.store != nil {
@@ -441,11 +722,19 @@ func (s *Server) handleSubmitJob(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	if err := s.queue.PublishJob(r.Context(), job); err != nil {
+	publishCtx, publishSpan := observability.StartSpan(r.Context(), "redis_publish",
+		attribute.String("job.id", job.ID),
+		attribute.String("messaging.system", "redis"),
+		attribute.String("messaging.destination.name", queue.QueueName),
+	)
+	if err := s.queue.PublishJob(publishCtx, job); err != nil {
+		observability.RecordSpanError(publishSpan, err)
+		publishSpan.End()
 		slog.Error("failed to publish job", "err", err, "job_id", jobID)
 		http.Error(w, "failed to enqueue job", http.StatusInternalServerError)
 		return
 	}
+	publishSpan.End()
 
 	s.writeJSON(w, map[string]string{
 		"job_id": jobID,
@@ -454,24 +743,23 @@ func (s *Server) handleSubmitJob(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
-	health := map[string]string{
-		"status": "up",
-	}
-
-	if s.cfg.Postgres.Enabled {
-		if s.store != nil {
-			if err := s.store.Ping(); err != nil {
-				health["postgres"] = "down"
-				health["status"] = "degraded"
-			} else {
-				health["postgres"] = "up"
-			}
-		} else {
-			health["postgres"] = "not_initialized"
-			health["status"] = "degraded"
+	health := s.buildHealth(r.Context())
+	s.metrics.ObserveDependencyLatency("postgres", "ping", string(health.Postgres), time.Duration(health.PostgresLatencyMS*float64(time.Millisecond)))
+	s.metrics.ObserveQueue(observability.QueueStats{
+		PendingDepth:        health.QueueDepth,
+		InFlightJobs:        health.InFlightJobs,
+		RetryCount:          health.RetryCount,
+		DeadLetterCount:     health.DeadLetterCount,
+		OldestJobAgeSeconds: health.OldestQueuedJobAgeSeconds,
+		ActiveWorkers:       health.ActiveWorkerCount,
+		StaleWorkers:        health.StaleWorkerCount,
+	})
+	for _, err := range health.Errors {
+		switch err.Component {
+		case "postgres":
+			s.metrics.RecordDependencyError("postgres", "ping", "down")
 		}
 	}
-
 	s.writeJSON(w, health)
 }
 
@@ -516,8 +804,10 @@ func (s *Server) handleAddIOC(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "database error", http.StatusInternalServerError)
 		return
 	}
-	// Dynamically update the matcher in the pipeline
-	s.pipeline.IOC.AddMatch(entry.Indicator, entry.Source, entry.Type, entry.Severity)
+	// Dynamically update the matcher in the pipeline when it is available.
+	if s.pipeline != nil {
+		s.pipeline.AddIOCMatch(entry.Indicator, entry.Source, entry.Type, entry.Severity)
+	}
 	s.writeJSON(w, entry)
 }
 
@@ -616,6 +906,57 @@ func (s *Server) writeJSON(w http.ResponseWriter, v any) {
 	w.Header().Set("Content-Type", "application/json")
 	if err := json.NewEncoder(w).Encode(v); err != nil {
 		slog.Error("api: encode error", "err", err)
+	}
+}
+
+func validDeliveryStatus(status models.DeliveryStatus) bool {
+	switch status {
+	case models.DeliveryStatusPending,
+		models.DeliveryStatusPendingHITL,
+		models.DeliveryStatusApproved,
+		models.DeliveryStatusRejected,
+		models.DeliveryStatusDelivering,
+		models.DeliveryStatusDelivered,
+		models.DeliveryStatusFailed:
+		return true
+	default:
+		return false
+	}
+}
+
+func validDeliveryChannel(channel models.DeliveryChannel) bool {
+	switch channel {
+	case models.DeliveryChannelSlack,
+		models.DeliveryChannelEmail,
+		models.DeliveryChannelJira,
+		models.DeliveryChannelS3,
+		models.DeliveryChannelConfluence:
+		return true
+	default:
+		return false
+	}
+}
+
+func validDeliveryAttemptStatus(status models.DeliveryAttemptStatus) bool {
+	switch status {
+	case models.DeliveryAttemptSuccess,
+		models.DeliveryAttemptFailure,
+		models.DeliveryAttemptRetryScheduled,
+		models.DeliveryAttemptDryRun:
+		return true
+	default:
+		return false
+	}
+}
+
+func deliveryErrorClass(errText string) string {
+	switch errText {
+	case "":
+		return "none"
+	case "missing_artifact", "connector_timeout", "connector_error", "auth_failed", "rate_limited", "timeout":
+		return errText
+	default:
+		return "unknown"
 	}
 }
 

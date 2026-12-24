@@ -33,6 +33,19 @@ func (ft *flowTracker) updateHealth(flowID string, tcp *layers.TCP) {
 		}
 	}
 
+	// Duplicate ACK — repeated empty ACKs for the same acknowledgement number.
+	// Data-bearing ACKs commonly reuse ACK numbers during normal bidirectional
+	// traffic, so only pure ACK packets are counted here.
+	if tcp.ACK && tcp.Ack != 0 && len(tcp.Payload) == 0 {
+		seen := ft.ackSeen[flowID]
+		if seen != nil {
+			if seen[tcp.Ack] > 0 {
+				h.DupACKCount++
+			}
+			seen[tcp.Ack]++
+		}
+	}
+
 	// Retransmission — sequence number we've already seen on this flow
 	if tcp.SYN || tcp.FIN {
 		return // SYN/FIN seq tracking not meaningful for retransmit detection

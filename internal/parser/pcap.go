@@ -1,14 +1,17 @@
 package parser
 
 import (
+	"context"
 	"log/slog"
 	"time"
 
 	"github.com/google/gopacket"
+	"go.opentelemetry.io/otel/attribute"
 
 	"wiremind/config"
 	"wiremind/internal/input"
 	"wiremind/internal/models"
+	"wiremind/internal/observability"
 )
 
 // RawStats holds packet-level counters accumulated during a parse run.
@@ -39,6 +42,16 @@ type ParseResult struct {
 // Parse reads every packet from src, routes each one through the extractors,
 // and returns a fully populated ParseResult.
 func Parse(src input.PacketSource, cfg *config.Config) ParseResult {
+	return ParseContext(context.Background(), src, cfg)
+}
+
+// ParseContext reads every packet from src with trace context attached.
+func ParseContext(ctx context.Context, src input.PacketSource, cfg *config.Config) ParseResult {
+	parseStarted := time.Now()
+	ctx, span := observability.StartSpan(ctx, "parse")
+	defer span.End()
+	_ = ctx
+
 	result := ParseResult{
 		Meta: src.Meta(),
 		Stats: RawStats{
@@ -87,6 +100,27 @@ func Parse(src input.PacketSource, cfg *config.Config) ParseResult {
 	result.Stats.Duration = result.Stats.EndTime.Sub(result.Stats.StartTime)
 	result.Flows, result.FlowHealth = ft.results()
 	result.HTTP = ha.flush() // flush reassembled streams → HTTP events
+	span.SetAttributes(
+		attribute.Int("packet.count", result.Stats.TotalPackets),
+		attribute.Int64("packet.bytes", result.Stats.TotalBytes),
+		attribute.Int("flow.count", len(result.Flows)),
+		attribute.Int("dns.count", len(result.DNS)),
+		attribute.Int("tls.count", len(result.TLS)),
+		attribute.Int("http.count", len(result.HTTP)),
+		attribute.Int("icmp.count", len(result.ICMP)),
+	)
+	observability.DefaultMetrics().ObserveParse(observability.ParseStats{
+		Packets: result.Stats.TotalPackets,
+		Bytes:   result.Stats.TotalBytes,
+		Flows:   len(result.Flows),
+		Events: map[string]int{
+			"dns":  len(result.DNS),
+			"tls":  len(result.TLS),
+			"http": len(result.HTTP),
+			"icmp": len(result.ICMP),
+		},
+		PacketProtocols: result.Stats.ProtocolCounts,
+	}, time.Since(parseStarted))
 
 	slog.Info("parse complete",
 		"packets", result.Stats.TotalPackets,

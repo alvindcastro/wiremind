@@ -40,6 +40,8 @@ make the test possible, keep it local and explain why.
 
 ## Verification Matrix
 
+For fuller command coverage and local blocker notes, see [TESTING.md](TESTING.md).
+
 | Area | First test target | Broader check |
 |---|---|---|
 | Parser/input sources | `go test ./internal/input ./internal/parser` | `go test ./...` |

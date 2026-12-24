@@ -1,12 +1,24 @@
 package models
 
-import "gorm.io/gorm"
+import (
+	"time"
+
+	"gorm.io/gorm"
+)
 
 // Config represents a dynamic runtime configuration setting.
 type Config struct {
 	gorm.Model
 	Key   string `gorm:"uniqueIndex" json:"key"`
 	Value string `json:"value"`
+}
+
+// MaskingKey is the one key that masks evidence for every user of this database.
+// It is separate from Config because the API can write Config, and a caller must
+// not be able to choose the key.
+type MaskingKey struct {
+	ID  uint   `gorm:"primaryKey" json:"-"`
+	Key []byte `gorm:"not null" json:"-"`
 }
 
 // IOCEntry represents a persistent indicator of compromise.
@@ -25,4 +37,13 @@ type CaptureJob struct {
 	Interface string `json:"interface"`
 	Filter    string `json:"filter"`
 	Status    string `json:"status"` // running, stopped
+}
+
+// TokenLookup records that someone asked for the real value behind a masked token.
+// It never holds the value.
+type TokenLookup struct {
+	ID        uint      `gorm:"primaryKey"`
+	CreatedAt time.Time `gorm:"index"`
+	JobID     string    `gorm:"index"`
+	Token     string
 }

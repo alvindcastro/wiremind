@@ -30,8 +30,17 @@ docker-compose.override.yml
 .idea/
 .vscode/
 
+# Secrets and evidence
+.env*
+data/
+output/
+logs/
+
 # Project specific
-docs/
+# The API embeds the OpenAPI file, so this Go package has to stay in.
+docs/*
+!docs/embed.go
+!docs/openapi.yaml
 python/
 scripts/
 PHASE*.md

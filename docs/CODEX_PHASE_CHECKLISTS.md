@@ -12,16 +12,16 @@ checkboxes below are for future implementation passes.
 Owner profiles: Agent 3 API Contract and UI Integration, Agent 5 Documentation.
 
 - [ ] Add failing backend/OpenAPI tests proving `docs/openapi.yaml` matches implemented job, stream, stats, flow, threat, config, and capture routes.
-- [ ] Decide whether delivery/HITL state belongs in `Job.status` or a separate delivery model.
+- [x] Decide whether delivery/HITL state belongs in `Job.status` or a separate delivery model. O7 uses separate `DeliveryState`/`DeliveryAttempt` records.
 - [ ] Add a contract for agent/report execution if n8n must trigger LangGraph after parsing.
 - [ ] Add report artifact discovery contract for `findings.json`, `report.md`, PDF, and IOC export.
-- [ ] Add or explicitly defer `job_id` filtering for `/api/v1/threats`.
+- [x] Add or explicitly defer `job_id` filtering for `/api/v1/threats`.
 - [ ] Regenerate Go and UI client types after contract changes.
 
 Exit criteria:
 
 - [ ] OpenAPI, API tests, UI plan, and delivery docs describe the same contracts.
-- [ ] The `analyst_rejected` status mismatch is resolved or documented as future-only.
+- [x] The `analyst_rejected` status mismatch is resolved: analyst rejection is `DeliveryState.status=rejected`, not a parse job status.
 
 ## Phase 1 - API Security
 
@@ -71,7 +71,7 @@ Owner profiles: Agent 1 Go Core Backend, Agent 4 Runtime and Observability.
 
 - [ ] Durable queue semantics: claim, ack, fail, retry/dead-letter, no duplicate completion.
 - [ ] Testable worker processor package: success, source-open failure, parse/enrich/write failure, status transitions, counts, graceful shutdown.
-- [ ] Worker heartbeat and health aggregation: Redis status, active worker count, degraded state on TTL expiry.
+- [x] Worker heartbeat and health aggregation: Redis status, active/stale worker count, degraded state on TTL expiry.
 - [ ] Scale documentation for multiple worker replicas.
 - [ ] Observability details are tracked in `docs/OBSERVABILITY_ROADMAP.md` phases O1, O2, and O4.
 
@@ -144,7 +144,7 @@ Owner profiles: Agent 3 API Contract and UI Integration, Agent 4 Runtime and Obs
 - [ ] U5 graph transform, node coloring, side panel, malicious/beacon/job filters, large graph cap.
 - [ ] U6 IOC CRUD, pipeline editor, capture start/stop, validation and confirmation flows.
 - [ ] Docker UI smoke automation for load, `/api` proxy, deep links, no CORS failures, deterministic data.
-- [ ] Delivery contract for report artifacts, agent/report run trigger, and HITL state.
+- [x] Delivery observability contract for report artifacts and HITL state. Agent/report run trigger remains future workflow/API work.
 
 Required checks:
 
@@ -172,7 +172,7 @@ Owner profiles: Agent 4 Runtime and Observability, Agent 3 API Contract and UI I
 - [ ] API state records approval/rejection instead of keeping decision only in n8n.
 - [ ] Email, Jira, S3 archive, and Confluence delivery paths.
 - [ ] Dry-run or mocked-credential workflow tests before real integrations.
-- [ ] Delivery observability details are tracked in `docs/OBSERVABILITY_ROADMAP.md` phase O7.
+- [x] Delivery observability details are tracked in `docs/OBSERVABILITY_ROADMAP.md` phase O7.
 
 Required checks:
 
@@ -189,13 +189,13 @@ Docs to update:
 
 Owner profile: Agent 2 Python AI Agents.
 
-- [ ] Normalized Pydantic finding/verdict contract.
-- [ ] Deterministic ReAct loops with max-iteration guards and trace persistence.
-- [ ] Tool registry, typed arguments, denied/unknown tools, and unsupported deep-dive tools.
-- [ ] RAG evaluation harness with local deterministic metrics.
-- [ ] LLM cost controls and budget-exhausted metadata; detailed work is split in Phase 8B and `docs/AI_COSTING.md`.
-- [ ] Analyst feedback, false positive suppression, and confidence calibration.
-- [ ] Multi-LLM fallback, self-critique, and ATT&CK Navigator export.
+- [x] Normalized Pydantic finding/verdict contract.
+- [ ] Deterministic ReAct loops with max-iteration guards. O5 adds deterministic trace-event persistence, but full ReAct loops remain future work.
+- [x] Tool registry, typed arguments, denied/unknown tools, and observable argument validation.
+- [x] RAG evaluation harness with local deterministic metrics.
+- [x] LLM cost controls and budget-exhausted metadata baseline; detailed work is split in Phase 8B and `docs/AI_COSTING.md`.
+- [ ] Analyst feedback and false-positive suppression runtime. O5 adds local false-positive suppression impact and confidence calibration metrics.
+- [ ] Multi-LLM fallback, self-critique, and ATT&CK Navigator export. O5 adds fallback metadata but not live provider fallback.
 - [ ] AI observability details are tracked in `docs/OBSERVABILITY_ROADMAP.md` phase O5.
 
 Required checks:
@@ -214,22 +214,22 @@ Docs to update:
 
 Owner profiles: Agent 4 Runtime and Observability, Agent 1 Go Core Backend, Agent 2 Python AI Agents, Agent 3 API Contract and UI Integration.
 
-- [ ] O0 Contract and baseline: reconcile `/health`, `/metrics`, jobs, SSE, OpenAPI, runbook, and phase docs.
-- [ ] O1 Runtime health: Postgres, Redis, queue depth, active/stale workers, disk, degraded reasons.
-- [ ] O2 Metrics/dashboards/alerts/SLOs: job, parser, queue, dependency, SSE, auth, delivery, dashboards, alert rules, SLOs.
-- [ ] O3 Logs/Sentry/correlation: request IDs, trace IDs, job IDs, JSON/container logs, Loki shipping, Sentry redaction.
-- [ ] O4 Distributed tracing: API, Redis, worker, parser, enrichment, Postgres, Python agents, delivery.
-- [ ] O5 AI observability: finding envelope, agent trace recorder, tool-call telemetry, evals, RAG metrics, cost, fallback, calibration.
-- [ ] O6 Profiling/resource visibility: pprof gate, Pyroscope plan, CPU/memory, LLM token budget panels.
-- [ ] O7 Delivery/workflow observability: workflow run IDs, delivery attempts, HITL state, artifact paths, delivery metrics.
-- [ ] O8 Smoke/operations: exact health/metrics/logs/tracing/dashboard/failure-drill commands.
+- [x] O0 Contract and baseline: reconcile `/health`, `/metrics`, jobs, SSE, OpenAPI, runbook, and phase docs.
+- [x] O1 Runtime health: Postgres, Redis, queue depth, active/stale workers, disk, degraded/down reasons.
+- [x] O2 Metrics/dashboards/alerts/SLOs: core Go runtime metrics, Prometheus alert rules, Grafana provisioning/dashboards, and SLO docs. O7 adds delivery metrics; auth/rate and AI runtime metrics remain feature-specific follow-up work.
+- [ ] O3 Logs/Sentry/correlation: core API/worker request IDs, trace IDs, job IDs, JSON/container logs, Docker stdout Promtail config, redaction, API panic capture, and worker failure capture are implemented; auth audit logs and AI agent/run Sentry context remain future feature-dependent work.
+- [x] O4 Distributed tracing: API, Redis publish/claim, worker, parser, enrichment, Postgres, Python agents, RAG, tools, and report generation. Durable ack/fail spans, provider fallback spans, and delivery handoff spans remain blocked by future feature contracts.
+- [x] O5 AI observability: finding envelope, agent trace recorder, tool-call telemetry, evals, RAG metrics, cost, fallback metadata, calibration metrics, and AI Sentry context helpers.
+- [x] O6 Profiling/resource visibility: gated Go pprof, separate worker profiling listener, Pyroscope/cAdvisor provisioning, resource dashboard, and safe profiling docs are implemented. Prometheus-exported LLM token/spend panels remain blocked on future Python cost metric export.
+- [x] O7 Delivery/workflow observability: workflow run IDs, delivery attempts, HITL state, artifact paths, delivery metrics.
+- [x] O8 Smoke/operations: exact health/metrics/logs/tracing/dashboard/failure-drill commands, O8 alert names, dashboard panel expectations, and known local blockers are documented.
 
 Required checks:
 
-- [ ] Follow the per-phase checks in `docs/OBSERVABILITY_ROADMAP.md`.
+- [x] Follow the per-phase checks in `docs/OBSERVABILITY_ROADMAP.md`.
 - [ ] `go test ./internal/api ./internal/queue ./config` for Go runtime observability changes.
 - [ ] `cd python && python -m pytest tests/ -v` for Python AI observability changes.
-- [ ] `docker compose config` and documented smoke checks for compose/dashboard/provisioning changes.
+- [x] `docker compose config` and documented smoke checks for compose/dashboard/provisioning changes.
 
 Docs to update:
 
@@ -246,15 +246,15 @@ Owner profiles: Agent 2 Python AI Agents, Agent 4 Runtime and Observability, Age
 
 Canonical plan: `docs/AI_COSTING.md`.
 
-- [ ] Cost contract and policy: define run/job/agent/provider/model/purpose fields, pricing version, budget scopes, redaction rules, and fail-closed behavior.
+- [x] Cost contract and policy: define run/job/agent/provider/model/purpose fields, pricing version, budget scopes, redaction rules, and fail-closed behavior.
 - [ ] Provider-neutral pricing catalog with model, currency, input/output token rates, optional cache token rates, provider fixed call cost, unit size, and effective date.
-- [ ] Budget config: max tokens per call, per agent, and per run; max estimated cost per call/run/job; default fail-closed behavior for unknown pricing.
+- [ ] Budget config: max tokens per call, per agent, and per run; max estimated cost per call/run/job; default fail-closed behavior for unknown pricing. O5 implements ledger behavior; env/config wiring remains future.
 - [ ] Preflight token and cost estimation before model calls, including top-N evidence compaction and deterministic downgrade paths.
-- [ ] Pre-call budget guard that blocks model calls when remaining budget is insufficient and proves no fake provider call occurs.
-- [ ] Actual usage accounting from fake provider responses: prompt tokens, completion tokens, cached tokens, stop reason, retry count, fallback reason, estimate reconciliation, and run totals.
-- [ ] Structured `budget_exhausted` metadata preserved in agent traces, findings, reports, logs, and future API/UI contracts.
-- [ ] Cost telemetry: provider, model, purpose, prompt tokens, completion tokens, estimated cost, actual cost, budget remaining, skipped-call reason, fallback reason, and pricing version.
-- [ ] Provider fallback policy that considers availability, budget ceiling, model capability, explicit fallback reason, and estimated cost delta.
+- [x] Pre-call budget guard that blocks model calls when remaining budget is insufficient and proves no fake provider call occurs.
+- [x] Actual usage accounting from fake provider responses: prompt tokens, completion tokens, cached tokens, retry count, fallback reason, estimate reconciliation, and local run totals. Stop-reason support remains future provider-runtime work.
+- [x] Structured `budget_exhausted` metadata preserved in agent traces, findings, logs, and future API/UI contracts. Report-specific surfacing remains future work.
+- [x] Cost telemetry: provider, model, purpose, prompt tokens, completion tokens, estimated cost, actual cost, budget remaining, skipped-call reason, fallback reason, and pricing version.
+- [ ] Provider fallback policy that considers availability, budget ceiling, model capability, explicit fallback reason, and estimated cost delta. O5 records fallback metadata; live policy/routing remains future.
 - [ ] Report, runbook, dashboard, and delivery guidance for budget exhaustion, skipped AI work, and provider fallback.
 - [ ] Cost optimization backlog: prompt compaction, repeated-context caching, deterministic-first routing, optional critique budgeting, local LLM routing, and cost-per-confirmed-finding metrics.
 
@@ -276,6 +276,11 @@ Docs to update:
 - [ ] `docs/RUNBOOK.md`
 - [ ] `docs/ARCHITECTURE.md`
 - [ ] `docs/openapi.yaml` only when cost state is exposed through API/UI contracts.
+
+## Phase 8C - MCP Integration
+
+Tracked in [MCP_ROADMAP.md](MCP_ROADMAP.md). M0 to M5 are done; M6 (API keys and
+HTTP) is needed before a second person uses the server.
 
 ## Phase 9 - Documentation Consistency
 

@@ -1,4 +1,8 @@
 from typing import Annotated, List, Dict, Any, TypedDict
+try:
+    from typing import NotRequired
+except ImportError:  # Python 3.10 local test compatibility
+    from typing_extensions import NotRequired
 import operator
 
 class ForensicsState(TypedDict):
@@ -19,3 +23,11 @@ class ForensicsState(TypedDict):
     
     # Final summary of the attack chain
     summary: str
+
+    # O5 AI observability context
+    run_id: NotRequired[str]
+    job_id: NotRequired[str]
+    trace_id: NotRequired[str]
+    agent_trace: NotRequired[List[Dict[str, Any]]]
+    cost_summary: NotRequired[Dict[str, Any]]
+    quality_metrics: NotRequired[Dict[str, Any]]

@@ -1,7 +1,12 @@
 openapi: 3.0.3
 info:
   title: Wiremind API
-  description: API for retrieving enriched network forensics results and managing processing jobs.
+  description: |
+    API for retrieving enriched network forensics results and managing processing jobs.
+
+    Any endpoint answers `403` with a plain-text message when a browser sends an
+    `Origin` that is not in `cors.allowed_origins`, or when the `Host` is a public
+    name that is not in that list. Clients that send no `Origin` are not affected.
   version: 1.0.0
 servers:
   - url: /api/v1
@@ -88,10 +93,15 @@ paths:
 
   /threats:
     get:
-      summary: List malicious findings
-      description: Returns an aggregate view of all malicious flows and high-threat score findings.
+      summary: List flows tied to threats
+      description: >-
+        Returns flows tied to a known-bad IP or domain, or flagged as beacons.
+        Known-bad matches come first, and threat_reasons says why each flow is
+        listed. High entropy alone does not qualify, because encrypted traffic
+        always has it.
       parameters:
         - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/JobID'
       responses:
         '200':
           description: Successful response
@@ -105,7 +115,7 @@ paths:
   /jobs:
     get:
       summary: List forensics jobs
-      description: Returns a list of asynchronous processing jobs.
+      description: Returns a limited list of asynchronous processing jobs ordered by newest first.
       parameters:
         - name: limit
           in: query
@@ -129,7 +139,7 @@ paths:
           description: Internal server error
     post:
       summary: Submit a forensics job
-      description: Enqueues a new PCAP file for processing and enrichment.
+      description: Enqueues a local PCAP or PCAPNG file path for processing and enrichment.
       requestBody:
         required: true
         content:
@@ -195,7 +205,7 @@ paths:
   /jobs/{id}/stream:
     get:
       summary: Stream job progress (SSE)
-      description: Returns a Server-Sent Events stream providing real-time status and progress updates for a specific job.
+      description: Returns a Server-Sent Events stream of raw Job snapshots for a specific job. The stream emits the current snapshot immediately on connect, then emits data-only polling snapshots without named event types or percent-complete progress.
       parameters:
         - name: id
           in: path
@@ -211,9 +221,351 @@ paths:
             text/event-stream:
               schema:
                 type: string
-                description: Data chunks containing JSON-serialized Job objects prefixed with 'data:'
+                description: Data chunks containing raw Job JSON snapshots prefixed with 'data:'. The first snapshot is emitted immediately. Per-job IDs belong in this SSE payload, logs, and traces, not Prometheus labels.
         '400':
           description: Missing job ID
+        '501':
+          description: Persistence disabled
+
+  /jobs/{id}/findings:
+    get:
+      summary: Get the latest agent findings for a job
+      description: Returns the newest analysis run. latest is null when no agent has analyzed the job, which differs from a run with an empty findings list.
+      parameters:
+        - $ref: '#/components/parameters/JobPathID'
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JobFindings'
+        '404':
+          description: Job not found
+        '501':
+          description: Persistence disabled
+    post:
+      summary: Save the findings of one analysis run
+      description: Called by the Python agents when a run ends. Saving the same run_id again replaces that run.
+      parameters:
+        - $ref: '#/components/parameters/JobPathID'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AnalysisRunCreate'
+      responses:
+        '201':
+          description: Findings saved
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  job_id:
+                    type: string
+                    format: uuid
+                  run_id:
+                    type: string
+                  findings_count:
+                    type: integer
+        '400':
+          description: Invalid request body or finding
+        '404':
+          description: Job not found
+        '413':
+          description: Request is larger than 64 MiB
+        '501':
+          description: Persistence disabled
+
+  /masked/jobs:
+    get:
+      summary: List jobs for an AI client
+      description: Jobs, newest first, without file paths or error text. Like every /masked endpoint, it returns only what may be sent to a cloud model.
+      parameters:
+        - $ref: '#/components/parameters/MaskedLimit'
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MaskedJobList'
+        '400':
+          description: Invalid parameter, or a real address or name where a token is required
+        '501':
+          description: Persistence disabled
+
+  /masked/jobs/{id}/overview:
+    get:
+      summary: Summarize one job
+      parameters:
+        - $ref: '#/components/parameters/JobPathID'
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MaskedOverview'
+        '400':
+          description: Invalid parameter, or a real address or name where a token is required
+        '404':
+          description: Job not found
+        '501':
+          description: Persistence disabled
+
+  /masked/jobs/{id}/flows:
+    get:
+      summary: Search the flows of one job
+      parameters:
+        - $ref: '#/components/parameters/JobPathID'
+        - name: host
+          in: query
+          description: Address token of either end
+          required: false
+          schema:
+            type: string
+        - name: port
+          in: query
+          description: Port of either end
+          required: false
+          schema:
+            type: integer
+        - name: protocol
+          in: query
+          description: Transport protocol, such as TCP
+          required: false
+          schema:
+            type: string
+        - name: flagged_only
+          in: query
+          description: Only flows with threat_reasons
+          required: false
+          schema:
+            type: boolean
+        - $ref: '#/components/parameters/MaskedLimit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MaskedFlowPage'
+        '400':
+          description: Invalid parameter, or a real address or name where a token is required
+        '404':
+          description: Job not found
+        '501':
+          description: Persistence disabled
+
+  /masked/jobs/{id}/flows/{flow}:
+    get:
+      summary: Get one flow with its events and findings
+      parameters:
+        - $ref: '#/components/parameters/JobPathID'
+        - name: flow
+          in: path
+          required: true
+          description: Flow token
+          schema:
+            type: string
+            example: flow-5d41402abc4b
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MaskedFlowDetail'
+        '400':
+          description: Invalid parameter, or a real address or name where a token is required
+        '404':
+          description: Job or flow not found
+        '501':
+          description: Persistence disabled
+
+  /masked/jobs/{id}/events:
+    get:
+      summary: Search the protocol events of one job
+      parameters:
+        - $ref: '#/components/parameters/JobPathID'
+        - name: type
+          in: query
+          description: Kind of event
+          required: true
+          schema:
+            type: string
+            enum: [dns, tls, http, icmp]
+        - name: name
+          in: query
+          description: Name or address token in the event. A domain token also matches the hosts under it
+          required: false
+          schema:
+            type: string
+        - name: flow_id
+          in: query
+          description: Flow token
+          required: false
+          schema:
+            type: string
+        - $ref: '#/components/parameters/MaskedLimit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MaskedEventPage'
+        '400':
+          description: Invalid parameter, or a real address or name where a token is required
+        '404':
+          description: Job not found
+        '501':
+          description: Persistence disabled
+
+  /masked/jobs/{id}/hosts/{host}:
+    get:
+      summary: Summarize one address
+      parameters:
+        - $ref: '#/components/parameters/JobPathID'
+        - name: host
+          in: path
+          required: true
+          description: Address token
+          schema:
+            type: string
+            example: ip-private-12928bea6ece
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MaskedHost'
+        '400':
+          description: Invalid parameter, or a real address or name where a token is required
+        '404':
+          description: Job or host not found
+        '501':
+          description: Persistence disabled
+
+  /masked/jobs/{id}/findings:
+    get:
+      summary: List the latest findings of one job
+      parameters:
+        - $ref: '#/components/parameters/JobPathID'
+        - name: type
+          in: query
+          description: Finding type, such as DNS_NXDOMAIN
+          required: false
+          schema:
+            type: string
+        - $ref: '#/components/parameters/MaskedLimit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MaskedFindingPage'
+        '400':
+          description: Invalid parameter, or a real address or name where a token is required
+        '404':
+          description: Job not found
+        '501':
+          description: Persistence disabled
+
+
+  /jobs/{id}/delivery:
+    get:
+      summary: Get job delivery observability
+      description: Returns delivery/HITL state and recent delivery attempts for a completed analysis job. Delivery state is separate from parse Job.status; analyst rejection is represented here, not as analyst_rejected on the job.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: Job UUID
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeliverySummary'
+        '400':
+          description: Missing job ID
+        '404':
+          description: Job not found
+        '501':
+          description: Persistence disabled
+    patch:
+      summary: Update job delivery state
+      description: Records n8n workflow run ID, HITL state, retry count, last error class, and report artifact paths without changing parse Job.status.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: Job UUID
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DeliveryStateUpdate'
+      responses:
+        '200':
+          description: Delivery state updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeliveryState'
+        '400':
+          description: Invalid request body or delivery status
+        '404':
+          description: Job not found
+        '501':
+          description: Persistence disabled
+
+  /jobs/{id}/delivery/attempts:
+    post:
+      summary: Record a delivery attempt
+      description: Records one Slack, email, Jira, S3, or Confluence delivery attempt with n8n workflow run ID, latency, artifact path, and low-cardinality error class.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: Job UUID
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DeliveryAttemptCreate'
+      responses:
+        '200':
+          description: Delivery attempt recorded
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeliveryAttempt'
+        '400':
+          description: Invalid request body, channel, or attempt status
+        '404':
+          description: Job not found
         '501':
           description: Persistence disabled
 
@@ -226,7 +578,7 @@ paths:
         - $ref: '#/components/parameters/JobID'
         - name: query
           in: query
-          description: Search for domain names
+          description: Case-insensitive search within queried domain names
           required: false
           schema:
             type: string
@@ -306,7 +658,9 @@ paths:
   /stats:
     get:
       summary: Get forensics statistics
-      description: Returns counts of flows and protocol events currently in memory.
+      description: Returns counts of stored flows and protocol events, or of the in-memory results when persistence is disabled.
+      parameters:
+        - $ref: '#/components/parameters/JobID'
       responses:
         '200':
           description: Successful response
@@ -444,26 +798,141 @@ paths:
           description: Capture stopped
 
   /health:
+    servers:
+      - url: /
     get:
       summary: Health check
-      description: Returns the operational status of the API and connected services.
+      description: Returns O1 runtime health for the API, Postgres, Redis queue, worker heartbeats, queued job depth, and disk free-space checks. Public by design so readiness can be checked before auth.
       responses:
         '200':
           description: Successful response
           content:
             application/json:
               schema:
-                type: object
-                properties:
-                  status:
-                    type: string
-                    enum: [up, degraded]
-                  postgres:
-                    type: string
-                    enum: [up, down, not_initialized]
+                $ref: '#/components/schemas/HealthResponse'
+
+  /metrics:
+    servers:
+      - url: /
+    get:
+      summary: Prometheus metrics
+      description: Exposes Prometheus text-format metrics for API, jobs, parser, enrichment, queue, dependencies, SSE, and delivery observability. Job IDs, workflow run IDs, artifact paths, recipients, and other high-cardinality values must not be used as labels.
+      responses:
+        '200':
+          description: Prometheus text-format metrics
+          content:
+            text/plain:
+              schema:
+                type: string
 
 components:
   schemas:
+    HealthResponse:
+      type: object
+      required:
+        - status
+      properties:
+        status:
+          type: string
+          enum: [up, degraded, down]
+        checked_at:
+          type: string
+          format: date-time
+        postgres:
+          type: string
+          enum: [up, degraded, down, not_initialized]
+        postgres_latency_ms:
+          type: number
+        postgres_error:
+          type: string
+        redis:
+          type: string
+          enum: [up, degraded, down, not_initialized]
+        redis_latency_ms:
+          type: number
+        redis_error:
+          type: string
+        queue_depth:
+          type: integer
+        in_flight_jobs:
+          type: integer
+        retry_count:
+          type: integer
+        dead_letter_count:
+          type: integer
+        oldest_queued_job_age_seconds:
+          type: integer
+        active_worker_count:
+          type: integer
+        stale_worker_count:
+          type: integer
+        workers:
+          type: array
+          items:
+            $ref: '#/components/schemas/WorkerHealth'
+        disk_free_bytes:
+          type: integer
+          format: int64
+        disk:
+          type: array
+          items:
+            $ref: '#/components/schemas/DiskHealth'
+        errors:
+          type: array
+          items:
+            $ref: '#/components/schemas/ComponentError'
+
+    WorkerHealth:
+      type: object
+      properties:
+        id:
+          type: string
+        hostname:
+          type: string
+        pid:
+          type: integer
+        status:
+          type: string
+          enum: [idle, busy, stale]
+        current_job_id:
+          type: string
+        started_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+        stale:
+          type: boolean
+
+    DiskHealth:
+      type: object
+      properties:
+        name:
+          type: string
+          enum: [input, output, temp]
+        path:
+          type: string
+        status:
+          type: string
+          enum: [up, degraded, down]
+        free_bytes:
+          type: integer
+          format: int64
+        total_bytes:
+          type: integer
+          format: int64
+        error:
+          type: string
+
+    ComponentError:
+      type: object
+      properties:
+        component:
+          type: string
+        message:
+          type: string
+
     Job:
       type: object
       properties:
@@ -490,9 +959,454 @@ components:
           type: string
           format: date-time
 
+    JobFindings:
+      type: object
+      required: [job_id, latest]
+      properties:
+        job_id:
+          type: string
+          format: uuid
+        latest:
+          nullable: true
+          allOf:
+            - $ref: '#/components/schemas/AnalysisRun'
+
+    AnalysisRunCreate:
+      type: object
+      required: [run_id, findings]
+      properties:
+        run_id:
+          type: string
+        summary:
+          type: string
+          description: Markdown report. Contains real addresses and names.
+        attack_chain:
+          type: object
+          additionalProperties: true
+          description: Nodes, edges, and ATT&CK techniques from the correlation agent.
+        findings:
+          type: array
+          items:
+            $ref: '#/components/schemas/Finding'
+
+    AnalysisRun:
+      allOf:
+        - $ref: '#/components/schemas/AnalysisRunCreate'
+        - type: object
+          properties:
+            created_at:
+              type: string
+              format: date-time
+
+    Finding:
+      type: object
+      required: [finding_id, agent, type, severity, confidence]
+      properties:
+        finding_id:
+          type: string
+        agent:
+          type: string
+          pattern: '^[A-Za-z0-9_]{1,64}$'
+          example: TLSAgent
+        type:
+          type: string
+          pattern: '^[A-Z0-9_]{1,64}$'
+          example: TLS_WEAK_CIPHER
+        severity:
+          type: string
+          enum: [LOW, MEDIUM, HIGH, CRITICAL]
+        confidence:
+          type: number
+          minimum: 0
+          maximum: 1
+        description:
+          type: string
+        details:
+          type: string
+        timestamp:
+          type: string
+          format: date-time
+          description: Capture time of the evidence
+        flow_id:
+          type: string
+        src_ip:
+          type: string
+        dest_ip:
+          type: string
+        query:
+          type: string
+        sni:
+          type: string
+        host:
+          type: string
+        user_agent:
+          type: string
+        cipher:
+          type: string
+          pattern: '^[A-Za-z0-9_]{0,64}$'
+        mitre_refs:
+          type: array
+          items:
+            type: object
+            required: [technique_id]
+            properties:
+              technique_id:
+                type: string
+                pattern: '^T\d{4}(\.\d{3})?$'
+              tactic:
+                type: string
+              name:
+                type: string
+
+    MaskedJob:
+      type: object
+      properties:
+        id: { type: string }
+        status: { type: string }
+        packet_count: { type: integer }
+        flow_count: { type: integer }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+
+    MaskedJobList:
+      type: object
+      required: [items]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/MaskedJob' } }
+
+    MaskedThreat:
+      type: object
+      properties:
+        malicious: { type: boolean }
+        score: { type: integer }
+        country: { type: string }
+        severity: { type: string }
+        matched_by: { type: array, items: { type: string } }
+
+    MaskedFlow:
+      type: object
+      description: The two ends are sorted by address. Neither is known to have opened the connection.
+      properties:
+        flow_id: { type: string }
+        ip_a: { type: string }
+        port_a: { type: integer }
+        ip_b: { type: string }
+        port_b: { type: integer }
+        protocol: { type: string }
+        state: { type: string }
+        start_time: { type: string, format: date-time }
+        last_seen: { type: string, format: date-time }
+        packet_count: { type: integer }
+        byte_count: { type: integer }
+        entropy_score: { type: number }
+        is_beacon: { type: boolean }
+        beacon_interval_s: { type: number }
+        beacon_jitter: { type: number }
+        retransmissions: { type: integer }
+        rst_count: { type: integer }
+        blocked: { type: boolean }
+        threat_reasons: { type: array, items: { type: string } }
+        threat_a: { $ref: '#/components/schemas/MaskedThreat' }
+        threat_b: { $ref: '#/components/schemas/MaskedThreat' }
+
+    MaskedFlowPage:
+      type: object
+      required: [items]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/MaskedFlow' } }
+        next_cursor: { type: string, description: Pass as cursor for the next page. Absent on the last page }
+
+    MaskedDNSEvent:
+      type: object
+      properties:
+        flow_id: { type: string }
+        timestamp: { type: string, format: date-time }
+        is_response: { type: boolean }
+        rcode: { type: string }
+        questions: { type: array, items: { type: object, properties: { name: { type: string }, type: { type: string } } } }
+        answers: { type: array, items: { type: object, properties: { name: { type: string }, type: { type: string }, ttl: { type: integer }, data: { type: string } } } }
+        threats: { type: array, items: { $ref: '#/components/schemas/MaskedThreat' } }
+        omitted: { type: integer, description: Questions and answers left out }
+
+    MaskedTLSEvent:
+      type: object
+      properties:
+        flow_id: { type: string }
+        timestamp: { type: string, format: date-time }
+        version: { type: string }
+        sni: { type: string }
+        cipher_suites: { type: array, items: { type: string } }
+        threat: { $ref: '#/components/schemas/MaskedThreat' }
+        omitted: { type: integer, description: Cipher suites left out }
+
+    MaskedHTTPEvent:
+      type: object
+      properties:
+        flow_id: { type: string }
+        timestamp: { type: string, format: date-time }
+        direction: { type: string }
+        method: { type: string }
+        host: { type: string }
+        url: { type: string }
+        user_agent: { type: string }
+        user_agent_id: { type: string }
+        status_code: { type: integer }
+        content_type: { type: string }
+        body_size: { type: integer }
+        threat: { $ref: '#/components/schemas/MaskedThreat' }
+
+    MaskedICMPEvent:
+      type: object
+      description: One packet, so source and destination are real.
+      properties:
+        flow_id: { type: string }
+        timestamp: { type: string, format: date-time }
+        src_ip: { type: string }
+        dst_ip: { type: string }
+        type_name: { type: string }
+        size: { type: integer }
+        src_threat: { $ref: '#/components/schemas/MaskedThreat' }
+        dst_threat: { $ref: '#/components/schemas/MaskedThreat' }
+
+    MaskedEventPage:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            anyOf:
+              - $ref: '#/components/schemas/MaskedDNSEvent'
+              - $ref: '#/components/schemas/MaskedTLSEvent'
+              - $ref: '#/components/schemas/MaskedHTTPEvent'
+              - $ref: '#/components/schemas/MaskedICMPEvent'
+        next_cursor: { type: string, description: Pass as cursor for the next page. Absent on the last page }
+
+    MaskedFinding:
+      type: object
+      properties:
+        type: { type: string }
+        agent: { type: string }
+        severity: { type: string }
+        confidence: { type: number }
+        timestamp: { type: string, format: date-time }
+        flow_id: { type: string }
+        ip_a: { type: string }
+        ip_b: { type: string }
+        query: { type: string }
+        sni: { type: string }
+        host: { type: string }
+        user_agent: { type: string }
+        user_agent_id: { type: string }
+        cipher: { type: string }
+        mitre_techniques: { type: array, items: { type: string } }
+
+    MaskedFindingPage:
+      type: object
+      required: [analyzed, items]
+      properties:
+        analyzed: { type: boolean, description: False when no agent has analyzed the job }
+        analyzed_at: { type: string, format: date-time }
+        items: { type: array, items: { $ref: '#/components/schemas/MaskedFinding' } }
+        next_cursor: { type: string, description: Pass as cursor for the next page. Absent on the last page }
+
+    MaskedTally:
+      type: object
+      properties:
+        name: { type: string }
+        flows: { type: integer }
+        bytes: { type: integer }
+
+    MaskedNameCount:
+      type: object
+      properties:
+        name: { type: string }
+        count: { type: integer }
+        failed: { type: integer, description: Lookups answered with an error }
+
+    MaskedEvidenceCounts:
+      type: object
+      properties:
+        flows: { type: integer }
+        dns: { type: integer }
+        tls: { type: integer }
+        http: { type: integer }
+        icmp: { type: integer }
+
+    MaskedOverview:
+      type: object
+      properties:
+        job: { $ref: '#/components/schemas/MaskedJob' }
+        evidence: { $ref: '#/components/schemas/MaskedEvidenceCounts' }
+        first_seen: { type: string, format: date-time }
+        last_seen: { type: string, format: date-time }
+        protocols: { type: array, items: { $ref: '#/components/schemas/MaskedTally' } }
+        host_count: { type: integer }
+        top_hosts: { type: array, items: { $ref: '#/components/schemas/MaskedTally' } }
+        top_service_ports: { type: array, description: By the lower port of each flow, items: { $ref: '#/components/schemas/MaskedTally' } }
+        flagged_flows: { type: object, additionalProperties: { type: integer }, description: Number of flows per reason }
+        analyzed: { type: boolean }
+        analyzed_at: { type: string, format: date-time }
+        findings: { type: array, items: { type: object, properties: { type: { type: string }, severity: { type: string }, count: { type: integer } } } }
+
+    MaskedHost:
+      type: object
+      properties:
+        host: { type: string }
+        flows: { type: integer }
+        bytes: { type: integer }
+        first_seen: { type: string, format: date-time }
+        last_seen: { type: string, format: date-time }
+        threat: { $ref: '#/components/schemas/MaskedThreat' }
+        flagged_flows: { type: object, additionalProperties: { type: integer }, description: Number of flows per reason }
+        peer_count: { type: integer }
+        top_peers: { type: array, items: { $ref: '#/components/schemas/MaskedTally' } }
+        ports_contacted: { type: array, items: { $ref: '#/components/schemas/MaskedTally' } }
+        ports_served: { type: array, items: { $ref: '#/components/schemas/MaskedTally' } }
+        looked_up_count: { type: integer }
+        looked_up: { type: array, items: { $ref: '#/components/schemas/MaskedNameCount' } }
+        resolved_from: { type: array, description: Names that point to this address, items: { type: string } }
+        server_names: { type: array, items: { $ref: '#/components/schemas/MaskedNameCount' } }
+        finding_count: { type: integer }
+        findings: { type: array, items: { $ref: '#/components/schemas/MaskedFinding' } }
+
+    MaskedFlowDetail:
+      type: object
+      description: Up to 20 of each kind of event. event_counts has the full numbers.
+      properties:
+        flow: { $ref: '#/components/schemas/MaskedFlow' }
+        event_counts: { $ref: '#/components/schemas/MaskedEvidenceCounts' }
+        dns: { type: array, items: { $ref: '#/components/schemas/MaskedDNSEvent' } }
+        tls: { type: array, items: { $ref: '#/components/schemas/MaskedTLSEvent' } }
+        http: { type: array, items: { $ref: '#/components/schemas/MaskedHTTPEvent' } }
+        icmp: { type: array, items: { $ref: '#/components/schemas/MaskedICMPEvent' } }
+        finding_count: { type: integer }
+        findings: { type: array, items: { $ref: '#/components/schemas/MaskedFinding' } }
+
+    DeliveryState:
+      type: object
+      properties:
+        job_id:
+          type: string
+          format: uuid
+        status:
+          type: string
+          enum: [pending, pending_hitl, approved, rejected, delivering, delivered, failed]
+        workflow_run_id:
+          type: string
+          description: n8n workflow execution/run identifier.
+        retry_count:
+          type: integer
+        last_error:
+          type: string
+          description: Low-cardinality delivery error class such as missing_artifact or connector_timeout.
+        artifact_paths:
+          type: array
+          items:
+            type: string
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+
+    DeliveryStateUpdate:
+      type: object
+      required:
+        - status
+      properties:
+        status:
+          type: string
+          enum: [pending, pending_hitl, approved, rejected, delivering, delivered, failed]
+        workflow_run_id:
+          type: string
+        retry_count:
+          type: integer
+        last_error:
+          type: string
+        artifact_paths:
+          type: array
+          items:
+            type: string
+
+    DeliveryAttempt:
+      type: object
+      properties:
+        id:
+          type: integer
+        job_id:
+          type: string
+          format: uuid
+        channel:
+          type: string
+          enum: [slack, email, jira, s3, confluence]
+        status:
+          type: string
+          enum: [success, failure, retry_scheduled, dry_run]
+        workflow_run_id:
+          type: string
+        artifact_path:
+          type: string
+        error:
+          type: string
+          description: Low-cardinality delivery error class.
+        duration_ms:
+          type: integer
+          format: int64
+        attempted_at:
+          type: string
+          format: date-time
+        created_at:
+          type: string
+          format: date-time
+
+    DeliveryAttemptCreate:
+      type: object
+      required:
+        - channel
+        - status
+      properties:
+        channel:
+          type: string
+          enum: [slack, email, jira, s3, confluence]
+        status:
+          type: string
+          enum: [success, failure, retry_scheduled, dry_run]
+        workflow_run_id:
+          type: string
+        artifact_path:
+          type: string
+        error:
+          type: string
+        duration_ms:
+          type: integer
+          format: int64
+        attempted_at:
+          type: string
+          format: date-time
+
+    DeliverySummary:
+      type: object
+      properties:
+        job_id:
+          type: string
+          format: uuid
+        state:
+          $ref: '#/components/schemas/DeliveryState'
+        attempts:
+          type: array
+          items:
+            $ref: '#/components/schemas/DeliveryAttempt'
+        updated_at:
+          type: string
+          format: date-time
+
     EnrichedFlow:
       type: object
       properties:
+        job_id:
+          $ref: '#/components/schemas/EvidenceJobID'
         flow_id:
           type: string
         flow:
@@ -509,9 +1423,20 @@ components:
           type: number
         beacon_jitter:
           type: number
+        threat_reasons:
+          type: array
+          description: Why the flow is a threat. Only set by /threats.
+          items:
+            type: string
+            enum: [src_ip, dst_ip, dns_query, tls_sni, http_host, beacon]
+
+    EvidenceJobID:
+      type: string
+      description: Job that produced this record. Absent on evidence stored before job scoping.
 
     Flow:
       type: object
+      description: src and dst are the two ends in sorted order, not the direction of the connection.
       properties:
         flow_id:
           type: string
@@ -618,6 +1543,8 @@ components:
     EnrichedDNSEvent:
       type: object
       properties:
+        job_id:
+          $ref: '#/components/schemas/EvidenceJobID'
         event:
           $ref: '#/components/schemas/DNSEvent'
         domain_threats:
@@ -643,6 +1570,8 @@ components:
     EnrichedTLSEvent:
       type: object
       properties:
+        job_id:
+          $ref: '#/components/schemas/EvidenceJobID'
         event:
           $ref: '#/components/schemas/TLSEvent'
         sni_threat:
@@ -664,6 +1593,8 @@ components:
     EnrichedHTTPEvent:
       type: object
       properties:
+        job_id:
+          $ref: '#/components/schemas/EvidenceJobID'
         event:
           $ref: '#/components/schemas/HTTPEvent'
         host_threat:
@@ -687,6 +1618,8 @@ components:
     EnrichedICMPEvent:
       type: object
       properties:
+        job_id:
+          $ref: '#/components/schemas/EvidenceJobID'
         event:
           $ref: '#/components/schemas/ICMPEvent'
         src_threat:
@@ -749,6 +1682,31 @@ components:
           type: string
 
   parameters:
+    JobPathID:
+      name: id
+      in: path
+      required: true
+      description: Job UUID
+      schema:
+        type: string
+        format: uuid
+    MaskedLimit:
+      name: limit
+      in: query
+      description: Records per page. Larger values are lowered to 100. A page also stops at about 32 KB.
+      required: false
+      schema:
+        type: integer
+        default: 25
+        minimum: 1
+        maximum: 100
+    Cursor:
+      name: cursor
+      in: query
+      description: next_cursor from the previous page
+      required: false
+      schema:
+        type: string
     Limit:
       name: limit
       in: query

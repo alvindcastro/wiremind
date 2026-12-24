@@ -25,8 +25,8 @@ func TestPipelineEnrich(t *testing.T) {
 		Flows: []models.Flow{
 			{
 				FlowID:    "test-flow",
-				SrcIP:     net.ParseIP("192.168.1.1"),
-				DstIP:     net.ParseIP("8.8.8.8"),
+				SrcIP:     models.IPAddr(net.ParseIP("192.168.1.1")),
+				DstIP:     models.IPAddr(net.ParseIP("8.8.8.8")),
 				StartTime: now,
 			},
 		},
@@ -65,7 +65,7 @@ func TestPipelineEnrich(t *testing.T) {
 	}
 
 	// Test indicator enrichment logic via manual IOC addition
-	p.ioc.AddMatch("malicious.com", "test-source", models.IOCTypeDomain, models.IOCSeverityHigh)
+	p.IOC.AddMatch("malicious.com", "test-source", models.IOCTypeDomain, models.IOCSeverityHigh)
 
 	enriched2 := p.Enrich(res)
 	foundMalicious := false

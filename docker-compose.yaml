@@ -12,6 +12,13 @@ services:
       - DB_NAME=wiremind
       - REDIS_ENABLED=true
       - REDIS_HOST=redis
+      - OTEL_ENABLED=true
+      - OTEL_SERVICE_NAME=wiremind-forensics
+      - OTEL_EXPORTER_OTLP_ENDPOINT=http://jaeger:4318/v1/traces
+      - PROFILING_ENABLED=${PROFILING_ENABLED:-false}
+      - PROFILING_ADMIN_TOKEN=${PROFILING_ADMIN_TOKEN:-}
+      - PROFILING_LISTEN_ADDR=${PROFILING_LISTEN_ADDR:-127.0.0.1:6060}
+      - CORS_ALLOWED_ORIGINS=${CORS_ALLOWED_ORIGINS:-}
     depends_on:
       postgres:
         condition: service_healthy
@@ -36,6 +43,12 @@ services:
       - DB_NAME=wiremind
       - REDIS_ENABLED=true
       - REDIS_HOST=redis
+      - OTEL_ENABLED=true
+      - OTEL_SERVICE_NAME=wiremind-worker
+      - OTEL_EXPORTER_OTLP_ENDPOINT=http://jaeger:4318/v1/traces
+      - PROFILING_ENABLED=${PROFILING_ENABLED:-false}
+      - PROFILING_ADMIN_TOKEN=${PROFILING_ADMIN_TOKEN:-}
+      - PROFILING_LISTEN_ADDR=${PROFILING_LISTEN_ADDR:-127.0.0.1:6060}
     depends_on:
       postgres:
         condition: service_healthy
@@ -54,6 +67,9 @@ services:
     environment:
       - WIREMIND_API_URL=http://forensics:8765
       - ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY}
+      - OTEL_ENABLED=true
+      - OTEL_SERVICE_NAME=wiremind-agents
+      - OTEL_EXPORTER_OTLP_ENDPOINT=http://jaeger:4318/v1/traces
     depends_on:
       - forensics
 
@@ -65,7 +81,7 @@ services:
       - POSTGRES_PASSWORD=wiremind_pass
       - POSTGRES_DB=wiremind
     ports:
-      - "5432:5432"
+      - "127.0.0.1:${POSTGRES_HOST_PORT:-5432}:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
@@ -78,7 +94,7 @@ services:
   redis:
     image: redis:7-alpine
     ports:
-      - "6379:6379"
+      - "127.0.0.1:6379:6379"
     volumes:
       - redis_data:/data
 
@@ -90,7 +106,7 @@ services:
       context: ../wiremind-ui
       dockerfile: Dockerfile
     ports:
-      - "3001:80"
+      - "127.0.0.1:3001:80"
     depends_on:
       forensics:
         condition: service_started
@@ -101,9 +117,10 @@ services:
   prometheus:
     image: prom/prometheus:latest
     ports:
-      - "9091:9090"
+      - "127.0.0.1:9091:9090"
     volumes:
       - ./deploy/prometheus.yml:/etc/prometheus/prometheus.yml
+      - ./deploy/prometheus/rules:/etc/prometheus/rules:ro
       - prometheus_data:/prometheus
     command:
       - '--config.file=/etc/prometheus/prometheus.yml'
@@ -113,11 +130,13 @@ services:
   grafana:
     image: grafana/grafana:latest
     ports:
-      - "3000:3000"
+      - "127.0.0.1:3000:3000"
     environment:
       - GF_SECURITY_ADMIN_PASSWORD=wiremind_pass
     volumes:
       - grafana_data:/var/lib/grafana
+      - ./deploy/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./deploy/grafana/dashboards:/var/lib/grafana/dashboards:ro
     depends_on:
       - prometheus
 
@@ -125,15 +144,36 @@ services:
   jaeger:
     image: jaegertracing/jaeger:latest
     ports:
-      - "16686:16686" # UI
-      - "4317:4317"   # OTLP gRPC
-      - "4318:4318"   # OTLP HTTP
+      - "127.0.0.1:16686:16686" # UI
+      - "127.0.0.1:4317:4317"   # OTLP gRPC
+      - "127.0.0.1:4318:4318"   # OTLP HTTP
+
+  # Pyroscope Profiling
+  pyroscope:
+    image: grafana/pyroscope:latest
+    ports:
+      - "127.0.0.1:4040:4040"
+    volumes:
+      - pyroscope_data:/var/lib/pyroscope
+
+  # Container Resource Metrics
+  cadvisor:
+    image: gcr.io/cadvisor/cadvisor:latest
+    ports:
+      - "127.0.0.1:8080:8080"
+    volumes:
+      - /:/rootfs:ro
+      - /var/run:/var/run:ro
+      - /sys:/sys:ro
+      - /var/lib/docker:/var/lib/docker:ro
+      - /dev/disk:/dev/disk:ro
+    privileged: true
 
   # Standalone ChromaDB
   chromadb:
     image: chromadb/chroma:latest
     ports:
-      - "8000:8000"
+      - "127.0.0.1:8000:8000"
     volumes:
       - chroma_data:/chroma/data
     environment:
@@ -144,7 +184,7 @@ services:
   n8n:
     image: n8nio/n8n:latest
     ports:
-      - "5678:5678"
+      - "127.0.0.1:5678:5678"
     environment:
       - N8N_HOST=localhost
       - N8N_PORT=5678
@@ -156,14 +196,14 @@ services:
   loki:
     image: grafana/loki:latest
     ports:
-      - "3100:3100"
+      - "127.0.0.1:3100:3100"
     command: -config.file=/etc/loki/local-config.yaml
 
   # Promtail Log Shipper
   promtail:
     image: grafana/promtail:latest
     volumes:
-      - /var/log:/var/log
+      - /var/run/docker.sock:/var/run/docker.sock:ro
       - ./deploy/promtail.yml:/etc/promtail/config.yml
     command: -config.file=/etc/promtail/config.yml
 
@@ -174,3 +214,4 @@ volumes:
   grafana_data:
   chroma_data:
   n8n_data:
+  pyroscope_data:
