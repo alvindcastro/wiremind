@@ -18,6 +18,23 @@ agent docs, and phase docs.
 | Docker/runtime smoke | Follow `RUNBOOK.md` smoke sections | Full compose smoke only when needed |
 | Docs-only changes | `rg` link/status scan and `git diff --check` | No code tests required |
 
+## Checks On GitHub
+
+`.github/workflows/ci.yml` runs on every pull request and on `main`:
+
+| Check | What it runs |
+|---|---|
+| Go and Postgres tests | `go test ./...`, then the integration tests on Postgres 15. It fails if those are skipped. |
+| Python tests | `python -m pytest tests/ -v` on Python 3.12 |
+| API contract and Compose file | Validates `docs/openapi.yaml` and the Compose files |
+| Build api image, Build agents image | Builds each image and starts it once |
+
+It does not cover the full Compose stack, the UI (its own repository), or a real capture,
+because captures are not committed. Run those yourself when a change affects them.
+
+The checks need no secrets. Keep it that way: a pull request from a fork can run code in
+them.
+
 ## Test-First Requirement
 
 For any Go, Python, OpenAPI, Docker, script, or UI integration behavior change:

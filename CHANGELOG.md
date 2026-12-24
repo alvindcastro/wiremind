@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+### 2026-12-24 - Automatic Checks On GitHub
+
+What:
+- Every pull request, and every change to `main`, runs the Go, Postgres, and Python tests, validates the API contract and Compose files, and builds both images.
+
+Where:
+- `.github/workflows/ci.yml`, `docs/TESTING.md`
+
+Why:
+- The Go image could not be built from `main` for months, and nobody noticed.
+
 ### 2026-12-24 - Docker Image Builds Again
 
 What:

@@ -54,8 +54,9 @@ git switch -c feat/m6-api-keys
 - Keep it to one task. Something unrelated you find on the way goes into
   [REPO_HOUSEKEEPING.md](REPO_HOUSEKEEPING.md) or its own branch.
 - Push early. A branch that was never pushed exists only on your disk.
-- Before opening a pull request, run every suite in [TESTING.md](TESTING.md). No tests run
-  on GitHub yet. If the change affects Docker, run `docker compose up --build` too.
+- Before opening a pull request, run every suite in [TESTING.md](TESTING.md). GitHub runs
+  them again on the pull request. If the change affects containers, start the stack too.
+- Merge only when the checks are green.
 - In the pull request, say what was not tested.
 - A person merges it. Squash a branch that holds one change, and use a merge commit when
   its commits are worth keeping apart. Then delete the branch.
