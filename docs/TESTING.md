@@ -124,6 +124,15 @@ Guidelines:
 - AI cost tests must use deterministic fixture pricing and prove over-budget
   calls are denied before any provider call happens.
 
+## Fuzzing
+
+The TLS parser has a fuzz test, because a capture can hold anything. The normal test run tries
+only its two examples. After a change to `internal/parser/tls.go`, run it with random input:
+
+```bash
+go test ./internal/parser -run '^$' -fuzz FuzzExtractTLS -fuzztime 45s
+```
+
 ## Fixture Gaps
 
 Current parser tests include permanent skips for missing protocol fixtures:

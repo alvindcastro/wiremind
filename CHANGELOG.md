@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+### 2026-12-24 - A Malformed TLS Packet No Longer Stops Wiremind
+
+What:
+- The TLS parser reads only the versions that are really in the packet.
+
+Why:
+- A list of versions cut off at the end of a packet made it read too far. That stopped the whole process, and one packet was enough.
+
+How:
+- Rebuild the `forensics` and `worker` images.
+- A new fuzz test feeds the parser random payloads. See [docs/TESTING.md](docs/TESTING.md).
+
 ### 2026-12-24 - The API Contract Matches The API
 
 What:

@@ -4,6 +4,25 @@ Full architecture, phase breakdown, and design decisions.
 
 ---
 
+## Where To Pick Up
+
+Paused on 2026-12-24. Phases 1 to 5 are done, the MCP server works for one person, and
+[M6](M6_PLAN.md) has steps 1 to 3 of 5 done. The next tasks, in the suggested order:
+
+1. **Name the RC4 ciphers in the TLS parser.** The weak-cipher finding never appears on a real
+   capture without it. See [REPO_HOUSEKEEPING.md](REPO_HOUSEKEEPING.md).
+2. **M6 step 4:** require API keys by default.
+3. **M6 step 5:** MCP over HTTP, which a second person needs.
+4. **The P0 and other P1 rows** in [REPO_HOUSEKEEPING.md](REPO_HOUSEKEEPING.md), starting with
+   jobs that are lost when a worker stops.
+5. **The job pages in the UI**, phase U3 in [UI_PLAN_WS.md](UI_PLAN_WS.md).
+
+Before you start the containers again, set the three passwords in `.env`. An existing database
+also needs its own password changed once. Both are under "Passwords" in
+[RUNBOOK.md](RUNBOOK.md#passwords). Then rebuild the images, `wiremind-ui` included.
+
+---
+
 ## Problem Statement
 
 Given any network packet source — a `.pcap` file, a live interface, a remote host,
