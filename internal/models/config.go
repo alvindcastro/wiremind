@@ -1,6 +1,10 @@
 package models
 
-import "gorm.io/gorm"
+import (
+	"time"
+
+	"gorm.io/gorm"
+)
 
 // Config represents a dynamic runtime configuration setting.
 type Config struct {
@@ -33,4 +37,13 @@ type CaptureJob struct {
 	Interface string `json:"interface"`
 	Filter    string `json:"filter"`
 	Status    string `json:"status"` // running, stopped
+}
+
+// TokenLookup records that someone asked for the real value behind a masked token.
+// It never holds the value.
+type TokenLookup struct {
+	ID        uint      `gorm:"primaryKey"`
+	CreatedAt time.Time `gorm:"index"`
+	JobID     string    `gorm:"index"`
+	Token     string
 }

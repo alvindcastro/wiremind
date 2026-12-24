@@ -31,7 +31,7 @@ Start with list_jobs, then capture_overview. Use investigate_host, search_flows,
 Addresses, names, URLs and flow IDs are replaced by tokens, such as ip-private-12928bea6ece or host-9bb406755b1c.domain-af8e3742d745.com.
 - A token means the same thing everywhere in one job, and something else in another job.
 - Pass tokens back exactly as you received them. Real addresses and names are refused.
-- You cannot turn a token into its real value. Quote the token, and the person you work with can look it up.
+- You cannot turn a token into its real value. Quote the token. The person you work with can look it up in their own terminal with: forensics unmask --job <job_id> <token>
 - Two hosts with the same domain token belong to the same domain.
 
 Reading the results:
