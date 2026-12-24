@@ -123,7 +123,7 @@ wiremind-ui/
 ## Backend Changes For The UI (2026-12-24)
 
 The UI lives in `wiremind-ui`. Its types were regenerated on 2026-12-24, but only the API key
-change is built and tested there.
+change and the event columns are built and tested there.
 
 | Change | Effect on the UI |
 |---|---|
@@ -134,6 +134,7 @@ change is built and tested there.
 | `/stats` counts stored evidence | Dashboard cards show real totals instead of zeros. |
 | `rcode` uses short names, such as `NXDOMAIN` | Older records keep the long names, such as `Non-Existent Domain`. |
 | `GET /jobs/{id}/findings` | New data for the job page. Show "not analyzed" when `latest` is `null`, and "nothing found" when `findings` is empty. |
+| `openapi.yaml` names the event fields the API sends | Done. The DNS, TLS, and HTTP pages had columns that were always empty. |
 | API keys, optional until M6 step 4 | Done. The UI asks for one. See [M6_PLAN.md](M6_PLAN.md#step-3-in-detail). |
 | `POST /jobs` refuses paths outside the allowed folders | Nothing yet, because the UI has no form for it. |
 
@@ -178,6 +179,9 @@ CORS_ALLOWED_ORIGINS=http://localhost:5174,http://localhost:3001
 
 ### Phase 2 — Core Data Tables ✅
 *Goal: all six data-view pages showing live data with column filters.*
+
+> The tables and their main columns are built. The search bars, filters, sorting, paging,
+> expandable rows, and highlighting below are not, although the items are ticked.
 
 - [x] **U2.1** Build generic `<DataTable>` component with TanStack Table (column def props, client-side filter, sort, pagination)
 - [x] **U2.2** Add `<ThreatBadge score={n} />` component (0–33 green, 34–66 amber, 67–100 red)
@@ -368,7 +372,7 @@ Add to `package.json`:
 
 ```
 Phase 1  Scaffold + CORS fix        ✅ done
-Phase 2  Core tables                ✅ done, some DNS, TLS, and HTTP columns stay empty
+Phase 2  Core tables                ✅ done, without search, filters, or sorting
 Phase 3  Job management + SSE       → closes the submit→watch→query loop
 Phase 4  Dashboard                  → overview, polish
 Phase 5  Network graph              → high-value differentiator
