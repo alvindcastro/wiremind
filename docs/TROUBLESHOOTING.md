@@ -47,6 +47,7 @@ docker compose up -d forensics
 | API returns `401` | The key is missing, unknown, revoked, or expired. The answer says which. | Run `forensics keys list`, then create a new key if needed. See "API keys" in [RUNBOOK.md](RUNBOOK.md#api-keys). |
 | API returns `403` "this key does not have the ... permission" | The key works but may not do this | Use another key, or create one with that permission. |
 | The UI shows no data after `API_KEYS_REQUIRED=true` and never asks for a key | The UI image is older than 2026-12-24 | Pull `wiremind-ui`, then `docker compose up -d --build wiremind-ui`. |
+| The worker or a parse stops with `slice bounds out of range` in `tls.go` | A malformed TLS packet, in a version from before 2026-12-24 | Update and rebuild, then submit the capture again. |
 | The UI keeps asking for a key | The dialog says why: unknown, revoked, or expired | Create a new one. See "API keys" in [RUNBOOK.md](RUNBOOK.md#api-keys). |
 | The DNS page shows no names, or TLS no cipher, or HTTP no path | The UI image was built before these columns were fixed on 2026-12-24 | Pull `wiremind-ui`, then `docker compose up -d --build wiremind-ui`. |
 | Claude Code shows `wiremind` as failed | The path in `claude mcp add` is wrong or not built | Run `./forensics mcp --help`, then add it again with a full path. |

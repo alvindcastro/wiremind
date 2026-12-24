@@ -146,7 +146,7 @@ func parseSupportedVersions(data []byte) []string {
 	}
 	listLen := int(data[0])
 	var versions []string
-	for i := 1; i+1 < 1+listLen && i+1 <= len(data); i += 2 {
+	for i := 1; i+1 < 1+listLen && i+2 <= len(data); i += 2 {
 		v := binary.BigEndian.Uint16(data[i : i+2])
 		versions = append(versions, tlsVersionName(v))
 	}
