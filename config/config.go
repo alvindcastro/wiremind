@@ -87,6 +87,8 @@ type Config struct {
 	LogLevel       string `yaml:"log_level"`
 	ToolServerHost string `yaml:"tool_server_host"`
 	ToolServerPort int    `yaml:"tool_server_port"`
+	// WorkerMetricsAddr is where a worker serves /metrics. Empty means 127.0.0.1:8766.
+	WorkerMetricsAddr string `yaml:"worker_metrics_addr"`
 	// APIKeysRequired refuses API requests that send no key. Until the UI can send one, it
 	// is off by default.
 	APIKeysRequired bool              `yaml:"api_keys_required"`
@@ -142,6 +144,9 @@ func applyEnvOverrides(cfg *Config) {
 		if port, err := strconv.Atoi(v); err == nil {
 			cfg.ToolServerPort = port
 		}
+	}
+	if v := os.Getenv("WORKER_METRICS_ADDR"); v != "" {
+		cfg.WorkerMetricsAddr = v
 	}
 	if v := os.Getenv("MAXMIND_DB_PATH"); v != "" {
 		cfg.GeoIP.CityDBPath = v

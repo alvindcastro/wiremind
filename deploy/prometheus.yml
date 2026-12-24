@@ -9,6 +9,15 @@ scrape_configs:
     static_configs:
       - targets: ['forensics:8765']
 
+  # The parser, enrichment, and finished-job numbers. Compose can run several workers, so
+  # this finds every address behind the name instead of using one target.
+  - job_name: 'wiremind-worker'
+    dns_sd_configs:
+      - names: ['worker']
+        type: A
+        port: 8766
+        refresh_interval: 15s
+
   - job_name: 'cadvisor'
     static_configs:
       - targets: ['cadvisor:8080']

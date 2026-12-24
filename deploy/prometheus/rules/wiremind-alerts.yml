@@ -90,7 +90,6 @@ groups:
         annotations:
           summary: Wiremind authentication failures spiked
           runbook: docs/RUNBOOK.md#o8-failure-drills
-          note: Metric is reserved until Phase 9A auth is implemented.
 
       - alert: WiremindRateLimitSpike
         expr: increase(wiremind_rate_limited_requests_total[5m]) > 50

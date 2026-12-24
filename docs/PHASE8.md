@@ -26,7 +26,7 @@ roadmap, TDD gates, and future prompts live in
 ### 👁️ Observability & Monitoring
 - [x] **Step 7: Basic Health Checks** — `/health` endpoint checking API status and PostgreSQL state when enabled.
 - [x] **Step 8: Logging library baseline** — Go containers now use JSON `slog` with shared redaction, API/worker correlation fields, and Python `structlog` redaction/context helpers; O5 adds Python agent `run_id`, finding, provider/model, budget, and tool context fields.
-- [x] **Step 9: Prometheus Metrics** — `/metrics` endpoint for low-cardinality API, job, queue, parser, enrichment, dependency, threat-intel cache, and SSE metrics.
+- [x] **Step 9: Prometheus Metrics** — `/metrics` endpoint for low-cardinality API, job, queue, parser, enrichment, dependency, threat-intel cache, and SSE metrics. The worker has its own page, and Prometheus reads both.
 - [x] **Step 10: Jaeger and OpenTelemetry tracing** — Compose exposes Jaeger/OTLP ports; O4 now exports application spans across Go API/queue/worker and Python agents. Delivery handoff spans remain future n8n workflow-runtime work.
 - [x] **Step 11: OpenAPI/Swagger Specification** — Defined `docs/openapi.yaml` for all API endpoints. ✓
 - [x] **Step 24: SSE Progress Streaming** — Real-time status updates for long-running jobs. ✓

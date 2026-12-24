@@ -37,6 +37,8 @@ ENV DB_ENABLED=true
 ENV REDIS_ENABLED=true
 # Other containers must reach the API. Compose publishes it to this machine only.
 ENV TOOL_SERVER_HOST=0.0.0.0
+# Prometheus must reach a worker's /metrics. Compose does not publish this port.
+ENV WORKER_METRICS_ADDR=0.0.0.0:8766
 
 # Command to run the forensics server
 ENTRYPOINT ["./wiremind"]

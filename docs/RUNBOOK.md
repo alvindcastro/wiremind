@@ -85,6 +85,7 @@ REDIS_DB=0
 # --- Go API server ---
 TOOL_SERVER_PORT=8765
 # TOOL_SERVER_HOST=127.0.0.1   # default outside Docker; the image sets 0.0.0.0
+# WORKER_METRICS_ADDR=127.0.0.1:8766   # default outside Docker; the image sets 0.0.0.0:8766
 # CORS_ALLOWED_ORIGINS=http://localhost:3001,http://localhost:5173   # replaces the list in config.yaml
 
 # --- GeoIP paths inside container (default — no change needed) ---
@@ -174,7 +175,7 @@ This starts 15 services. First build takes ~3-5 minutes. Subsequent starts are f
 | Service | Port | Purpose |
 |---|---|---|
 | `forensics` | 8765 | Go API server (standalone, no PCAP needed to start) |
-| `worker` | — | Background PCAP processor |
+| `worker` | — | Background PCAP processor. Its `/metrics` is on 8766, inside the container network only. |
 | `agents` | — | Python LangGraph AI agents |
 | `postgres` | 5432 (`POSTGRES_HOST_PORT`) | Persistent findings storage |
 | `redis` | 6379 | Async job queue |
@@ -568,7 +569,11 @@ curl -s http://localhost:8765/metrics
 #   wiremind_delivery_duration_seconds, wiremind_delivery_hitl_pending, and
 #   wiremind_delivery_hitl_decisions_total
 
-# Prometheus scrape targets
+# The worker's own metrics. After a queued job, the parser and enrichment numbers and
+# wiremind_jobs_lifecycle_total{event="completed"} are here, not on the API's page.
+docker compose exec worker wget -qO- http://127.0.0.1:8766/metrics | grep -E 'wiremind_(parser_packets|jobs_lifecycle)_total'
+
+# Prometheus scrape targets: wiremind-api, wiremind-worker (one per worker), cadvisor
 curl -s http://localhost:9091/api/v1/targets
 
 # Prometheus rules and alerts
@@ -670,10 +675,14 @@ O8 expected Prometheus alert names from
 - `WiremindAIBudgetExhaustionSpike`
 - `WiremindDeliveryFailures`
 
-Auth failure, rate-limit, and provider budget exhaustion alerts are defined
-against reserved metric names. They load in Prometheus now but cannot fire from
-live traffic until Phase 9A auth/rate metrics and Prometheus export for O5
+`WiremindAuthFailureSpike` counts requests refused because of their API key. The
+rate-limit and provider budget alerts use reserved metric names. They load in
+Prometheus but cannot fire until rate limiting and a Prometheus export for the O5
 Python cost records exist.
+
+`WiremindNoActiveWorkers` can fire while a worker is running, because the API updates
+its queue numbers only when `/health` is called. Call it once and check again. The fix
+is listed in [REPO_HOUSEKEEPING.md](REPO_HOUSEKEEPING.md).
 
 O2/O6/O7 dashboards are provisioned into the Grafana `Wiremind` folder with
 these expected panels:
@@ -847,8 +856,8 @@ Known local smoke blockers and boundaries:
 - Provider budget exhaustion has a documented operations path, but executable
   runtime drills require future provider config and Prometheus-exported cost
   metrics from [AI_COSTING.md](AI_COSTING.md#phase-c3---cost-observability).
-- Auth and rate-limit smoke drills are placeholders until Phase 9A implements
-  those features and metrics.
+- The rate-limit smoke drill is a placeholder until Phase 9A implements that
+  feature and its metric.
 - Pyroscope is provisioned as a UI/datasource baseline; continuous profile
   ingestion remains future work.
 

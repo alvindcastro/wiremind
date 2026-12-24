@@ -364,6 +364,8 @@ func runWorker(cmd *cobra.Command, args []string) error {
 	defer sentry.Flush(2 * time.Second)
 	stopProfiling := startProfilingServer(cfg.Profiling)
 	defer stopProfiling()
+	stopMetrics := startWorkerMetrics(cfg.WorkerMetricsAddr)
+	defer stopMetrics()
 
 	if !cfg.Redis.Enabled {
 		return fmt.Errorf("redis must be enabled for worker mode")

@@ -72,6 +72,8 @@ The public `GET /health` route returns the O1 runtime readiness payload: aggrega
 
 The public `GET /metrics` route exposes O2 Prometheus metrics through scoped collectors: API request count/duration; job lifecycle events; parser packet/byte/flow/protocol counters and duration; enrichment record counters and duration; queue depth/in-flight/retry/dead-letter/worker gauges; dependency latency/error metrics; threat-intel cache hit/miss counters; and SSE stream metrics. Metric labels intentionally avoid `job_id`, raw IPs, domains, paths, and other high-cardinality evidence.
 
+Each process counts its own work, so `forensics worker` serves a `/metrics` page too, on `worker_metrics_addr`. That is where the parser, enrichment, threat intel, and finished-job numbers of queued captures are. The page leaves out `wiremind_queue_*` and `wiremind_delivery_*`, because only the API keeps those and a worker would report zero.
+
 O3 middleware wraps API routes with request correlation, access logging, and panic recovery. API responses include `X-Request-ID` and `X-Trace-ID`; `POST /api/v1/jobs` propagates those IDs into Redis queue payloads so worker logs and Sentry events can be joined back to the submitting request. Access logs are JSON `slog` records with route, method, status, latency, stage, and redacted fields.
 
 O4 OpenTelemetry tracing is configurable through the `tracing` config block or
@@ -157,7 +159,7 @@ traces instead of Prometheus labels.
 ### `cmd/forensics`
 Cobra CLI:
 - `parse`: Run synchronous or asynchronous (`--async`) processing. Use `--serve` to also start the API after parsing. With Postgres enabled, each run is stored as a job.
-- `worker`: Background worker listening to Redis for new jobs.
+- `worker`: Background worker listening to Redis for new jobs. Serves its own `/metrics`.
 - `serve`: Start the API server standalone — no PCAP required. Used by Docker Compose.
 - `keys`: Create, list, and revoke API keys. Needs database access; no endpoint creates keys.
 - `unmask`: Show the real values behind masked tokens. Runs only in a terminal. Reads Postgres directly, or asks the API with `--api-url` and a key typed at the prompt. Each lookup is recorded in `token_lookups`.

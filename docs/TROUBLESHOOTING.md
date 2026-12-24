@@ -31,6 +31,8 @@ docker compose up -d forensics
 | `health` shows `redis: not_initialized` | Redis config was not wired into API runtime | Check `REDIS_ENABLED` and `docker compose logs --tail=100 redis`. |
 | `active_worker_count: 0` | Worker is down or heartbeat has not appeared | `docker compose up -d worker`, then inspect worker logs. |
 | `stale_worker_count > 0` | Worker stopped heartbeating | Restart worker and inspect crash or blocked job logs. |
+| Parser and enrichment panels stay at zero after a queued job | Prometheus cannot read the worker, or the worker was built before 2026-12-24 | Rebuild and recreate `worker`, recreate `prometheus`, then look for `wiremind-worker` on http://localhost:9091/targets. |
+| Worker logs `worker metrics are not available` | Port 8766 is taken, for example by a second worker on this machine | The worker still takes jobs. Set `WORKER_METRICS_ADDR` to another port. |
 | Empty `/api/v1/flows` | No successful parse persisted yet | Submit a PCAP job and check job status. |
 | GeoIP fields empty | MaxMind DBs missing | Place `GeoLite2-City.mmdb` and `GeoLite2-ASN.mmdb` under `data/`. |
 | IOC matches always zero | IOC feeds missing | Populate `data/ioc/` using the runbook feed commands. |
