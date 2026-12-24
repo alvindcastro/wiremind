@@ -2,6 +2,22 @@
 
 ## Unreleased
 
+### 2026-12-24 - Postgres Port Setting And Podman
+
+What:
+- `POSTGRES_HOST_PORT` sets the port Postgres uses on your machine. The default is still 5432.
+- The runbook explains how to use Podman instead of Docker.
+
+Where:
+- `docker-compose.yaml`, `docs/RUNBOOK.md`, `docs/TROUBLESHOOTING.md`
+
+Why:
+- Wiremind could not start next to another project that uses port 5432.
+
+How:
+- The address is still fixed to `127.0.0.1`, so the setting cannot open the database to other machines.
+- Compose reads the files through Podman. Running the stack on Podman is not tested yet.
+
 ### 2026-12-24 - One Branch Per Task
 
 What:

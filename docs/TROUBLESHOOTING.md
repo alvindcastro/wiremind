@@ -34,6 +34,8 @@ docker compose up -d forensics
 | Empty `/api/v1/flows` | No successful parse persisted yet | Submit a PCAP job and check job status. |
 | GeoIP fields empty | MaxMind DBs missing | Place `GeoLite2-City.mmdb` and `GeoLite2-ASN.mmdb` under `data/`. |
 | IOC matches always zero | IOC feeds missing | Populate `data/ioc/` using the runbook feed commands. |
+| Compose says `no configuration file provided: not found` | It was run outside the project folder | `cd` into the folder with `docker-compose.yaml` first. |
+| Postgres does not start because port 5432 is in use | Another project uses that port | Set `POSTGRES_HOST_PORT=5433` in `.env`. See [RUNBOOK.md](RUNBOOK.md#port-5432-is-already-in-use). |
 | Another machine gets "connection refused" | Ports are open to the local machine only, on purpose | Use an SSH tunnel. See "Who can reach the services" in [RUNBOOK.md](RUNBOOK.md). |
 | API returns `403` "origin not allowed" | The UI runs on an address that is not in the allowed list, such as Vite on 5174 because 5173 was busy | Free the port, or add the address to `CORS_ALLOWED_ORIGINS`. |
 | API returns `403` "host not allowed" | The API was opened through a public-looking name | Use `localhost`, or add that address to `CORS_ALLOWED_ORIGINS`. |

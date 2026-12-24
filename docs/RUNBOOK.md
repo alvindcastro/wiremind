@@ -15,7 +15,7 @@ Related docs:
 
 | Tool | Version | Notes |
 |---|---|---|
-| Docker Desktop | 4.x+ | With Compose v2 (`docker compose`) |
+| Docker Desktop | 4.x+ | With Compose v2 (`docker compose`). Podman can replace it, see [Use Podman](#use-podman-instead-of-docker). |
 | Go | 1.26+ | Only needed for local (non-Docker) builds; matches `go.mod` |
 | Python | 3.12+ | Only needed for local (non-Docker) agent runs |
 | `libpcap` | any | Linux: `apt install libpcap-dev` · Mac: `brew install libpcap` · Windows: Npcap |
@@ -174,7 +174,7 @@ This starts 15 services. First build takes ~3-5 minutes. Subsequent starts are f
 | `forensics` | 8765 | Go API server (standalone, no PCAP needed to start) |
 | `worker` | — | Background PCAP processor |
 | `agents` | — | Python LangGraph AI agents |
-| `postgres` | 5432 | Persistent findings storage |
+| `postgres` | 5432 (`POSTGRES_HOST_PORT`) | Persistent findings storage |
 | `redis` | 6379 | Async job queue |
 | `wiremind-ui` | 3001 | React dashboard served by nginx |
 | `prometheus` | 9091 | Metrics scraper |
@@ -236,6 +236,37 @@ CORS_ALLOWED_ORIGINS=http://localhost:3001,http://localhost:5174
 ```
 
 `*` turns the check off and lets any website read your evidence.
+
+### Port 5432 is already in use
+
+Another project's Postgres may hold port 5432. Give Wiremind's a different port on your
+machine by adding a line to `.env`:
+
+```bash
+POSTGRES_HOST_PORT=5433
+```
+
+This changes only how you reach it from your machine, for example with `psql`. The
+containers still use 5432 between themselves. The address stays `127.0.0.1`.
+
+### Use Podman instead of Docker
+
+Run the commands in this guide with `podman` in place of `docker`, from the project
+folder. In a WSL shell that uses Podman for Windows, type `podman.exe`.
+
+```bash
+podman compose up -d --build postgres redis forensics worker wiremind-ui
+```
+
+`podman compose` needs a Compose program installed, such as Docker Compose.
+
+- Start with the five services above. Other projects in the same Podman machine share its
+  ports and memory. The full stack also needs 3000, 3100, 5678, and 8080.
+- Expect `cadvisor` not to start. It reads `/var/lib/docker`, which Podman does not have.
+  You lose only the CPU and memory metrics per container.
+
+Checked on 2026-12-24 with Podman 5.8.3 and Docker Compose 5.2.0 on Windows: Compose reads
+both files and applies the port setting. Running the stack this way is not tested yet.
 
 ## 4a. Managing individual services
 
