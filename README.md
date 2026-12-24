@@ -90,7 +90,11 @@ PCAP / live capture / pipe
 | **Phase 6** | 🚧 | n8n delivery (Slack · email · Jira) |
 | **Phase 7** | 🚧 | ChromaDB vector memory: the container starts, but the agents do not use it yet |
 | **Phase 8** | 🚧 | Productionization, observability, auth |
-| **Phase 11** | 🚧 | [Frontend dashboard](docs/UI_PLAN_WS.md) — separate `wiremind-ui` repo; U1/U2 done, job management next |
+| **Phase 9** | 🚧 | [Security, performance, and delivery](docs/PHASE9.md): API keys, permissions, and request logging done; rate limits, retries, and delivery open |
+| **Phase 10** | ⬜ | More input sources, such as S3, Zeek, and Kafka |
+| **Phase 11** | 🚧 | [Frontend dashboard](docs/UI_PLAN_WS.md) in the separate `wiremind-ui` repo: evidence pages and API keys done, job management next |
+| **Phase 12** | ⬜ | Calls to an AI model, cost limits, and learning from analysts |
+| **MCP** | 🚧 | [MCP server](docs/MCP_ROADMAP.md): works for one person. M6, safe access for a second one, has steps 1 to 3 of 5 done |
 
 For drawings of how it fits together, see [docs/DIAGRAMS.md](docs/DIAGRAMS.md).
 For the full documentation index, start with [docs/README.md](docs/README.md).

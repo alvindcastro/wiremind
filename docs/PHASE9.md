@@ -125,11 +125,12 @@ Goal: browser UI for submitting jobs, viewing findings, and managing IOCs.
 | UI Phase | Goal | Status |
 |---|---|---|
 | U1 | Scaffold + CORS config + routing | ✅ Done |
-| U2 | Core data tables (Flows, Threats, DNS, TLS, HTTP, ICMP) | ✅ Done |
+| U2 | Core data tables (Flows, Threats, DNS, TLS, HTTP, ICMP) | ✅ Done, but DNS, TLS, and HTTP have [columns that stay empty](REPO_HOUSEKEEPING.md) |
 | U3 | Job management + SSE live progress | ⬜ Next |
 | U4 | Dashboard (stats cards, charts, recent jobs) | ⬜ Not started |
 | U5 | Network graph (Cytoscape.js IP relationship explorer) | ⬜ Not started |
 | U6 | Config & control (IOC CRUD, pipeline editor, capture start/stop) | ⬜ Not started |
+| U7 | Docker image and Compose service | ✅ Done |
 
 ### Key decisions
 
@@ -174,9 +175,9 @@ AI observability details are tracked in [OBSERVABILITY_ROADMAP.md](OBSERVABILITY
 
 | Phase | Area | Status |
 |-------|------|--------|
-| 9A | Security & Access Control | 🟡 In Progress (CORS done; JWT/auth pending) |
+| 9A | Security & Access Control | 🟡 In Progress (CORS, API keys, permissions, and audit logging done; keys not required by default yet; rate limits and Vault pending) |
 | 9B | Performance & Reliability | ⬜ Not started |
 | 9C | n8n Delivery | 🟡 In Progress (O7 backend delivery observability contract done; workflow assets and real connectors pending) |
 | 10  | Extended Input Sources | ⬜ Not started |
-| 11  | Frontend Dashboard | 🟡 In Progress (U1/U2 done; see [UI_PLAN_WS.md](UI_PLAN_WS.md)) |
+| 11  | Frontend Dashboard | 🟡 In Progress (U1, U2, U7, and API keys done; see [UI_PLAN_WS.md](UI_PLAN_WS.md)) |
 | 12  | Advanced AI & Learning | ⬜ Not started |
