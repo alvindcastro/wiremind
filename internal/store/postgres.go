@@ -1,6 +1,7 @@
 package store
 
 import (
+	"context"
 	"fmt"
 	"strings"
 	"time"
@@ -394,12 +395,12 @@ func (s *PostgresStore) GetICMPEvents(limit int, jobID string) ([]models.Enriche
 }
 
 // Ping checks if the database is reachable.
-func (s *PostgresStore) Ping() error {
+func (s *PostgresStore) Ping(ctx context.Context) error {
 	sqlDB, err := s.db.DB()
 	if err != nil {
 		return err
 	}
-	return sqlDB.Ping()
+	return sqlDB.PingContext(ctx)
 }
 
 // Close closes the database connection.

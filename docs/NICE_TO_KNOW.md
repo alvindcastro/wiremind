@@ -61,6 +61,8 @@ and docs together.
   routes.
 - Each process counts its own work. What a worker parses is on the worker's `/metrics`, so
   dashboards add the processes up with `sum`.
+- The API refreshes its queue and dependency numbers every 15 seconds, so they can be that
+  old on `/metrics`. `/health` always looks again.
 - Metrics must avoid high-cardinality labels such as `job_id`, raw IPs,
   domains, paths, prompts, and packet evidence.
 - Sentry tests use fake transports; tracing tests use in-memory exporters.

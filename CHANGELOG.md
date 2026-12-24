@@ -2,6 +2,21 @@
 
 ## Unreleased
 
+### 2026-12-24 - Current Queue Numbers
+
+What:
+- The API checks the queue, workers, Postgres, and Redis every 15 seconds and updates `/metrics`. Before, those numbers changed only when someone called `/health`, and nothing in Compose does.
+- The number of deliveries waiting for approval is right after the API restarts. It used to go back to 0.
+- If Redis is down when the API starts, `/health` says so. It used to fail with a `500`.
+- `/health` answers within about 5 seconds when Postgres is frozen. It used to wait for as long as Postgres did.
+
+Why:
+- `WiremindNoActiveWorkers` could fire while workers were running, and the dependency alerts missed a database or Redis outage that nobody looked at.
+
+How:
+- The check runs beside the requests, not while answering `/metrics`. A slow database can't make the API look down to Prometheus.
+- Postgres and Redis each get their own 5 seconds, so a frozen Postgres doesn't make the workers look gone.
+
 ### 2026-12-24 - Worker Metrics
 
 What:

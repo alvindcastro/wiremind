@@ -680,9 +680,10 @@ rate-limit and provider budget alerts use reserved metric names. They load in
 Prometheus but cannot fire until rate limiting and a Prometheus export for the O5
 Python cost records exist.
 
-`WiremindNoActiveWorkers` can fire while a worker is running, because the API updates
-its queue numbers only when `/health` is called. Call it once and check again. The fix
-is listed in [REPO_HOUSEKEEPING.md](REPO_HOUSEKEEPING.md).
+The API checks Postgres, Redis, the queue, and the workers every 15 seconds and updates
+their numbers, whether or not anyone calls `/health`. A stopped worker counts as active for
+up to 30 seconds after its last heartbeat, so `WiremindNoActiveWorkers` fires about four
+minutes after the last worker stops.
 
 O2/O6/O7 dashboards are provisioned into the Grafana `Wiremind` folder with
 these expected panels:
