@@ -784,7 +784,8 @@ curl -s http://localhost:8765/health
 curl -s http://localhost:9091/api/v1/alerts | grep WiremindDependencyDegraded
 docker compose start redis
 
-# No active workers drill
+# No active workers drill. /health shows it after about 30 seconds. The alert is pending
+# at first and fires after about four minutes.
 docker compose stop worker
 curl -s http://localhost:8765/health
 curl -s http://localhost:9091/api/v1/alerts | grep WiremindNoActiveWorkers

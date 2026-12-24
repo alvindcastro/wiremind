@@ -35,6 +35,39 @@ because captures are not committed. Run those yourself when a change affects the
 The checks need no secrets. Keep it that way: a pull request from a fork can run code in
 them.
 
+## A Separate Test Stack
+
+To try a change in containers without touching the stack you use every day, start a second
+one under another project name. It gets its own containers, images, network, and empty
+database.
+
+Save this as `noports.yaml` outside the repository. It stops the second stack from asking for
+ports the first one already has:
+
+```yaml
+services:
+  forensics: { ports: !reset [] }
+  postgres: { ports: !reset [] }
+  redis: { ports: !reset [] }
+  prometheus: { ports: !reset [] }
+```
+
+Then run this from the project folder, naming only the services you need:
+
+```bash
+docker compose -p wmtest -f docker-compose.yaml -f <path>/noports.yaml up -d --build forensics worker prometheus
+docker exec wmtest-forensics-1 wget -qO- http://127.0.0.1:8765/metrics
+docker compose -p wmtest -f docker-compose.yaml -f <path>/noports.yaml down -v
+```
+
+- `-p wmtest` belongs in every command. `down -v` deletes the database of the project it is
+  given, and without the name that's your real one.
+- Nothing is published, so reach the services with `docker exec`.
+- With Podman, use `podman` in place of `docker`.
+- Freezing one service with `docker pause` is a good way to see what the others do when it
+  hangs. That is how a mistake in the 15-second dependency check was found: with Postgres
+  frozen, the workers looked gone.
+
 ## Test-First Requirement
 
 For any Go, Python, OpenAPI, Docker, script, or UI integration behavior change:
@@ -65,6 +98,8 @@ Docs-only edits and read-only audits are normal exceptions.
   `-v` output for `--- PASS: TestPostgres...`.
 - API tests use `httptest`. Contract changes should also update
   `docs/openapi.yaml`.
+- Tests with goroutines or timers can pass here and fail on GitHub, whose machines have fewer
+  processors. Run them with `-cpu 1,4 -count 20` first, and with `-race`.
 - Observability tests should use fake transports, in-memory exporters, and
   `prometheus/testutil`; do not rely on live Sentry, Jaeger, or Prometheus for
   unit tests.

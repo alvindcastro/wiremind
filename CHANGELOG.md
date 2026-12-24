@@ -16,6 +16,7 @@ Why:
 How:
 - The check runs beside the requests, not while answering `/metrics`. A slow database can't make the API look down to Prometheus.
 - Postgres and Redis each get their own 5 seconds, so a frozen Postgres doesn't make the workers look gone.
+- `docs/TESTING.md` explains how to run a separate test stack beside your own, which is how that was found.
 
 ### 2026-12-24 - Worker Metrics
 
