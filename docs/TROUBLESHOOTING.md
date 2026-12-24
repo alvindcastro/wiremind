@@ -37,6 +37,10 @@ docker compose up -d forensics
 | Another machine gets "connection refused" | Ports are open to the local machine only, on purpose | Use an SSH tunnel. See "Who can reach the services" in [RUNBOOK.md](RUNBOOK.md). |
 | API returns `403` "origin not allowed" | The UI runs on an address that is not in the allowed list, such as Vite on 5174 because 5173 was busy | Free the port, or add the address to `CORS_ALLOWED_ORIGINS`. |
 | API returns `403` "host not allowed" | The API was opened through a public-looking name | Use `localhost`, or add that address to `CORS_ALLOWED_ORIGINS`. |
+| Claude Code shows `wiremind` as failed | The path in `claude mcp add` is wrong or not built | Run `./forensics mcp --help`, then add it again with a full path. |
+| MCP tools say the API did not answer | The API is not running, or is on another address | Start it, or pass `--api-url`. |
+| An MCP tool or `/masked/` endpoint refuses an address | It accepts tokens only | Use a token from an earlier result. See [MCP_SERVER.md](MCP_SERVER.md). |
+| A token is not found | It comes from another job | Search again in this job. Tokens differ between jobs. |
 | Older results vanish when filtering by `job_id` | Evidence stored before 2026-12-24 has no job | Parse the capture again, or query without `job_id`. |
 | `/findings` returns `"latest": null` | No agent run was saved for that job | Run the agents with `--job-id <job_id>`. |
 | Agents log `findings_not_stored` | They ran without `--job-id` | Expected for a run across all jobs. |

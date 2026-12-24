@@ -17,6 +17,10 @@ housekeeping, and onboarding. This is not the feature backlog; use
 - The Python agents are fixed rules. No AI model is called, and nothing reads
   `ANTHROPIC_API_KEY`.
 - Agent findings are stored only when a run has `--job-id`.
+- `src_ip` and `dst_ip` on a flow are the two addresses in sorted order, compared as
+  text. They don't say who opened the connection, and nothing else in the evidence
+  does either. Check both ports before calling one end the server.
+- `/api/v1/masked/` is the only part of the API that MCP tools may read.
 
 ## API Shape Facts
 

@@ -279,8 +279,8 @@ Docs to update:
 
 ## Phase 8C - MCP Integration
 
-Tracked in [MCP_ROADMAP.md](MCP_ROADMAP.md). M0 to M4 are done; M5 (the MCP
-server) is next.
+Tracked in [MCP_ROADMAP.md](MCP_ROADMAP.md). M0 to M5 are done; M6 (API keys and
+HTTP) is needed before a second person uses the server.
 
 ## Phase 9 - Documentation Consistency
 

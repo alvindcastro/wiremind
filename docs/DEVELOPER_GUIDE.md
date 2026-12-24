@@ -8,7 +8,7 @@ This is the short contributor guide for day-to-day Wiremind work. Use it with
 
 | Path | Owner | Notes |
 |---|---|---|
-| `cmd/forensics` | Go runtime | Cobra CLI for `parse`, `serve`, and `worker`. Worker orchestration currently lives here. |
+| `cmd/forensics` | Go runtime | Cobra CLI for `parse`, `serve`, `worker`, and `mcp`. Worker orchestration currently lives here. |
 | `config` | Go runtime | YAML config and environment overrides. Keep Docker env names in sync with the runbook. |
 | `internal/input` | Go parser | Packet source adapters: PCAP file, PCAPNG, live capture, and pipe. |
 | `internal/parser` | Go parser | Flow tracking plus DNS, TLS, HTTP, ICMP extraction. |
@@ -16,6 +16,7 @@ This is the short contributor guide for day-to-day Wiremind work. Use it with
 | `internal/store` | Go persistence | GORM/Postgres persistence of evidence, jobs, and findings. Tests use SQLite, plus Postgres behind the `integration` tag. |
 | `internal/queue` | Go jobs | Redis job queue and health helpers. Durable ack/retry remains future work. |
 | `internal/api` | Go API | REST handlers, middleware, health, metrics, OpenAPI serving, and pprof gates. |
+| `internal/mcpserver` | Go MCP | Tools for MCP clients. Reads only the masked endpoints. See [MCP_SERVER.md](MCP_SERVER.md). |
 | `internal/masking` | Go privacy | Turns evidence into records that may be sent to a cloud model. See [MASKING.md](MASKING.md). |
 | `internal/observability` | Go observability | Metrics, logging, Sentry, and OpenTelemetry helpers. |
 | `python/src/wiremind` | Python AI | API client, LangGraph agents, RAG helpers, tools, correlation, and reports. |

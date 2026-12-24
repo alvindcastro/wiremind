@@ -50,6 +50,12 @@ func (m *Masker) Resolve(token string) (string, bool) {
 	return value, ok
 }
 
+// Forget drops the tokens issued so far, so masking a large job does not keep every
+// value in memory. New tokens for the same values stay the same.
+func (m *Masker) Forget() {
+	clear(m.issued)
+}
+
 // IP masks an address. The label says what kind of address it was.
 func (m *Masker) IP(ip net.IP) string {
 	if len(ip) == 0 {

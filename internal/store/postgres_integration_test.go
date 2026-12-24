@@ -3,14 +3,18 @@
 package store
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
 	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
 	"gorm.io/gorm/logger"
+
+	"wiremind/internal/models"
 )
 
 // openPostgres returns a connection to a private schema that is dropped when
@@ -112,5 +116,33 @@ func TestPostgresMigratesGloballyUniqueFlowIDs(t *testing.T) {
 	}
 	if len(flows) != 3 || jobs[""] != 1 || jobs[jobA] != 1 || jobs[jobB] != 1 {
 		t.Fatalf("expected the legacy flow plus one per job, got %v", jobs)
+	}
+}
+
+func TestPostgresScanReadsOneJobInOrder(t *testing.T) {
+	st := setupPostgresStore(t)
+	jobID := uuid.NewString()
+	const total = scanBatch + 5
+	var res models.EnrichedResult
+	for i := range total {
+		id := fmt.Sprintf("%s-%04d", jobID, i)
+		res.Flows = append(res.Flows, models.EnrichedFlow{FlowID: id, Flow: models.Flow{FlowID: id, Protocol: "TCP"}})
+	}
+	res.DNS = []models.EnrichedDNSEvent{{Event: models.DNSEvent{FlowID: res.Flows[2].FlowID}, DomainThreats: []models.ThreatContext{{IsMalicious: true}}}}
+	if err := st.SaveEnrichedResult(jobID, res); err != nil {
+		t.Fatal(err)
+	}
+	n := 0
+	if err := st.ScanFlows(context.Background(), jobID, 0, func(f models.EnrichedFlow) bool {
+		if f.FlowID != res.Flows[n].FlowID || f.Flow.Protocol != "TCP" {
+			t.Fatalf("flow %d: got %s with protocol %q", n, f.FlowID, f.Flow.Protocol)
+		}
+		if flagged := len(f.ThreatReasons) == 1 && f.ThreatReasons[0] == "dns_query"; flagged != (n == 2) {
+			t.Errorf("flow %d: unexpected reasons %v", n, f.ThreatReasons)
+		}
+		n++
+		return true
+	}); err != nil || n != total {
+		t.Fatalf("expected %d flows, got %d err=%v", total, n, err)
 	}
 }

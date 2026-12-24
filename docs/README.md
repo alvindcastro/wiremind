@@ -46,6 +46,7 @@ system.
 | Observability and production baseline | [PHASE8.md](PHASE8.md), [OBSERVABILITY_ROADMAP.md](OBSERVABILITY_ROADMAP.md), [OBSERVABILITY_SLOS.md](OBSERVABILITY_SLOS.md) |
 | Security, reliability, delivery, UI roadmap | [PHASE9.md](PHASE9.md) |
 | AI cost governance | [AI_COSTING.md](AI_COSTING.md) and [AI_ROADMAP.md](AI_ROADMAP.md) |
+| Connect Claude Code to your captures | [MCP_SERVER.md](MCP_SERVER.md) |
 | MCP integration plan and status | [MCP_ROADMAP.md](MCP_ROADMAP.md) |
 | What an AI model may see, and how evidence is masked | [MASKING.md](MASKING.md) |
 | How MCP and network technology fit together | [MCP_NETWORK_GUIDE.md](MCP_NETWORK_GUIDE.md) |

@@ -66,6 +66,8 @@ Stateless (mostly) functions that turn packets into typed events.
 - `flow.go`: Bidirectional 5-tuple tracking plus health counters for retransmissions, RSTs, zero-window events, and duplicate ACKs.
 - `dns.go`, `tls.go`, `http.go`, `icmp.go`: Protocol extractors. Every event carries its capture time. DNS response codes use the short names, such as `NXDOMAIN`.
 
+A flow covers both directions. Its two ends are stored in sorted order, so `src_ip` is not necessarily the side that connected, and `dst_port` is not necessarily the service port.
+
 ### `internal/enrichment`
 Multi-source enrichment pipeline.
 - `geoip.go`: MaxMind GeoLite2 integration.
@@ -79,6 +81,8 @@ Multi-source enrichment pipeline.
 Listens on `127.0.0.1` by default. The Docker image listens on all container interfaces, and Compose publishes the port to the local machine only.
 
 `corsMiddleware` answers `403` to browser requests from any site not in `cors.allowed_origins`, and to requests whose `Host` is a public name, which stops DNS rebinding. Requests without an `Origin`, such as `curl` and the Python agents, are not affected.
+
+`masked.go` serves `/api/v1/masked/`: jobs, overview, flows, events, hosts, and findings with every address and name replaced by a token. Filters accept tokens only, and compare them after masking, so no token is ever turned back into its value. Pages use a cursor over the row ID. `store.Scan*` reads a job in batches of 500, so each request costs time in proportion to the size of the job but not memory.
 
 Go HTTP server (`internal/api/server.go`) providing REST endpoints (`/api/v1/flows`, `/dns`, `/stats`, etc.) to serve enriched results to Python agents.
 
@@ -127,7 +131,10 @@ Text taken from packets can contain NUL or invalid UTF-8, which Postgres rejects
 Agent results are stored as analysis runs, one row per job and run ID. `latest: null` from `GET /api/v1/jobs/{id}/findings` means nobody analyzed the job; an empty findings list means the agents found nothing.
 
 ### `internal/masking`
-Turns evidence into records that may be sent to a cloud model. A `Masker` belongs to one job and replaces packet text with keyed tokens; the types in `views.go` list everything that may leave. The key is shared by all users of a database (`store.MaskingKey`). Nothing calls this package yet: the MCP server will. See [MCP_ROADMAP.md](MCP_ROADMAP.md).
+Turns evidence into records that may be sent to a cloud model. A `Masker` belongs to one job and replaces packet text with keyed tokens; the types in `views.go` list everything that may leave. The key is shared by all users of a database (`store.MaskingKey`). The `/api/v1/masked/` endpoints are its only user. See [MASKING.md](MASKING.md).
+
+### `internal/mcpserver`
+Seven read-only MCP tools, built with the official Go SDK. Each one reads one `/api/v1/masked/` endpoint over HTTP and passes the JSON on as text. It imports neither the store nor the masking package, so it never holds raw evidence or the key. See [MCP_SERVER.md](MCP_SERVER.md).
 
 ### `internal/queue`
 Redis-based job queue (`internal/queue/redis.go`) for asynchronous processing of PCAP files between the CLI and worker.
@@ -167,6 +174,7 @@ Cobra CLI:
 - `parse`: Run synchronous or asynchronous (`--async`) processing. Use `--serve` to also start the API after parsing. With Postgres enabled, each run is stored as a job.
 - `worker`: Background worker listening to Redis for new jobs.
 - `serve`: Start the API server standalone — no PCAP required. Used by Docker Compose.
+- `mcp`: Serve masked evidence to an MCP client over stdin and stdout. Logs go to stderr, unlike the other commands.
 
 O4 initializes tracing in `parse`, `worker`, and `serve`. The worker extracts
 queue trace context and emits child spans for job processing, parser,

@@ -108,8 +108,8 @@ func (ft *flowTracker) results() ([]models.Flow, []models.FlowHealth) {
 }
 
 // canonicalID produces a stable, bidirectional flow key by always placing
-// the lexicographically smaller endpoint first. Returns the canonical
-// src/dst so Flow.SrcIP always refers to the initiating-side endpoint.
+// the lexicographically smaller endpoint first. Flow.SrcIP is therefore the
+// first endpoint in sort order, not the side that opened the connection.
 func canonicalID(srcIP, dstIP net.IP, srcPort, dstPort uint16, proto string) (
 	id string, cSrcIP, cDstIP net.IP, cSrcPort, cDstPort uint16,
 ) {

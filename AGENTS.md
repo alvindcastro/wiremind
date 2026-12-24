@@ -24,7 +24,7 @@ Start with these files before making changes:
 - `docs/CODEX_TASK_PROMPTS.md` for reusable future-agent prompts.
 - `docs/OBSERVABILITY_ROADMAP.md` before changing health, metrics, logs, tracing, Sentry, profiling, dashboards, alerts, or AI telemetry.
 - `docs/AI_COSTING.md` before changing AI provider pricing, token accounting, budgets, fallback, or cost telemetry.
-- `docs/MCP_ROADMAP.md` before MCP work.
+- `docs/MCP_ROADMAP.md` and `docs/MCP_SERVER.md` before MCP work.
 - `docs/MASKING.md` before sending evidence to a model or changing `internal/masking`.
 - `docs/openapi.yaml` before changing API handlers, clients, or UI integration.
 
@@ -73,6 +73,6 @@ When behavior changes, update the closest status or runbook document in the same
 - Python agents, orchestration, reports, or RAG: `docs/PHASE3.md`, `docs/AI_ROADMAP.md`, `docs/ARCHITECTURE.md`.
 - Runtime, Docker, auth, jobs, or queues: `docs/RUNBOOK.md`, `docs/PHASE8.md`, `docs/PHASE9.md`.
 - Observability, including health, metrics, logs, traces, Sentry, dashboards, alerts, profiling, or AI telemetry: `docs/OBSERVABILITY_ROADMAP.md`, `docs/RUNBOOK.md`, `docs/PHASE8.md`.
-- What evidence may reach a model: `docs/MASKING.md`, `docs/MCP_ROADMAP.md`.
+- What evidence may reach a model, or an MCP tool: `docs/MASKING.md`, `docs/MCP_SERVER.md`, `docs/MCP_ROADMAP.md`.
 - AI provider pricing, token budgets, fallback, or cost telemetry: `docs/AI_COSTING.md`, `docs/AI_ROADMAP.md`, `docs/OBSERVABILITY_ROADMAP.md`, `docs/RUNBOOK.md`.
 - UI/backend contract or compose integration: `docs/UI_PLAN_WS.md`, `docs/UI_INTEGRATION_TESTING.md`, `docs/PHASE9.md`.

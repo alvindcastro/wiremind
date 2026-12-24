@@ -107,6 +107,7 @@ For coding-agent context, start with [AGENTS.md](AGENTS.md).
 | Non-obvious project invariants | [docs/NICE_TO_KNOW.md](docs/NICE_TO_KNOW.md) |
 | Code smells and cleanup backlog | [docs/REPO_HOUSEKEEPING.md](docs/REPO_HOUSEKEEPING.md) |
 | Feature backlog | [docs/NICE_TO_HAVE.md](docs/NICE_TO_HAVE.md) |
+| Ask Claude about a capture | [docs/MCP_SERVER.md](docs/MCP_SERVER.md) |
 | MCP plan and status | [docs/MCP_ROADMAP.md](docs/MCP_ROADMAP.md) |
 | What an AI model may see | [docs/MASKING.md](docs/MASKING.md) |
 
@@ -208,6 +209,21 @@ Beaconing    →  Flows flagged is_beacon=true by Go jitter analysis
 ```
 
 The Go enrichment engine does the heavy lifting — entropy calculation, beacon detection, IOC matching — before data ever reaches the Python agents. Agents apply rules and correlate the results. They call no AI model today.
+
+---
+
+## Ask Claude about a capture
+
+`forensics mcp` connects Claude Code to your processed captures. It is read-only, and
+addresses and names are replaced with tokens before they leave your machine:
+
+```bash
+go build ./cmd/forensics
+claude mcp add wiremind -- "$PWD/forensics" mcp
+```
+
+Claude Code also has a shell that can read raw evidence. Read
+[MCP_SERVER.md](docs/MCP_SERVER.md) before using it on a sensitive capture.
 
 ---
 

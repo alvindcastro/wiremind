@@ -49,6 +49,7 @@ This document outlines the expansion of the Wiremind API to support advanced for
 - [x] **Step B3: Malicious Findings API**
   - `GET` and `POST /api/v1/jobs/{id}/findings` — The latest agent findings for a job, and saving a new run. Added 2026-12-24.
   - `GET /api/v1/threats` — Flows tied to a known-bad IP or domain, or flagged as beacons, each with `threat_reasons`.
+  - `GET /api/v1/masked/...` — Jobs, overview, flows, events, hosts, and findings for AI clients, with addresses and names replaced by tokens. Added 2026-12-24. See [MASKING.md](MASKING.md).
   - High entropy alone was dropped on 2026-12-24 because it matched ordinary encrypted traffic. DGA hits are agent findings, not flow threats.
 
 ### ⚙️ Phase C: Configuration & Control (Priority 3)

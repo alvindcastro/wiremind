@@ -67,13 +67,16 @@ func (s *Server) UpdateResults(res models.EnrichedResult) {
 	slog.Info("api server: dataset updated", "flows", len(res.Flows))
 }
 
-func (s *Server) Start() error {
-	mux := s.routes()
+// Handler returns the whole API, including the check on browser requests.
+func (s *Server) Handler() http.Handler {
+	return corsMiddleware(s.cfg.CORS.AllowedOrigins)(s.routes())
+}
 
+func (s *Server) Start() error {
 	addr := s.cfg.ToolServerAddr()
 	slog.Info("api server starting", "addr", addr)
 
-	return http.ListenAndServe(addr, corsMiddleware(s.cfg.CORS.AllowedOrigins)(mux))
+	return http.ListenAndServe(addr, s.Handler())
 }
 
 func (s *Server) routes() http.Handler {
@@ -90,6 +93,13 @@ func (s *Server) routes() http.Handler {
 	mux.HandleFunc("GET /api/v1/jobs/{id}/findings", s.instrument("get_job_findings", s.handleGetJobFindings))
 	mux.HandleFunc("POST /api/v1/jobs/{id}/findings", s.instrument("save_job_findings", s.handleSaveJobFindings))
 	mux.HandleFunc("GET /api/v1/jobs/{id}/stream", s.handleJobStream)
+	mux.HandleFunc("GET /api/v1/masked/jobs", s.instrument("masked_jobs", s.handleMaskedJobs))
+	mux.HandleFunc("GET /api/v1/masked/jobs/{id}/overview", s.instrument("masked_overview", s.handleMaskedOverview))
+	mux.HandleFunc("GET /api/v1/masked/jobs/{id}/flows", s.instrument("masked_flows", s.handleMaskedFlows))
+	mux.HandleFunc("GET /api/v1/masked/jobs/{id}/flows/{flow}", s.instrument("masked_flow", s.handleMaskedFlow))
+	mux.HandleFunc("GET /api/v1/masked/jobs/{id}/events", s.instrument("masked_events", s.handleMaskedEvents))
+	mux.HandleFunc("GET /api/v1/masked/jobs/{id}/hosts/{host}", s.instrument("masked_host", s.handleMaskedHost))
+	mux.HandleFunc("GET /api/v1/masked/jobs/{id}/findings", s.instrument("masked_findings", s.handleMaskedFindings))
 	mux.HandleFunc("GET /api/v1/dns", s.instrument("dns", s.handleDNS))
 	mux.HandleFunc("GET /api/v1/tls", s.instrument("tls", s.handleTLS))
 	mux.HandleFunc("GET /api/v1/http", s.instrument("http", s.handleHTTP))

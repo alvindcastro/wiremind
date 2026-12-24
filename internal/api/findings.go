@@ -16,11 +16,12 @@ import (
 
 const maxFindingsBytes = 64 << 20
 
-// Types, agents, and techniques leave masked output unchanged, so they must be
+// Types, agents, ciphers, and techniques leave masked output unchanged, so they must be
 // identifiers. Free text could carry a hostname.
 var (
 	findingTypePattern    = regexp.MustCompile(`^[A-Z0-9_]{1,64}$`)
 	findingAgentPattern   = regexp.MustCompile(`^[A-Za-z0-9_]{1,64}$`)
+	findingCipherPattern  = regexp.MustCompile(`^[A-Za-z0-9_]{0,64}$`)
 	mitreTechniquePattern = regexp.MustCompile(`^T\d{4}(\.\d{3})?$`)
 	findingSeverities     = map[string]bool{"LOW": true, "MEDIUM": true, "HIGH": true, "CRITICAL": true}
 )
@@ -106,6 +107,8 @@ func validateAnalysisRun(run models.AnalysisRun) error {
 			return fmt.Errorf("findings[%d]: type must be an identifier such as DNS_NXDOMAIN", i)
 		case !findingAgentPattern.MatchString(f.Agent):
 			return fmt.Errorf("findings[%d]: agent must be an identifier such as DNSAgent", i)
+		case !findingCipherPattern.MatchString(f.Cipher):
+			return fmt.Errorf("findings[%d]: cipher must be a name such as TLS_RSA_WITH_RC4_128_SHA", i)
 		case !findingSeverities[f.Severity]:
 			return fmt.Errorf("findings[%d]: severity must be LOW, MEDIUM, HIGH, or CRITICAL", i)
 		case f.Confidence < 0 || f.Confidence > 1:

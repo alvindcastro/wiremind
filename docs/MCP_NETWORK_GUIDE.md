@@ -4,9 +4,8 @@ How the Model Context Protocol (MCP) and network tooling work together, and
 what that means for Wiremind. Read it before designing an MCP tool, exposing an
 MCP endpoint, or connecting Wiremind to someone else's MCP server.
 
-> **Status, 2026-12-24:** Wiremind has no MCP server or client. Every Wiremind
-> tool named here is a proposal. For what the system does today, see
-> [ARCHITECTURE.md](ARCHITECTURE.md).
+> **Status, 2026-12-24:** Wiremind has a read-only MCP server over stdio. To use it, see
+> [MCP_SERVER.md](MCP_SERVER.md). It has no HTTP endpoint and no MCP client yet.
 
 Protocol details refer to MCP revision
 [2026-07-28](https://modelcontextprotocol.io/specification/2026-07-28/changelog).
@@ -61,7 +60,8 @@ apply to it.
 | Watch out for | Anything on `stdout` that isn't MCP breaks the connection | Origin checks, TLS, proxy timeouts |
 
 The `stdout` rule matters here: `parse`, `worker` and `serve` all log to
-`stdout` today. An MCP subcommand must log to `stderr`.
+`stdout`. `forensics mcp` logs to `stderr`, and a test checks that nothing else
+reaches `stdout`.
 
 ### Load balancers and proxies
 
@@ -282,8 +282,8 @@ with exactly the access you give it.
 2. **Summarize first.** Offer an overview, then a search, then one full record.
    Each step should help the model choose the next.
 3. **Page and cap results.** MCP's own cursors cover lists such as `tools/list`,
-   not tool results, so return our own `next_cursor` and total count. Say when a
-   result was cut short, or the model will treat part of the data as all of it.
+   not tool results, so return our own `next_cursor`. Say when a result was cut
+   short, or the model will treat part of the data as all of it.
 4. **Keep rows compact.** Return addresses, ports, protocol, bytes and flags.
    Leave full enrichment to `get_flow`.
 5. **Carry provenance.** Include the job ID, flow ID, capture time, and which
@@ -310,46 +310,45 @@ with exactly the access you give it.
 
 ---
 
-## Worked Example (Proposed Tools)
+## Worked Example
 
-None of these tools exist yet, and the values are invented.
+The tools are real. The values are invented.
 
 **Question:** "Did anything in yesterday's capture look like command and
 control?"
 
-| Step | Proposed call | What comes back |
+| Step | Call | What comes back |
 |---|---|---|
-| 1 | `list_jobs(limit=5)` | Yesterday's completed job, `job-7f3a` |
-| 2 | `capture_overview(job_id="job-7f3a")` | 194 flows, 1 beacon candidate, top hosts and domains |
-| 3 | `search_flows(job_id="job-7f3a", beacon=true)` | One compact row: `10.0.0.5` to `198.51.100.7:443` |
-| 4 | `investigate_host(job_id="job-7f3a", ip="10.0.0.5")` | The DNS lookup before the connection, its SNI, and other peers |
-| 5 | `get_flow(job_id="job-7f3a", flow_id="...")` | Full timing, enrichment and feed results |
+| 1 | `list_jobs(limit=5)` | Yesterday's completed job, `7f3a…` |
+| 2 | `capture_overview(job_id="7f3a…")` | 194 flows, 1 flagged as `beacon`, busiest hosts and ports |
+| 3 | `search_flows(job_id="7f3a…", flagged_only=true)` | One flow, from port 49812 to port 443 |
+| 4 | `investigate_host(job_id="7f3a…", host="ip-private-12928bea6ece")` | Its lookups, server names, and other peers |
+| 5 | `get_flow(job_id="7f3a…", flow_id="flow-5d41402abc4b")` | The flow with its events and findings |
 
-A step 3 result might look like this:
+A step 3 result looks like this, shortened:
 
 ```json
 {
-  "job_id": "job-7f3a",
-  "total": 1,
-  "next_cursor": null,
-  "flows": [
+  "items": [
     {
-      "flow_id": "10.0.0.5:49812-198.51.100.7:443-TCP",
-      "first_seen": "2026-12-23T14:02:11Z",
-      "packets": 212,
-      "bytes": 48120,
-      "observed": { "interval_s": 60.1, "jitter": 0.03 },
-      "assessment": { "is_beacon": true, "rule": "jitter<=0.1" },
-      "untrusted": { "sni": "updates.example.net" }
+      "flow_id": "flow-5d41402abc4b",
+      "ip_a": "ip-private-12928bea6ece", "port_a": 49812,
+      "ip_b": "ip-public-0be772e9b124", "port_b": 443,
+      "protocol": "TCP",
+      "start_time": "2026-12-23T14:02:11Z",
+      "packet_count": 212, "byte_count": 48120,
+      "is_beacon": true, "beacon_interval_s": 60.1, "beacon_jitter": 0.03,
+      "threat_reasons": ["beacon"]
     }
   ]
 }
 ```
 
-**A good answer:** "One flow is consistent with beaconing: `10.0.0.5` contacted
-`198.51.100.7` about every 60 seconds with 3% jitter. That is timing evidence
-only. No threat feed matched, and software update checks can look the same.
-Check which process on `10.0.0.5` opened the connection."
+**A good answer:** "One flow is consistent with beaconing:
+`ip-private-12928bea6ece` exchanged packets with `ip-public-0be772e9b124` on port 443
+about every 60 seconds with 3% jitter. That is timing evidence only. No threat feed
+matched, and software update checks can look the same. Look up the private address and
+check which process opened the connection."
 
 It cites the evidence, states what is missing, and suggests a check rather than a
 block. If the analyst decides to block the address, that goes through the normal
@@ -357,15 +356,12 @@ change process, not through Wiremind.
 
 ---
 
-## Before Building
-
-These have to be true before the example can work:
+## What It Depends On
 
 - [x] Evidence is stored and filtered by job.
 - [x] `/api/v1/threats` includes known-bad IP and domain matches.
 - [x] HTTP events have a capture time.
-- [ ] The API serves masked evidence. The masking itself is built and leaves out
-      all HTTP headers.
+- [x] The API serves masked evidence, without HTTP headers.
 - [x] Agent findings are stored and can be read through the API.
 - [ ] For HTTP only: API authentication, `Origin` validation and TLS.
 

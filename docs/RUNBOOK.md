@@ -352,6 +352,11 @@ python -m wiremind.main --url http://localhost:8765 --job-id <job_id>
 
 The orchestrator dispatches to DNS, TLS, HTTP, Lateral Movement, and Beaconing specialists, then produces a correlated report.
 
+### Ask Claude about a job
+
+`forensics mcp` serves masked, read-only evidence to an MCP client. The client starts it,
+so it is not a Compose service. Setup and limits are in [MCP_SERVER.md](MCP_SERVER.md).
+
 ### AI Budget And Quality Observability
 
 O5 adds local deterministic AI observability scaffolding. The canonical cost
@@ -878,7 +883,7 @@ docker compose logs --tail=100 worker
 ### Show timestamps on every line
 ```bash
 docker compose logs -f --timestamps forensics
-# Output: 2024-07-30T12:34:56.789Z | {"level":"INFO","msg":"api server starting","addr":":8765"}
+# Output: 2024-07-30T12:34:56.789Z | {"level":"INFO","msg":"api server starting","addr":"0.0.0.0:8765"}
 ```
 
 ### Only logs from the last N minutes / since a point in time
@@ -934,7 +939,7 @@ ls ./logs/
 {"level":"INFO","msg":"geoip city db opened","path":"GeoLite2-City.mmdb"}
 {"level":"INFO","msg":"ioc blocklist loaded","source":"feodo-tracker","type":"ip","count":5}
 {"level":"INFO","msg":"ioc blocklist loaded","source":"abuse.ch","type":"domain","count":69849}
-{"level":"INFO","msg":"api server starting","addr":":8765"}
+{"level":"INFO","msg":"api server starting","addr":"0.0.0.0:8765"}
 ```
 
 **forensics startup — postgres connected:**

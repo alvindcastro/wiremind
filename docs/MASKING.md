@@ -3,9 +3,9 @@
 How Wiremind hides capture data before it reaches a cloud AI model, what the
 model can still see, and how to change either safely.
 
-> **Status, 2026-12-24:** the masking code is built and tested, but nothing calls
-> it yet. The MCP server (M5 in [MCP_ROADMAP.md](MCP_ROADMAP.md)) will be the
-> first user. The REST API returns raw evidence.
+> **Status, 2026-12-24:** the `/api/v1/masked/` endpoints mask everything they return,
+> and the [MCP server](MCP_SERVER.md) reads only those. Every other API endpoint returns
+> raw evidence.
 
 ## Why It Exists
 
@@ -15,7 +15,8 @@ here, and the model works on stand-ins.
 
 Masking protects evidence from the **model provider**. It does not protect it from
 people: anyone who can reach the API can read everything, because the API has no
-login yet.
+login yet. It also doesn't stop an AI client that has a shell from reading the raw
+API or a PCAP itself. See [MCP_SERVER.md](MCP_SERVER.md).
 
 ## What The Model Sees
 
@@ -26,6 +27,7 @@ login yet.
 | Name with no public ending, such as `dc1.corp` | `domain-…`, or `name-…` for a single word |
 | URL | `url-…` |
 | Flow ID | `flow-…`, because the real one contains both addresses |
+| Flow source and destination | `ip_a` and `ip_b`, because the stored order says nothing about direction |
 | User agent | A known client such as `curl` or `browser`, otherwise `other`, plus a `ua-…` token |
 | Content type, HTTP method | The value if it is a common one, otherwise `other` |
 | DNS answer | The matching address or name token. Free text such as TXT becomes `data-…`. |
@@ -38,6 +40,8 @@ ciphers, DNS record types and response codes, beacon timing, entropy, and job ID
 **Never sent:** HTTP headers, city and coordinates, network owner, feed names and
 tags, capture file names, job error text, and the written description of a finding.
 
+Lists inside one event stop at 30 entries, and `omitted` says how many were left out.
+
 ### What this costs
 
 - The model can't tell that a name belongs to Microsoft, or that it looks randomly
@@ -48,7 +52,8 @@ tags, capture file names, job error text, and the written description of a findi
 ## How Tokens Work
 
 - A token is a keyed hash (HMAC-SHA256) of the value, shortened to 12 hex digits.
-  Without the key, nobody can test guesses against it.
+  Without the key, nobody can test guesses against it. The masked endpoints refuse real
+  addresses and names for the same reason.
 - One value has one token throughout a job, so the model can follow a host from its
   DNS lookup to its flows.
 - Different jobs give different tokens, so the provider can't follow a host from
@@ -73,7 +78,8 @@ tags, capture file names, job error text, and the written description of a findi
 For a token from an earlier conversation, mask that job's evidence again first:
 the same key and job always give the same tokens.
 
-There is no command or endpoint for this yet. When there is, it must:
+There is no command or endpoint for this yet. Until then, match a flow by its start time,
+ports, and byte count, which are not masked. When there is one, it must:
 
 - run on the server, for people with permission, and be logged
 - never be an MCP tool, because a model could then undo the masking
@@ -103,3 +109,7 @@ On the 2024 exercise capture (194 flows, 169 DNS events), 478 real values were
 compared with the masked output. No address, full hostname, or URL appeared. Four
 harmless strings did: the public ending `online`, `microsoft` and `text/plain` from
 our allowed lists, and `data`, which is one of our own field names.
+
+The same capture was then read through the MCP server: 120 tool calls covering every flow,
+event, finding, and host. None of 866 real values appeared. The matches were ATT&CK
+technique IDs, `online`, `microsoft`, and `text/plain`.

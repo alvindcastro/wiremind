@@ -279,6 +279,208 @@ paths:
         '501':
           description: Persistence disabled
 
+  /masked/jobs:
+    get:
+      summary: List jobs for an AI client
+      description: Jobs, newest first, without file paths or error text. Like every /masked endpoint, it returns only what may be sent to a cloud model.
+      parameters:
+        - $ref: '#/components/parameters/MaskedLimit'
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MaskedJobList'
+        '400':
+          description: Invalid parameter, or a real address or name where a token is required
+        '501':
+          description: Persistence disabled
+
+  /masked/jobs/{id}/overview:
+    get:
+      summary: Summarize one job
+      parameters:
+        - $ref: '#/components/parameters/JobPathID'
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MaskedOverview'
+        '400':
+          description: Invalid parameter, or a real address or name where a token is required
+        '404':
+          description: Job not found
+        '501':
+          description: Persistence disabled
+
+  /masked/jobs/{id}/flows:
+    get:
+      summary: Search the flows of one job
+      parameters:
+        - $ref: '#/components/parameters/JobPathID'
+        - name: host
+          in: query
+          description: Address token of either end
+          required: false
+          schema:
+            type: string
+        - name: port
+          in: query
+          description: Port of either end
+          required: false
+          schema:
+            type: integer
+        - name: protocol
+          in: query
+          description: Transport protocol, such as TCP
+          required: false
+          schema:
+            type: string
+        - name: flagged_only
+          in: query
+          description: Only flows with threat_reasons
+          required: false
+          schema:
+            type: boolean
+        - $ref: '#/components/parameters/MaskedLimit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MaskedFlowPage'
+        '400':
+          description: Invalid parameter, or a real address or name where a token is required
+        '404':
+          description: Job not found
+        '501':
+          description: Persistence disabled
+
+  /masked/jobs/{id}/flows/{flow}:
+    get:
+      summary: Get one flow with its events and findings
+      parameters:
+        - $ref: '#/components/parameters/JobPathID'
+        - name: flow
+          in: path
+          required: true
+          description: Flow token
+          schema:
+            type: string
+            example: flow-5d41402abc4b
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MaskedFlowDetail'
+        '400':
+          description: Invalid parameter, or a real address or name where a token is required
+        '404':
+          description: Job or flow not found
+        '501':
+          description: Persistence disabled
+
+  /masked/jobs/{id}/events:
+    get:
+      summary: Search the protocol events of one job
+      parameters:
+        - $ref: '#/components/parameters/JobPathID'
+        - name: type
+          in: query
+          description: Kind of event
+          required: true
+          schema:
+            type: string
+            enum: [dns, tls, http, icmp]
+        - name: name
+          in: query
+          description: Name or address token in the event. A domain token also matches the hosts under it
+          required: false
+          schema:
+            type: string
+        - name: flow_id
+          in: query
+          description: Flow token
+          required: false
+          schema:
+            type: string
+        - $ref: '#/components/parameters/MaskedLimit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MaskedEventPage'
+        '400':
+          description: Invalid parameter, or a real address or name where a token is required
+        '404':
+          description: Job not found
+        '501':
+          description: Persistence disabled
+
+  /masked/jobs/{id}/hosts/{host}:
+    get:
+      summary: Summarize one address
+      parameters:
+        - $ref: '#/components/parameters/JobPathID'
+        - name: host
+          in: path
+          required: true
+          description: Address token
+          schema:
+            type: string
+            example: ip-private-12928bea6ece
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MaskedHost'
+        '400':
+          description: Invalid parameter, or a real address or name where a token is required
+        '404':
+          description: Job or host not found
+        '501':
+          description: Persistence disabled
+
+  /masked/jobs/{id}/findings:
+    get:
+      summary: List the latest findings of one job
+      parameters:
+        - $ref: '#/components/parameters/JobPathID'
+        - name: type
+          in: query
+          description: Finding type, such as DNS_NXDOMAIN
+          required: false
+          schema:
+            type: string
+        - $ref: '#/components/parameters/MaskedLimit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MaskedFindingPage'
+        '400':
+          description: Invalid parameter, or a real address or name where a token is required
+        '404':
+          description: Job not found
+        '501':
+          description: Persistence disabled
+
+
   /jobs/{id}/delivery:
     get:
       summary: Get job delivery observability
@@ -841,6 +1043,7 @@ components:
           type: string
         cipher:
           type: string
+          pattern: '^[A-Za-z0-9_]{0,64}$'
         mitre_refs:
           type: array
           items:
@@ -854,6 +1057,231 @@ components:
                 type: string
               name:
                 type: string
+
+    MaskedJob:
+      type: object
+      properties:
+        id: { type: string }
+        status: { type: string }
+        packet_count: { type: integer }
+        flow_count: { type: integer }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+
+    MaskedJobList:
+      type: object
+      required: [items]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/MaskedJob' } }
+
+    MaskedThreat:
+      type: object
+      properties:
+        malicious: { type: boolean }
+        score: { type: integer }
+        country: { type: string }
+        severity: { type: string }
+        matched_by: { type: array, items: { type: string } }
+
+    MaskedFlow:
+      type: object
+      description: The two ends are sorted by address. Neither is known to have opened the connection.
+      properties:
+        flow_id: { type: string }
+        ip_a: { type: string }
+        port_a: { type: integer }
+        ip_b: { type: string }
+        port_b: { type: integer }
+        protocol: { type: string }
+        state: { type: string }
+        start_time: { type: string, format: date-time }
+        last_seen: { type: string, format: date-time }
+        packet_count: { type: integer }
+        byte_count: { type: integer }
+        entropy_score: { type: number }
+        is_beacon: { type: boolean }
+        beacon_interval_s: { type: number }
+        beacon_jitter: { type: number }
+        retransmissions: { type: integer }
+        rst_count: { type: integer }
+        blocked: { type: boolean }
+        threat_reasons: { type: array, items: { type: string } }
+        threat_a: { $ref: '#/components/schemas/MaskedThreat' }
+        threat_b: { $ref: '#/components/schemas/MaskedThreat' }
+
+    MaskedFlowPage:
+      type: object
+      required: [items]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/MaskedFlow' } }
+        next_cursor: { type: string, description: Pass as cursor for the next page. Absent on the last page }
+
+    MaskedDNSEvent:
+      type: object
+      properties:
+        flow_id: { type: string }
+        timestamp: { type: string, format: date-time }
+        is_response: { type: boolean }
+        rcode: { type: string }
+        questions: { type: array, items: { type: object, properties: { name: { type: string }, type: { type: string } } } }
+        answers: { type: array, items: { type: object, properties: { name: { type: string }, type: { type: string }, ttl: { type: integer }, data: { type: string } } } }
+        threats: { type: array, items: { $ref: '#/components/schemas/MaskedThreat' } }
+        omitted: { type: integer, description: Questions and answers left out }
+
+    MaskedTLSEvent:
+      type: object
+      properties:
+        flow_id: { type: string }
+        timestamp: { type: string, format: date-time }
+        version: { type: string }
+        sni: { type: string }
+        cipher_suites: { type: array, items: { type: string } }
+        threat: { $ref: '#/components/schemas/MaskedThreat' }
+        omitted: { type: integer, description: Cipher suites left out }
+
+    MaskedHTTPEvent:
+      type: object
+      properties:
+        flow_id: { type: string }
+        timestamp: { type: string, format: date-time }
+        direction: { type: string }
+        method: { type: string }
+        host: { type: string }
+        url: { type: string }
+        user_agent: { type: string }
+        user_agent_id: { type: string }
+        status_code: { type: integer }
+        content_type: { type: string }
+        body_size: { type: integer }
+        threat: { $ref: '#/components/schemas/MaskedThreat' }
+
+    MaskedICMPEvent:
+      type: object
+      description: One packet, so source and destination are real.
+      properties:
+        flow_id: { type: string }
+        timestamp: { type: string, format: date-time }
+        src_ip: { type: string }
+        dst_ip: { type: string }
+        type_name: { type: string }
+        size: { type: integer }
+        src_threat: { $ref: '#/components/schemas/MaskedThreat' }
+        dst_threat: { $ref: '#/components/schemas/MaskedThreat' }
+
+    MaskedEventPage:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            anyOf:
+              - $ref: '#/components/schemas/MaskedDNSEvent'
+              - $ref: '#/components/schemas/MaskedTLSEvent'
+              - $ref: '#/components/schemas/MaskedHTTPEvent'
+              - $ref: '#/components/schemas/MaskedICMPEvent'
+        next_cursor: { type: string, description: Pass as cursor for the next page. Absent on the last page }
+
+    MaskedFinding:
+      type: object
+      properties:
+        type: { type: string }
+        agent: { type: string }
+        severity: { type: string }
+        confidence: { type: number }
+        timestamp: { type: string, format: date-time }
+        flow_id: { type: string }
+        ip_a: { type: string }
+        ip_b: { type: string }
+        query: { type: string }
+        sni: { type: string }
+        host: { type: string }
+        user_agent: { type: string }
+        user_agent_id: { type: string }
+        cipher: { type: string }
+        mitre_techniques: { type: array, items: { type: string } }
+
+    MaskedFindingPage:
+      type: object
+      required: [analyzed, items]
+      properties:
+        analyzed: { type: boolean, description: False when no agent has analyzed the job }
+        analyzed_at: { type: string, format: date-time }
+        items: { type: array, items: { $ref: '#/components/schemas/MaskedFinding' } }
+        next_cursor: { type: string, description: Pass as cursor for the next page. Absent on the last page }
+
+    MaskedTally:
+      type: object
+      properties:
+        name: { type: string }
+        flows: { type: integer }
+        bytes: { type: integer }
+
+    MaskedNameCount:
+      type: object
+      properties:
+        name: { type: string }
+        count: { type: integer }
+        failed: { type: integer, description: Lookups answered with an error }
+
+    MaskedEvidenceCounts:
+      type: object
+      properties:
+        flows: { type: integer }
+        dns: { type: integer }
+        tls: { type: integer }
+        http: { type: integer }
+        icmp: { type: integer }
+
+    MaskedOverview:
+      type: object
+      properties:
+        job: { $ref: '#/components/schemas/MaskedJob' }
+        evidence: { $ref: '#/components/schemas/MaskedEvidenceCounts' }
+        first_seen: { type: string, format: date-time }
+        last_seen: { type: string, format: date-time }
+        protocols: { type: array, items: { $ref: '#/components/schemas/MaskedTally' } }
+        host_count: { type: integer }
+        top_hosts: { type: array, items: { $ref: '#/components/schemas/MaskedTally' } }
+        top_service_ports: { type: array, description: By the lower port of each flow, items: { $ref: '#/components/schemas/MaskedTally' } }
+        flagged_flows: { type: object, additionalProperties: { type: integer }, description: Number of flows per reason }
+        analyzed: { type: boolean }
+        analyzed_at: { type: string, format: date-time }
+        findings: { type: array, items: { type: object, properties: { type: { type: string }, severity: { type: string }, count: { type: integer } } } }
+
+    MaskedHost:
+      type: object
+      properties:
+        host: { type: string }
+        flows: { type: integer }
+        bytes: { type: integer }
+        first_seen: { type: string, format: date-time }
+        last_seen: { type: string, format: date-time }
+        threat: { $ref: '#/components/schemas/MaskedThreat' }
+        flagged_flows: { type: object, additionalProperties: { type: integer }, description: Number of flows per reason }
+        peer_count: { type: integer }
+        top_peers: { type: array, items: { $ref: '#/components/schemas/MaskedTally' } }
+        ports_contacted: { type: array, items: { $ref: '#/components/schemas/MaskedTally' } }
+        ports_served: { type: array, items: { $ref: '#/components/schemas/MaskedTally' } }
+        looked_up_count: { type: integer }
+        looked_up: { type: array, items: { $ref: '#/components/schemas/MaskedNameCount' } }
+        resolved_from: { type: array, description: Names that point to this address, items: { type: string } }
+        server_names: { type: array, items: { $ref: '#/components/schemas/MaskedNameCount' } }
+        finding_count: { type: integer }
+        findings: { type: array, items: { $ref: '#/components/schemas/MaskedFinding' } }
+
+    MaskedFlowDetail:
+      type: object
+      description: Up to 20 of each kind of event. event_counts has the full numbers.
+      properties:
+        flow: { $ref: '#/components/schemas/MaskedFlow' }
+        event_counts: { $ref: '#/components/schemas/MaskedEvidenceCounts' }
+        dns: { type: array, items: { $ref: '#/components/schemas/MaskedDNSEvent' } }
+        tls: { type: array, items: { $ref: '#/components/schemas/MaskedTLSEvent' } }
+        http: { type: array, items: { $ref: '#/components/schemas/MaskedHTTPEvent' } }
+        icmp: { type: array, items: { $ref: '#/components/schemas/MaskedICMPEvent' } }
+        finding_count: { type: integer }
+        findings: { type: array, items: { $ref: '#/components/schemas/MaskedFinding' } }
 
     DeliveryState:
       type: object
@@ -1008,6 +1436,7 @@ components:
 
     Flow:
       type: object
+      description: src and dst are the two ends in sorted order, not the direction of the connection.
       properties:
         flow_id:
           type: string
@@ -1261,6 +1690,23 @@ components:
       schema:
         type: string
         format: uuid
+    MaskedLimit:
+      name: limit
+      in: query
+      description: Records per page. Larger values are lowered to 100. A page also stops at about 32 KB.
+      required: false
+      schema:
+        type: integer
+        default: 25
+        minimum: 1
+        maximum: 100
+    Cursor:
+      name: cursor
+      in: query
+      description: next_cursor from the previous page
+      required: false
+      schema:
+        type: string
     Limit:
       name: limit
       in: query

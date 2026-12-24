@@ -78,6 +78,7 @@ func TestInvalidFindingsAreRejected(t *testing.T) {
 		"free text type":   finding(`,"type":"see mail.example.com"`),
 		"free text agent":  finding(`,"agent":"mail.example.com"`),
 		"free text mitre":  finding(`,"mitre_refs":[{"technique_id":"mail.example.com"}]`),
+		"free text cipher": finding(`,"cipher":"RC4 for mail.example.com"`),
 	} {
 		if w := postFindings(server, "job-a", body); w.Code != http.StatusBadRequest {
 			t.Errorf("%s: expected 400, got %d %s", name, w.Code, w.Body.String())

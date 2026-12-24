@@ -274,7 +274,7 @@ func TestThreatsSayWhatMatchedWithoutNamingTheFeed(t *testing.T) {
 			{Source: "acme-other-list", Severity: models.IOCSeverityCritical},
 		},
 		ThreatIntel: []models.ThreatIntelResult{{Source: "virustotal", Malicious: true}, {Source: "abuseipdb"}},
-	}}).DstThreat
+	}}).ThreatB
 	want := &Threat{Malicious: true, Score: 90, Severity: "critical", MatchedBy: []string{"ioc_feed", "virustotal"}}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("expected %+v, got %+v", want, got)
@@ -287,7 +287,7 @@ func TestFindingsPointAtTheSameTokensAsEvidence(t *testing.T) {
 		FlowID: "a-b-TCP", SrcIP: "10.0.0.5", DestIP: "93.184.216.34", SNI: "mail.example.com", UserAgent: "curl/8.1",
 		Description: "Weak cipher for mail.example.com",
 	})
-	if got.FlowID != m.Flow(models.EnrichedFlow{FlowID: "a-b-TCP"}).FlowID || got.SrcIP != m.IP(net.ParseIP("10.0.0.5")) ||
+	if got.FlowID != m.Flow(models.EnrichedFlow{FlowID: "a-b-TCP"}).FlowID || got.IPA != m.IP(net.ParseIP("10.0.0.5")) ||
 		got.SNI != m.Name("mail.example.com") || got.UserAgent != "curl" {
 		t.Errorf("finding does not match its evidence: %+v", got)
 	}
@@ -312,6 +312,69 @@ func TestOnlyIssuedTokensResolve(t *testing.T) {
 		if got, ok := m.Resolve(unknown); ok {
 			t.Errorf("%q must not resolve, got %q", unknown, got)
 		}
+	}
+}
+
+// A flow stores its two addresses in sorted order, so "source" and "destination"
+// would tell a model who connected to whom when nobody recorded that.
+func TestFlowsDoNotClaimADirection(t *testing.T) {
+	out, _ := json.Marshal(newMasker(t, testKey, "job").Flow(models.EnrichedFlow{
+		Flow:          models.Flow{SrcIP: models.IPAddr(net.ParseIP("10.0.0.1")), DstIP: models.IPAddr(net.ParseIP("10.0.0.5"))},
+		SrcThreat:     &models.ThreatContext{},
+		DstThreat:     &models.ThreatContext{},
+		ThreatReasons: []string{"src_ip", "dst_ip", "beacon"},
+	}))
+	if strings.Contains(string(out), "src") || strings.Contains(string(out), "dst") {
+		t.Errorf("masked flow claims a direction: %s", out)
+	}
+	if !strings.Contains(string(out), `"threat_reasons":["ip_a","ip_b","beacon"]`) {
+		t.Errorf("reasons must point at the renamed fields: %s", out)
+	}
+}
+
+func TestFindingCipherMustBeAnIdentifier(t *testing.T) {
+	m := newMasker(t, testKey, "job")
+	if got := m.Finding(models.Finding{Cipher: "TLS_RSA_WITH_RC4_128_SHA"}).Cipher; got != "TLS_RSA_WITH_RC4_128_SHA" {
+		t.Errorf("a cipher name must stay readable, got %q", got)
+	}
+	for _, text := range []string{"RC4 for mail.example.com", "mail.example.com", strings.Repeat("A", 200)} {
+		if got := m.Finding(models.Finding{Cipher: text}).Cipher; got != "other" {
+			t.Errorf("%q left unmasked as %q", text, got)
+		}
+	}
+}
+
+// One hostile packet can hold thousands of answers or cipher suites.
+func TestLongListsAreCut(t *testing.T) {
+	m := newMasker(t, testKey, "job")
+	dns := models.EnrichedDNSEvent{}
+	for range maxListItems + 5 {
+		dns.Event.Questions = append(dns.Event.Questions, models.DNSQuestion{Name: "a.com"})
+		dns.Event.Answers = append(dns.Event.Answers, models.DNSAnswer{Name: "a.com"})
+		dns.DomainThreats = append(dns.DomainThreats, models.ThreatContext{})
+	}
+	got := m.DNS(dns)
+	if len(got.Questions) != maxListItems || len(got.Answers) != maxListItems || len(got.Threats) != maxListItems || got.Omitted != 10 {
+		t.Errorf("expected %d of each and 10 omitted, got %d %d %d omitted=%d", maxListItems, len(got.Questions), len(got.Answers), len(got.Threats), got.Omitted)
+	}
+	tls := m.TLS(models.EnrichedTLSEvent{Event: models.TLSEvent{CipherSuites: make([]string, maxListItems+5)}})
+	if len(tls.CipherSuites) != maxListItems || tls.Omitted != 5 {
+		t.Errorf("expected %d cipher suites and 5 omitted, got %d omitted=%d", maxListItems, len(tls.CipherSuites), tls.Omitted)
+	}
+	if one := m.DNS(models.EnrichedDNSEvent{}); one.Omitted != 0 {
+		t.Errorf("nothing was omitted, got %d", one.Omitted)
+	}
+}
+
+func TestForgetKeepsTokensStable(t *testing.T) {
+	m := newMasker(t, testKey, "job")
+	before := m.Name("example.com")
+	m.Forget()
+	if _, ok := m.Resolve(before); ok {
+		t.Error("a forgotten token must not resolve")
+	}
+	if m.Name("example.com") != before {
+		t.Error("forgetting must not change tokens")
 	}
 }
 

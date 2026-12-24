@@ -37,6 +37,16 @@ curl http://localhost:8765/api/v1/jobs/<job_id>/findings
 `"latest": null` means nobody has analyzed the job. An empty `findings` list means
 the agents ran and found nothing.
 
+## Ask Claude About a Job
+
+```bash
+go build ./cmd/forensics
+claude mcp add wiremind -- "$PWD/forensics" mcp
+claude --tools ""      # no shell, so it can't read raw evidence
+```
+
+Then ask it to summarize the newest capture. See [MCP_SERVER.md](MCP_SERVER.md).
+
 ## Follow a Job Stream
 
 ```bash

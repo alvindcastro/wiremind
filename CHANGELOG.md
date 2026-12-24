@@ -2,6 +2,33 @@
 
 ## Unreleased
 
+### 2026-12-24 - M5 MCP Server
+
+What:
+- Added `forensics mcp`, a read-only MCP server for Claude Code and other clients, with seven tools: `list_jobs`, `capture_overview`, `search_flows`, `search_events`, `get_flow`, `investigate_host`, and `get_findings`.
+- Added `/api/v1/masked/` endpoints that return evidence with addresses and names replaced by tokens. They page with a cursor and refuse real addresses.
+- Masked flows call their ends `ip_a` and `ip_b`. The parser stores them in sorted order, so "source" and "destination" were misleading.
+- `POST /api/v1/jobs/{id}/findings` rejects free text in `cipher`. It was the one finding field that could have carried a hostname through masking.
+
+Where:
+- `internal/mcpserver/`, `cmd/forensics/mcp.go`, `internal/api/masked.go`, `internal/store/scan.go`, `internal/masking/`, `internal/api/findings.go`
+- `docs/MCP_SERVER.md`, `docs/openapi.yaml`
+
+Why:
+- An analyst can ask questions in plain language without the capture's contents reaching the model provider.
+
+How:
+- The API does the masking. The MCP process never holds the key or raw evidence, and can only call `/api/v1/masked/`.
+- Checked on the 2024 exercise capture: 120 tool calls, 866 real values, none leaked. Claude Code connects to it.
+
+Known limits:
+- An AI client with a shell can still read the raw API or a PCAP. `docs/MCP_SERVER.md` says how to start Claude Code without one.
+- There is no way to look up a token yet.
+- Not tested in Docker, or in a real investigation with a model.
+
+Found on the way:
+- The lateral movement agent misses SMB and RPC flows when the server's address sorts first. Not fixed yet; logged in `docs/REPO_HOUSEKEEPING.md`.
+
 ### 2026-12-24 - DNS Names Judged By Randomness
 
 What:

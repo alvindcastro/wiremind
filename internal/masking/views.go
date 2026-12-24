@@ -1,8 +1,10 @@
 package masking
 
 import (
+	"math"
 	"mime"
 	"net"
+	"regexp"
 	"strings"
 	"time"
 
@@ -11,6 +13,10 @@ import (
 
 // Everything in this file may be sent to a cloud model. Before adding a field,
 // check that its value cannot come from a packet, a file name, or a private feed.
+
+// maxListItems limits the lists in one event. A hostile packet can hold thousands
+// of DNS answers or cipher suites.
+const maxListItems = 30
 
 // Job is a job without its file paths or error text, which can name a client.
 type Job struct {
@@ -32,12 +38,14 @@ type Threat struct {
 	MatchedBy []string `json:"matched_by,omitempty"` // ioc_feed, virustotal, abuseipdb
 }
 
+// Flow calls its two ends A and B. The parser sorts them by address, so neither one
+// is known to have opened the connection.
 type Flow struct {
 	FlowID          string           `json:"flow_id"`
-	SrcIP           string           `json:"src_ip"`
-	SrcPort         uint16           `json:"src_port"`
-	DstIP           string           `json:"dst_ip"`
-	DstPort         uint16           `json:"dst_port"`
+	IPA             string           `json:"ip_a"`
+	PortA           uint16           `json:"port_a"`
+	IPB             string           `json:"ip_b"`
+	PortB           uint16           `json:"port_b"`
 	Protocol        string           `json:"protocol"`
 	State           models.FlowState `json:"state"`
 	StartTime       time.Time        `json:"start_time"`
@@ -52,8 +60,8 @@ type Flow struct {
 	RSTCount        int              `json:"rst_count,omitempty"`
 	Blocked         bool             `json:"blocked,omitempty"`
 	ThreatReasons   []string         `json:"threat_reasons,omitempty"`
-	SrcThreat       *Threat          `json:"src_threat,omitempty"`
-	DstThreat       *Threat          `json:"dst_threat,omitempty"`
+	ThreatA         *Threat          `json:"threat_a,omitempty"`
+	ThreatB         *Threat          `json:"threat_b,omitempty"`
 }
 
 type DNSQuestion struct {
@@ -76,6 +84,7 @@ type DNSEvent struct {
 	Questions  []DNSQuestion `json:"questions,omitempty"`
 	Answers    []DNSAnswer   `json:"answers,omitempty"`
 	Threats    []*Threat     `json:"threats,omitempty"`
+	Omitted    int           `json:"omitted,omitempty"` // questions and answers left out
 }
 
 type TLSEvent struct {
@@ -85,6 +94,7 @@ type TLSEvent struct {
 	SNI          string    `json:"sni"`
 	CipherSuites []string  `json:"cipher_suites,omitempty"`
 	Threat       *Threat   `json:"threat,omitempty"`
+	Omitted      int       `json:"omitted,omitempty"` // cipher suites left out
 }
 
 // HTTPEvent has no headers: they carry credentials and cookies.
@@ -114,7 +124,8 @@ type ICMPEvent struct {
 	DstThreat *Threat   `json:"dst_threat,omitempty"`
 }
 
-// Finding has no description or details: they repeat names as free text.
+// Finding has no description or details: they repeat names as free text. Its two
+// addresses are the ends of a flow, in no particular order, as in Flow.
 type Finding struct {
 	Type        string    `json:"type"`
 	Agent       string    `json:"agent"`
@@ -122,8 +133,8 @@ type Finding struct {
 	Confidence  float64   `json:"confidence"`
 	Timestamp   time.Time `json:"timestamp,omitzero"`
 	FlowID      string    `json:"flow_id,omitempty"`
-	SrcIP       string    `json:"src_ip,omitempty"`
-	DestIP      string    `json:"dest_ip,omitempty"`
+	IPA         string    `json:"ip_a,omitempty"`
+	IPB         string    `json:"ip_b,omitempty"`
 	Query       string    `json:"query,omitempty"`
 	SNI         string    `json:"sni,omitempty"`
 	Host        string    `json:"host,omitempty"`
@@ -143,15 +154,23 @@ func MaskJob(j models.Job) Job {
 func (m *Masker) Flow(f models.EnrichedFlow) Flow {
 	out := Flow{
 		FlowID: m.token("flow", f.FlowID),
-		SrcIP:  m.IP(net.IP(f.Flow.SrcIP)), SrcPort: f.Flow.SrcPort,
-		DstIP: m.IP(net.IP(f.Flow.DstIP)), DstPort: f.Flow.DstPort,
+		IPA:    m.IP(net.IP(f.Flow.SrcIP)), PortA: f.Flow.SrcPort,
+		IPB: m.IP(net.IP(f.Flow.DstIP)), PortB: f.Flow.DstPort,
 		Protocol: f.Flow.Protocol, State: f.Flow.State,
 		StartTime: f.Flow.StartTime.UTC(), LastSeen: f.Flow.LastSeen.UTC(),
 		PacketCount: f.Flow.PacketCount, ByteCount: f.Flow.ByteCount,
-		EntropyScore: f.EntropyScore, IsBeacon: f.IsBeacon,
-		BeaconInterval: f.BeaconInterval, BeaconJitter: f.BeaconJitter,
-		ThreatReasons: f.ThreatReasons,
-		SrcThreat:     maskThreat(f.SrcThreat), DstThreat: maskThreat(f.DstThreat),
+		EntropyScore: round(f.EntropyScore), IsBeacon: f.IsBeacon,
+		BeaconInterval: round(f.BeaconInterval), BeaconJitter: round(f.BeaconJitter),
+		ThreatA: maskThreat(f.SrcThreat), ThreatB: maskThreat(f.DstThreat),
+	}
+	for _, reason := range f.ThreatReasons {
+		switch reason {
+		case "src_ip":
+			reason = "ip_a"
+		case "dst_ip":
+			reason = "ip_b"
+		}
+		out.ThreatReasons = append(out.ThreatReasons, reason)
 	}
 	if f.FlowHealth != nil {
 		out.Retransmissions = f.FlowHealth.Retransmissions
@@ -166,14 +185,18 @@ func (m *Masker) DNS(e models.EnrichedDNSEvent) DNSEvent {
 		FlowID: m.token("flow", e.Event.FlowID), Timestamp: e.Event.Timestamp.UTC(),
 		IsResponse: e.Event.IsResponse, RCode: e.Event.RCode,
 	}
-	for _, q := range e.Event.Questions {
+	questions, omittedQuestions := cut(e.Event.Questions)
+	answers, omittedAnswers := cut(e.Event.Answers)
+	threats, _ := cut(e.DomainThreats)
+	out.Omitted = omittedQuestions + omittedAnswers
+	for _, q := range questions {
 		out.Questions = append(out.Questions, DNSQuestion{Name: m.Name(q.Name), Type: q.Type})
 	}
-	for _, a := range e.Event.Answers {
+	for _, a := range answers {
 		out.Answers = append(out.Answers, DNSAnswer{Name: m.Name(a.Name), Type: a.Type, TTL: a.TTL, Data: m.answerData(a)})
 	}
-	for i := range e.DomainThreats {
-		out.Threats = append(out.Threats, maskThreat(&e.DomainThreats[i]))
+	for i := range threats {
+		out.Threats = append(out.Threats, maskThreat(&threats[i]))
 	}
 	return out
 }
@@ -188,10 +211,11 @@ func (m *Masker) answerData(a models.DNSAnswer) string {
 }
 
 func (m *Masker) TLS(e models.EnrichedTLSEvent) TLSEvent {
+	suites, omitted := cut(e.Event.CipherSuites)
 	return TLSEvent{
 		FlowID: m.token("flow", e.Event.FlowID), Timestamp: e.Event.Timestamp.UTC(),
-		Version: e.Event.Version, SNI: m.Name(e.Event.SNI), CipherSuites: e.Event.CipherSuites,
-		Threat: maskThreat(e.SNIThreat),
+		Version: e.Event.Version, SNI: m.Name(e.Event.SNI), CipherSuites: suites,
+		Threat: maskThreat(e.SNIThreat), Omitted: omitted,
 	}
 }
 
@@ -222,9 +246,12 @@ func (m *Masker) Finding(f models.Finding) Finding {
 	out := Finding{
 		Type: f.Type, Agent: f.Agent, Severity: f.Severity, Confidence: f.Confidence,
 		Timestamp: f.Timestamp.UTC(), FlowID: m.token("flow", f.FlowID),
-		SrcIP: m.Name(f.SrcIP), DestIP: m.Name(f.DestIP),
+		IPA: m.Name(f.SrcIP), IPB: m.Name(f.DestIP),
 		Query: m.Name(f.Query), SNI: m.Name(f.SNI), Host: m.Host(f.Host),
 		UserAgent: userAgentFamily(f.UserAgent), UserAgentID: m.token("ua", f.UserAgent), Cipher: f.Cipher,
+	}
+	if f.Cipher != "" && !cipherName.MatchString(f.Cipher) {
+		out.Cipher = "other"
 	}
 	for _, ref := range f.MITRERefs {
 		out.Techniques = append(out.Techniques, ref.TechniqueID)
@@ -256,6 +283,19 @@ func maskThreat(t *models.ThreatContext) *Threat {
 	}
 	return out
 }
+
+// cipherName matches names such as TLS_RSA_WITH_RC4_128_SHA. The API checks new
+// findings too, but older ones were stored without that check.
+var cipherName = regexp.MustCompile(`^[A-Za-z0-9_]{1,64}$`)
+
+func cut[T any](items []T) (kept []T, omitted int) {
+	if len(items) <= maxListItems {
+		return items, 0
+	}
+	return items[:maxListItems], len(items) - maxListItems
+}
+
+func round(v float64) float64 { return math.Round(v*1000) / 1000 }
 
 var severityRank = map[models.IOCSeverity]int{
 	models.IOCSeverityLow: 1, models.IOCSeverityMedium: 2, models.IOCSeverityHigh: 3, models.IOCSeverityCritical: 4,
