@@ -40,6 +40,10 @@ Perform these checks in your browser:
 - **Page:** Navigate to **Threats** (`/threats`).
 - **Expected:** Only known-bad or beaconing flows. An empty table is normal for a clean capture. See "Backend Changes For The UI" in [UI_PLAN_WS.md](UI_PLAN_WS.md).
 
+### API Key
+- **Setup:** `API_KEYS_REQUIRED=true` in `.env`, then recreate `forensics`.
+- **Expected:** The UI asks for a key. With a `read` key the pages load. With a `masked` key they name the missing permission and show no table.
+
 ### Console Check
 - **Action:** Open Browser DevTools (`F12`) -> **Console**.
 - **Expected:** No CORS errors or failed requests to `/api/*`.

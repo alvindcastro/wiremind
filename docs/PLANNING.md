@@ -661,7 +661,7 @@ class CorrelatedFindings(BaseModel):
 - [x] Redis job queue (handle multiple PCAPs concurrently)
 - [x] OpenAPI/Swagger specification (`docs/openapi.yaml`) ✓
 - [x] SSE progress streaming (real-time status to n8n / UI)
-- [ ] JWT auth on Go API
+- [ ] JWT auth on Go API. API keys cover this for now, see [M6_PLAN.md](M6_PLAN.md)
 - [x] OpenTelemetry tracing (Go + Python) ✓
 - [x] Structured logging (slog in Go, structlog in Python) ✓
 - [x] Sentry integration (Automated error reporting) ✓
@@ -711,14 +711,14 @@ Codex execution checklists and future task prompts live in
 - [ ] Phase 7 (Memory)
 - [ ] [Phase 8 (Production)](PHASE8.md) — 🚧 In Progress (Observability & Production Apps)
 - [ ] [Phase 9 (Security, Performance & Delivery)](PHASE9.md) — 🚧 In Progress
-  - [x] 9A: CORS middleware
-  - [ ] 9A: JWT auth, API keys, rate limiting, RBAC, audit logging, Vault
+  - [x] 9A: CORS middleware, API keys with permissions, audit logging
+  - [ ] 9A: rate limiting, Vault, and JWT logins if people ever need accounts
   - [ ] 9B: Redis cache, retry backoff, worker scaling, resource limits, pruning, continuous profiling ingestion
   - [ ] 9C: n8n delivery, Slack HITL, email, Jira, S3 archival
 - [ ] [Phase 10 (Extended Input Sources)](PHASE9.md#phase-10--extended-input-sources) — SSH, S3, VPC Flows, Zeek, Kafka
 - [ ] [Phase 11 (Frontend Dashboard)](PHASE9.md#phase-11--frontend-dashboard) — React + Vite UI (see [UI_PLAN_WS.md](UI_PLAN_WS.md))
 - [ ] [Phase 12 (Advanced AI)](PHASE9.md#phase-12--advanced-ai--learning) — cost controls ([AI_COSTING.md](AI_COSTING.md)), feedback loop, multi-LLM
-- [x] [MCP server](MCP_ROADMAP.md): M0 to M5 done; [M6](M6_PLAN.md) has steps 1 and 2 done and has to be finished before a second user
+- [x] [MCP server](MCP_ROADMAP.md): M0 to M5 done; [M6](M6_PLAN.md) has steps 1 to 3 done and has to be finished before a second user
 - [ ] [Nice to Have](NICE_TO_HAVE.md) — Feature Backlog
 
 ---

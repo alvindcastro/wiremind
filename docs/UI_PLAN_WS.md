@@ -122,8 +122,8 @@ wiremind-ui/
 
 ## Backend Changes For The UI (2026-12-24)
 
-The UI lives in `wiremind-ui` and has not been updated or tested against these.
-Regenerate its types from `docs/openapi.yaml`.
+The UI lives in `wiremind-ui`. Its types were regenerated on 2026-12-24, but only the API key
+change is built and tested there.
 
 | Change | Effect on the UI |
 |---|---|
@@ -134,7 +134,7 @@ Regenerate its types from `docs/openapi.yaml`.
 | `/stats` counts stored evidence | Dashboard cards show real totals instead of zeros. |
 | `rcode` uses short names, such as `NXDOMAIN` | Older records keep the long names, such as `Non-Existent Domain`. |
 | `GET /jobs/{id}/findings` | New data for the job page. Show "not analyzed" when `latest` is `null`, and "nothing found" when `findings` is empty. |
-| API keys, optional until M6 step 4 | The UI has to send one. See [M6_PLAN.md](M6_PLAN.md#step-3-in-detail). |
+| API keys, optional until M6 step 4 | Done. The UI asks for one. See [M6_PLAN.md](M6_PLAN.md#step-3-in-detail). |
 | `POST /jobs` refuses paths outside the allowed folders | Nothing yet, because the UI has no form for it. |
 
 ---
@@ -272,24 +272,24 @@ browsers send `Origin` with every POST and nginx drops the port from `Host`. Dev
 
 #### Tasks
 
-- [ ] **U7.1** `wiremind-ui`: Create `Dockerfile` (multi-stage)
+- [x] **U7.1** `wiremind-ui`: Create `Dockerfile` (multi-stage)
   - Stage 1 (`builder`): `node:20-alpine`, copy `package*.json`, `npm ci`, `npm run build`
   - Stage 2 (`runtime`): `nginx:1.27-alpine`, copy `dist/` to `/usr/share/nginx/html`
   - Copy `nginx.conf` into image at `/etc/nginx/conf.d/default.conf`
   - Expose port 80
 
-- [ ] **U7.2** `wiremind-ui`: Create `nginx.conf`
+- [x] **U7.2** `wiremind-ui`: Create `nginx.conf`
   - Serve `dist/` as document root
   - `try_files $uri $uri/ /index.html` — enables React Router deep links
   - `location /api/ { proxy_pass http://forensics:8765/; }` — strip prefix via trailing slash
   - Proxy headers: `Host`, `X-Real-IP`, `X-Forwarded-For`
   - Gzip: `js`, `css`, `html`, `svg`
 
-- [ ] **U7.3** `wiremind-ui`: Create `.dockerignore`
+- [x] **U7.3** `wiremind-ui`: Create `.dockerignore`
   - Ignore: `node_modules/`, `dist/`, `.env*`, `.git/`, `*.md`
 
-- [ ] **U7.4** `wiremind-ui`: Verify API client base URL
-  - Confirm `src/api/client.ts` uses `/api` (relative) — not hard-coded `localhost:8765`
+- [x] **U7.4** `wiremind-ui`: Verify API client base URL
+  - Confirm `src/api/client.ts` uses `/api/v1` (relative) — not hard-coded `localhost:8765`
   - Both Vite proxy (dev) and nginx proxy (Docker) route `/api/*` to the backend — no env var needed
 
 - [x] **U7.5** `wiremind`: Add `wiremind-ui` service to `docker-compose.yaml`
@@ -316,7 +316,7 @@ browsers send `Origin` with every POST and nginx drops the port from `Host`. Dev
   - [/] Navigate to Flows page — fix applied to API calling issue
   - [x] Navigate to ICMP page — fix applied to ICMP API calling issue
   - [ ] No CORS errors in browser DevTools console
-  - [ ] Direct URL to `/threats` works (React Router deep link via nginx fallback)
+  - [x] Direct URL to `/threats` works (React Router deep link via nginx fallback)
   - [ ] `docker compose down` — clean shutdown
 
 **Deliverable:** `docker compose up` → full stack at `localhost:3001`. No manual steps.
@@ -368,12 +368,12 @@ Add to `package.json`:
 
 ```
 Phase 1  Scaffold + CORS fix        ✅ done
-Phase 2  Core tables                ✅ done
+Phase 2  Core tables                ✅ done, some DNS, TLS, and HTTP columns stay empty
 Phase 3  Job management + SSE       → closes the submit→watch→query loop
 Phase 4  Dashboard                  → overview, polish
 Phase 5  Network graph              → high-value differentiator
 Phase 6  Config & control           → IOC management, live capture
-Phase 7  Docker integration         → one-command full stack deploy
+Phase 7  Docker integration         ✅ done
 ```
 
 Phases 5 and 6 can be parallelised once Phase 3 is done.

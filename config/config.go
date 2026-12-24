@@ -93,8 +93,8 @@ type Config struct {
 	ToolServerPort int      `yaml:"tool_server_port"`
 	// WorkerMetricsAddr is where a worker serves /metrics. Empty means 127.0.0.1:8766.
 	WorkerMetricsAddr string `yaml:"worker_metrics_addr"`
-	// APIKeysRequired refuses API requests that send no key. Until the UI can send one, it
-	// is off by default.
+	// APIKeysRequired refuses API requests that send no key. It is off by default until M6
+	// step 4, see docs/M6_PLAN.md.
 	APIKeysRequired bool              `yaml:"api_keys_required"`
 	PCAP            PCAPConfig        `yaml:"pcap"`
 	GeoIP           GeoIPConfig       `yaml:"geoip"`

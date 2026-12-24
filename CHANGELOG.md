@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+### 2026-12-24 - The UI Sends A Key (M6, Step 3)
+
+What:
+- The UI, in its own repository, asks for an API key when the API requires one, and sends it with each request.
+- Its pages say why a request failed. Two of them used to show an empty table.
+
+Why:
+- Setting `API_KEYS_REQUIRED=true` locked the UI out.
+
+How:
+- Rebuild `wiremind-ui` before you require keys. Nothing changes while they are optional.
+
 ### 2026-12-24 - Passwords And Job Folders (M6, Step 2)
 
 **Before you update:** Compose now needs `DB_PASSWORD`, `REDIS_PASSWORD`, and

@@ -331,7 +331,8 @@ The agents and `forensics mcp` read their key from `WIREMIND_API_KEY`. The agent
 `read,write`. For containers, put it in `.env`.
 
 To refuse requests without a key, set `API_KEYS_REQUIRED=true` in `.env` and recreate the
-`forensics` container. **The UI cannot send a key yet, so it stops working.** These stay
+`forensics` container. The UI then asks for a key. `read` is enough for its pages, and a new
+tab asks again. A UI image built before 2026-12-24 can't send one, so rebuild it first. These stay
 open: `/metrics`, `/docs`, `/openapi.yaml`, and `/health`, which then shows only `status`.
 
 The log line of each request has `key_name` and `key_id`, never the key.
