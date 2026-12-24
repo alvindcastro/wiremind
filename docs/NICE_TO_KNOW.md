@@ -29,7 +29,8 @@ Python specialists depend on nested response shapes:
 - DNS: `event.questions[].name`, `event.rcode`
 - TLS: `event.sni`, `event.cipher_suites[]`, `sni_threat.is_malicious`
 - HTTP: `event.user_agent`, `event.host`, `host_threat.is_malicious`
-- Lateral movement: `flow.src_ip`, `flow.dst_ip`, `flow.dst_port`
+- Lateral movement: `flow.src_ip`, `flow.src_port`, `flow.dst_ip`, `flow.dst_port`,
+  `src_threat.is_malicious`, `dst_threat.is_malicious`
 - Beaconing: top-level `is_beacon`, `beacon_interval_s`, `beacon_jitter`
 
 Do not flatten these shapes without updating Go tests, Python tests, OpenAPI,
@@ -43,6 +44,8 @@ and docs together.
 - Evidence stored before 2026-12-24 has an empty `job_id`.
 - The `masking_keys` table holds the key behind masked tokens. Replacing it
   changes every token issued before, so keep it with database backups.
+- `token_lookups` records which masked tokens were looked up, by job and time. It holds
+  neither the real value nor who asked, because there are no accounts yet.
 - GORM migration uses an advisory lock to avoid API/worker migration races.
 - FK constraints are disabled during migration because an earlier GORM relation
   direction produced blocking constraints.

@@ -17,7 +17,7 @@ The Python agents become MCP clients only once a model chooses their tools.
 | M2 | Evidence queries return correct results | Done 2026-12-24 |
 | M3 | Agent findings are correct and job-scoped | Done 2026-12-24 |
 | M4 | Findings are stored and readable through the API | Done 2026-12-24 |
-| Masking | Evidence is masked before a cloud model sees it | Done 2026-12-24, except looking up a token |
+| Masking | Evidence is masked before a cloud model sees it | Done 2026-12-24 |
 | M5 | `forensics mcp` over stdio, read-only | Done 2026-12-24 |
 | M6 | API keys, then `/mcp` over HTTP | Not started. Needed before a second person uses the server. |
 | M7 | Write tools and MCP clients | Not started |
@@ -79,9 +79,10 @@ model. How it works and how to extend it: [MASKING.md](MASKING.md).
       token for the same host in a job. No API endpoint reads or writes the key.
 - [x] The API serves masked records, so an analyst's machine and the MCP process
       never hold the key or, for MCP calls, the raw evidence.
-- [ ] People can turn a token back into its real value. This happens on the
-      server, needs its own permission, and is logged. It is never an MCP tool,
-      because a model could then undo the masking.
+- [x] People can turn a token back into its real value with `forensics unmask`. It needs
+      a terminal and database access, and each lookup is recorded. It is never an MCP
+      tool or API endpoint, because a model could then undo the masking.
+- [ ] Unmasking has its own permission per person. This needs the accounts from M6.
 
 What the model still sees: ports, protocols, sizes, times (UTC), countries, public
 top-level domains, known HTTP clients, and threat verdicts. It can't see that a

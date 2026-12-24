@@ -2,6 +2,50 @@
 
 ## Unreleased
 
+### 2026-12-24 - One Branch Per Task
+
+What:
+- New work starts on a short branch from `main` and comes back through a pull request. `feat/otel` was the last long branch.
+
+Where:
+- `docs/DEVELOPER_GUIDE.md`, `AGENTS.md`
+
+Why:
+- `feat/otel` grew to about 150 changed files without ever being pushed, so one disk held the only copy and it was hard to review.
+
+### 2026-12-24 - Token Lookup
+
+What:
+- Added `forensics unmask --job <job_id> <token>...`, which shows the real values behind masked tokens.
+
+Where:
+- `cmd/forensics/unmask.go`, `internal/store/unmask.go`, `internal/models/config.go` (new `token_lookups` table)
+
+Why:
+- An answer such as "ip-private-1292… looks suspicious" was of little use without a way to find the host.
+
+How:
+- It runs only in a terminal, so an AI client doesn't use it by accident. A program can imitate a terminal, so this is a guard rail, not a lock.
+- It reads the database directly. No API endpoint or MCP tool can undo the masking.
+- Each requested token is recorded before anything is shown.
+
+### 2026-12-24 - Lateral Movement In Both Directions
+
+What:
+- The lateral movement agent finds SMB and RPC between internal hosts whichever address sorts first. It used to miss the flow when the server came first, which was all 18 flows in the 2024 exercise capture.
+- A known-bad address is reported at either end of a flow, not only the second.
+- SMB and RPC findings are low severity, and each client, server, and port is reported once with the number of connections. They used to be medium, one per flow.
+- Public `172.*` addresses no longer count as internal. Private IPv6 addresses do.
+
+Where:
+- `python/src/wiremind/agents/specialists.py`
+
+Why:
+- Flows store their two addresses in sorted order, and the agent took the second one for the server.
+
+How:
+- The 2024 exercise capture now gives 17 findings: 14 failed lookups, and one workstation using three SMB/RPC ports on its domain controller.
+
 ### 2026-12-24 - M5 MCP Server
 
 What:

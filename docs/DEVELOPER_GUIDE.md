@@ -40,6 +40,29 @@ For code work, this repository is strict TDD:
 
 Docs-only and read-only analysis are exceptions.
 
+## Branches And Pull Requests
+
+Since 2026-12-24, each task gets its own short branch from an up-to-date `main`:
+
+```bash
+git switch main && git pull
+git switch -c feat/m6-api-keys
+```
+
+- Name it `feat/`, `fix/`, `docs/`, or `chore/`, plus the task. Use the phase when there
+  is one, such as `feat/m6-api-keys`.
+- Keep it to one task. Something unrelated you find on the way goes into
+  [REPO_HOUSEKEEPING.md](REPO_HOUSEKEEPING.md) or its own branch.
+- Push early. A branch that was never pushed exists only on your disk.
+- Before opening a pull request, run every suite in [TESTING.md](TESTING.md). No tests run
+  on GitHub yet. If the change affects Docker, run `docker compose up --build` too.
+- In the pull request, say what was not tested.
+- A person merges it. Squash a branch that holds one change, and use a merge commit when
+  its commits are worth keeping apart. Then delete the branch.
+
+The repository is public. Check that a branch holds no keys, captures, or client names
+before you push it.
+
 ## Local Setup
 
 Use Docker for full-stack behavior and local Go/Python commands for focused

@@ -87,7 +87,7 @@ Keep in mind:
   - DNS: `event.questions[].name`, `event.rcode`
   - TLS: `event.sni`, `event.cipher_suites[]`, `sni_threat.is_malicious`
   - HTTP: `event.user_agent`, `event.host`, `host_threat.is_malicious`
-  - Lateral: `flow.src_ip`, `flow.dst_ip`, `flow.dst_port`, `dst_threat.is_malicious`
+  - Lateral: `flow.src_ip`, `flow.src_port`, `flow.dst_ip`, `flow.dst_port`, `src_threat.is_malicious`, `dst_threat.is_malicious`
   - Beacon: top-level `is_beacon`, `beacon_interval_s`, `beacon_jitter`
 - Keep findings structured with severity, confidence, evidence, and MITRE context.
 - O5 findings should include the normalized envelope fields from `python/src/wiremind/ai_observability.py`: `run_id`, `trace_id`, `finding_id`, raw confidence, optional calibrated confidence, evidence refs, MITRE refs, tool trace summary, and critique status.

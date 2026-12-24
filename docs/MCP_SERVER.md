@@ -68,15 +68,30 @@ Each one reads a single `/api/v1/masked/` endpoint, described in
 - **Tokens** such as `ip-private-12928bea6ece` stand for one value within one job. The
   same host has a different token in another job. [MASKING.md](MASKING.md) lists what
   stays readable.
-- **You can't look up a token yet.** Until that exists, find the flow in
-  `GET /api/v1/flows?job_id=<job_id>` by its start time, ports, and byte count, which
-  are the same in both.
 - **`ip_a` and `ip_b` have no direction.** Flows store their two addresses in sorted
   order. The end with the lower port is probably the server, and the tools treat it
   that way when they list service ports.
 - **"Not analyzed" does not mean clean.** It means the agents have not run on that job
   with `--job-id`.
 - **A claim is only as good as its evidence.** Ask for the flow or finding behind it.
+
+## Look Up A Token
+
+Run this in your own terminal, with the job ID and tokens from Claude's answer:
+
+```bash
+docker compose exec forensics ./wiremind unmask --job <job_id> <token>...
+```
+
+Without Docker, use `./forensics unmask` and set the `DB_*` variables from
+[RUNBOOK.md](RUNBOOK.md) if your database is not the default one.
+
+- Don't run it with `!` inside Claude Code or paste the result into the chat. Either one
+  sends the real value to the model provider.
+- It refuses to run without a terminal, so Claude doesn't use it by accident. This is a
+  guard rail, not a lock: a program can imitate a terminal. The lock is not giving Claude
+  a shell.
+- Every lookup is recorded in the `token_lookups` table, without the real value.
 
 ## Limits
 
@@ -117,5 +132,6 @@ Claude Code ──stdin/stdout──► forensics mcp ──HTTP──► /api/v
 Rules that must keep holding:
 
 - Tools read only from `/api/v1/masked/`. A test sends hostile IDs to check.
-- No tool turns a token back into its real value.
+- No tool or API endpoint turns a token back into its real value. Only `forensics unmask`
+  does.
 - Tools that change something wait for M7.

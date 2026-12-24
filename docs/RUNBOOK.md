@@ -357,6 +357,18 @@ The orchestrator dispatches to DNS, TLS, HTTP, Lateral Movement, and Beaconing s
 `forensics mcp` serves masked, read-only evidence to an MCP client. The client starts it,
 so it is not a Compose service. Setup and limits are in [MCP_SERVER.md](MCP_SERVER.md).
 
+To see what a masked token stands for, use your own terminal:
+
+```bash
+docker compose exec forensics ./wiremind unmask --job <job_id> ip-private-12928bea6ece
+```
+
+Each lookup is recorded:
+
+```bash
+docker compose exec postgres psql -U postgres -d wiremind -c "SELECT created_at, job_id, token FROM token_lookups ORDER BY id DESC LIMIT 20"
+```
+
 ### AI Budget And Quality Observability
 
 O5 adds local deterministic AI observability scaffolding. The canonical cost
@@ -970,7 +982,7 @@ curl http://localhost:8765/health
 **agents — analysis running and producing findings:**
 ```json
 {"api_url": "http://forensics:8765", "event": "starting_ai_analysis", "level": "info"}
-{"findings_count": 14, "event": "analysis_complete", "level": "info"}
+{"findings_count": 17, "event": "analysis_complete", "level": "info"}
 {"severity": "MEDIUM", "agent": "DNSAgent", "description": "Query resulted in NXDOMAIN: wpad...", "event": "finding_detected", "level": "info"}
 {"severity": "CRITICAL", "agent": "TLSAgent", "description": "SNI matched threat intel: ...", "event": "finding_detected", "level": "info"}
 ```

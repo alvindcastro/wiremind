@@ -131,7 +131,7 @@ Text taken from packets can contain NUL or invalid UTF-8, which Postgres rejects
 Agent results are stored as analysis runs, one row per job and run ID. `latest: null` from `GET /api/v1/jobs/{id}/findings` means nobody analyzed the job; an empty findings list means the agents found nothing.
 
 ### `internal/masking`
-Turns evidence into records that may be sent to a cloud model. A `Masker` belongs to one job and replaces packet text with keyed tokens; the types in `views.go` list everything that may leave. The key is shared by all users of a database (`store.MaskingKey`). The `/api/v1/masked/` endpoints are its only user. See [MASKING.md](MASKING.md).
+Turns evidence into records that may be sent to a cloud model. A `Masker` belongs to one job and replaces packet text with keyed tokens; the types in `views.go` list everything that may leave. The key is shared by all users of a database (`store.MaskingKey`). The `/api/v1/masked/` endpoints use it, and `store.LookUpTokens` reverses it for the `unmask` command. See [MASKING.md](MASKING.md).
 
 ### `internal/mcpserver`
 Seven read-only MCP tools, built with the official Go SDK. Each one reads one `/api/v1/masked/` endpoint over HTTP and passes the JSON on as text. It imports neither the store nor the masking package, so it never holds raw evidence or the key. See [MCP_SERVER.md](MCP_SERVER.md).
@@ -174,6 +174,7 @@ Cobra CLI:
 - `parse`: Run synchronous or asynchronous (`--async`) processing. Use `--serve` to also start the API after parsing. With Postgres enabled, each run is stored as a job.
 - `worker`: Background worker listening to Redis for new jobs.
 - `serve`: Start the API server standalone — no PCAP required. Used by Docker Compose.
+- `unmask`: Show the real values behind masked tokens. Runs only in a terminal, reads Postgres directly, and records each lookup in `token_lookups`.
 - `mcp`: Serve masked evidence to an MCP client over stdin and stdout. Logs go to stderr, unlike the other commands.
 
 O4 initializes tracing in `parse`, `worker`, and `serve`. The worker extracts
@@ -226,14 +227,14 @@ helpers, not external RAGAS or Vertex AI Evaluation integrations.
     | `DNSAgent` | `/api/v1/dns` | `event.questions[].name`, `event.rcode` |
     | `TLSAgent` | `/api/v1/tls` | `event.sni`, `event.cipher_suites[]`, `sni_threat.is_malicious` |
     | `HTTPAgent` | `/api/v1/http` | `event.user_agent`, `event.host`, `host_threat.is_malicious` |
-    | `LateralMovementAgent` | `/api/v1/flows` | `flow.src_ip`, `flow.dst_ip`, `flow.dst_port`, `dst_threat.is_malicious` |
+    | `LateralMovementAgent` | `/api/v1/flows` | `flow.src_ip`, `flow.src_port`, `flow.dst_ip`, `flow.dst_port`, `src_threat.is_malicious`, `dst_threat.is_malicious` |
     | `BeaconingAgent` | `/api/v1/flows` | `is_beacon`, `beacon_interval_s`, `beacon_jitter` (all top-level) |
 
     Detection logic per agent:
     - `DNSAgent`: NXDOMAIN responses, and names that look random (`agents/dns_names.py`). A random registered domain is `DNS_DGA_SUSPICION` (T1568.002); a random subdomain of 30 or more characters is `DNS_TUNNEL_SUSPICION` (T1071.004). Each name is reported once per run. Names under 12 characters and names made of real words are not detected.
     - `TLSAgent`: Weak/deprecated cipher suites (RC4), IOC-matched SNI hostnames.
     - `HTTPAgent`: CLI user-agents (`curl`, `python-requests`), IOC-matched request hosts.
-    - `LateralMovementAgent`: Internal RFC1918→RFC1918 flows on SMB/RPC ports (445/135/139), IOC-matched destination IPs.
+    - `LateralMovementAgent`: SMB/RPC (445/135/139) between two internal addresses, in either stored order. Each client, server, and port is one `LATERAL_MOVEMENT_SMB` finding at low severity, because Windows clients do this all day. A known-bad address at either end is `FLOW_MALICIOUS_DESTINATION` at high severity.
     - `BeaconingAgent`: Flows flagged `is_beacon=true` by the Go engine; confidence derived from `beacon_jitter` (lower jitter = more regular = higher confidence).
 
 ### AI Cost Accounting

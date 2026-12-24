@@ -78,11 +78,17 @@ Lists inside one event stop at 30 entries, and `omitted` says how many were left
 For a token from an earlier conversation, mask that job's evidence again first:
 the same key and job always give the same tokens.
 
-There is no command or endpoint for this yet. Until then, match a flow by its start time,
-ports, and byte count, which are not masked. When there is one, it must:
+`forensics unmask` does this from a terminal. See [MCP_SERVER.md](MCP_SERVER.md). It must
+stay like this:
 
-- run on the server, for people with permission, and be logged
-- never be an MCP tool, because a model could then undo the masking
+- It reads the database directly. No API endpoint or MCP tool offers it, because a model
+  could then undo the masking.
+- It records the job, token, and time in `token_lookups` before it shows anything. If
+  that fails, it shows nothing.
+- It quotes text with control characters, because captured text can hold sequences that
+  rewrite a terminal.
+
+Anyone who can reach the database can run it. A permission per person comes with M6.
 
 ## Changing What Gets Out
 

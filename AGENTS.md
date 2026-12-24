@@ -40,6 +40,7 @@ Wiremind is a Go + Python network forensics system.
 ## Working Rules
 
 - Use Go 1.26 or newer. `go.mod` declares `go 1.26.0`.
+- Work on one task per branch, started from `main`. Push or open a pull request only when asked, and leave merging to a person. See `docs/DEVELOPER_GUIDE.md`.
 - For code tasks, write or update a failing test before changing production code. Docs-only and read-only brainstorming are the normal exceptions.
 - Run targeted Go tests for touched packages, and prefer `go test ./...` before handing off backend changes.
 - From `python/`, run `python -m pytest tests/ -v` for Python agent changes.

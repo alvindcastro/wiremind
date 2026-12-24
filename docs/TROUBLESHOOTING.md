@@ -40,6 +40,8 @@ docker compose up -d forensics
 | Claude Code shows `wiremind` as failed | The path in `claude mcp add` is wrong or not built | Run `./forensics mcp --help`, then add it again with a full path. |
 | MCP tools say the API did not answer | The API is not running, or is on another address | Start it, or pass `--api-url`. |
 | An MCP tool or `/masked/` endpoint refuses an address | It accepts tokens only | Use a token from an earlier result. See [MCP_SERVER.md](MCP_SERVER.md). |
+| `unmask` says to run it in a terminal | It was run through a pipe, a script, or an AI client | Run it yourself in a normal terminal. |
+| `unmask` says "not in this job" | Wrong `--job`, or the token was changed when copied | Use the job ID from the same answer as the token. |
 | A token is not found | It comes from another job | Search again in this job. Tokens differ between jobs. |
 | Older results vanish when filtering by `job_id` | Evidence stored before 2026-12-24 has no job | Parse the capture again, or query without `job_id`. |
 | `/findings` returns `"latest": null` | No agent run was saved for that job | Run the agents with `--job-id <job_id>`. |

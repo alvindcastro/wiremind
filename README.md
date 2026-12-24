@@ -57,7 +57,7 @@ PCAP / live capture / pipe
 | TLS handshakes | 65 |
 | HTTP events | 4 |
 | ICMP events | 3 |
-| AI findings generated | **14** |
+| AI findings generated | **17** |
 | Analysis time (agents) | ~124 ms |
 
 ---
@@ -120,8 +120,8 @@ For coding-agent context, start with [AGENTS.md](AGENTS.md).
 git clone https://github.com/alvindcastro/wiremind
 cd wiremind
 
-# Copy and fill in your keys
-cp .env.example .env          # no key is required to start
+# Settings and optional keys
+touch .env                    # no key is required to start; see docs/RUNBOOK.md
 
 # Download a PCAP (e.g. from malware-traffic-analysis.net)
 mkdir -p data
@@ -201,8 +201,8 @@ TLS agent    →  Weak cipher suites (RC4)
 HTTP agent   →  CLI user-agents (curl, python-requests)
                 Request hosts matched against threat intel
 
-Lateral      →  Internal RFC1918 → RFC1918 flows on SMB/RPC ports
-Movement        Destination IPs matched against IOC blocklists
+Lateral      →  Internal hosts using SMB/RPC, once per pair (low severity)
+Movement        Known-bad IPs at either end of a flow
 
 Beaconing    →  Flows flagged is_beacon=true by Go jitter analysis
                 Confidence inversely proportional to jitter coefficient
@@ -220,6 +220,12 @@ addresses and names are replaced with tokens before they leave your machine:
 ```bash
 go build ./cmd/forensics
 claude mcp add wiremind -- "$PWD/forensics" mcp
+```
+
+When Claude mentions a token, look it up yourself in a separate terminal:
+
+```bash
+./forensics unmask --job <job_id> ip-private-12928bea6ece
 ```
 
 Claude Code also has a shell that can read raw evidence. Read

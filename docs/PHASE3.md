@@ -23,6 +23,7 @@ This phase focuses on the integration of Large Language Models (LLMs) and LangGr
   - Focus: JA3/JA4 fingerprinting, SNI mismatches, and unusual User-Agents.
   - Tools: Cipher suite analysis, certificate validation.
 - [x] **Step 6: Lateral Movement Agent**
+  - Since 2026-12-24 it checks both ends of a flow. It used to miss every flow whose server address sorted first.
   - Focus: Internal scanning, RPC/SMB anomalies, and credential spraying.
   - Tools: Internal flow mapping, hop-count analysis.
 - [x] **Step 7: Beaconing & C2 Agent**
