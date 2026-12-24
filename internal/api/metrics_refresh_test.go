@@ -83,20 +83,25 @@ func TestQueueMetricsStayCurrentWithoutHealthCalls(t *testing.T) {
 }
 
 func TestStartKeepsMetricsCurrent(t *testing.T) {
-	taken, err := net.Listen("tcp", "127.0.0.1:0")
+	free, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer taken.Close()
 	q := &countingQueue{}
 	q.workers.Store(3)
 	server := newQueueServer(t, q)
-	server.cfg.ToolServerPort = taken.Addr().(*net.TCPAddr).Port
+	server.cfg.ToolServerPort = free.Addr().(*net.TCPAddr).Port
+	free.Close()
 
-	if err := server.Start(); err == nil {
-		t.Fatal("expected Start to fail on a port that is taken")
-	}
+	// Start has no way to stop, so it runs until the tests end. It shares nothing with them.
+	failed := make(chan error, 1)
+	go func() { failed <- server.Start() }()
 	waitForMetric(t, server, "wiremind_queue_active_workers 3")
+	select {
+	case err := <-failed:
+		t.Fatalf("Start returned: %v", err)
+	default:
+	}
 }
 
 // The count is kept in the database, so it must survive a restart of the API.
