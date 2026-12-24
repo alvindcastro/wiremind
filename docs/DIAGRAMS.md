@@ -154,12 +154,14 @@ sequenceDiagram
   participant worker as Worker
 
   caller->>api: POST /api/v1/jobs
+  api->>api: Check the folders
   api->>db: Save the job as pending
   api->>redis: LPUSH wiremind:jobs
   api-->>caller: job_id, status pending
 
   redis-->>worker: BRPOP hands over the job
   worker->>db: Processing
+  worker->>worker: Check the folders again
   worker->>worker: Parse and enrich
   worker->>db: Save the evidence
   worker->>db: Completed or failed

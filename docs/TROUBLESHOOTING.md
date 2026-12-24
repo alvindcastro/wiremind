@@ -27,7 +27,10 @@ docker compose up -d forensics
 |---|---|---|
 | `forensics` exits immediately | Config missing or invalid | Confirm `config/config.yaml` exists and run `docker compose logs --tail=100 forensics`. |
 | `agents` exits soon after startup | Normal: it runs once and stops. Exit code 1 means it could not read the API. | Check `docker compose logs --tail=100 agents` for `analysis_failed`. No AI key is needed. |
-| `health` shows `postgres: not_initialized` | DB config was not wired into API runtime | Check `DB_ENABLED`, compose dependencies, and `postgres` health. |
+| `health` shows `postgres: not_initialized`, and jobs finish without saving anything | The database refused the password, was not ready, or is off in the config | Look for `failed to connect to postgres` in the `forensics` log. For `password authentication failed`, follow [Passwords](RUNBOOK.md#passwords), then restart `forensics` and `worker`. Otherwise check `DB_ENABLED` and `postgres`. |
+| Compose says `required variable DB_PASSWORD is missing a value` (or Redis, or Grafana) | `.env` has no value for it | Add it. See [Passwords](RUNBOOK.md#passwords). |
+| `redis-cli` or a program says `NOAUTH Authentication required` | Redis needs `REDIS_PASSWORD` since 2026-12-24 | Inside the container `redis-cli` logs in by itself. Elsewhere, set the password from `.env`. |
+| Submitting a job returns `400` "outside the folders", or the job fails with that message | The path is not in `data` or `output` as the container sees it | Use `/root/data/...`, or [allow the folder](RUNBOOK.md#folders-for-queued-jobs). |
 | `health` shows `redis: not_initialized`, and submitting a job returns `501` | Redis is off in the config, or did not answer while the API was starting | Check `REDIS_ENABLED` and `docker compose logs --tail=100 redis`, then restart `forensics`. |
 | `active_worker_count: 0` | Worker is down or heartbeat has not appeared | `docker compose up -d worker`, then inspect worker logs. |
 | `stale_worker_count > 0` | Worker stopped heartbeating | Restart worker and inspect crash or blocked job logs. |

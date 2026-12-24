@@ -32,7 +32,7 @@ func TestSubmitJobCreatesSpanAndInjectsQueueTraceContext(t *testing.T) {
 
 	mockQueue := &MockQueue{}
 	server := NewServer(&config.Config{}, nil, nil, mockQueue)
-	req := httptest.NewRequest("POST", "/api/v1/jobs", strings.NewReader(`{"input_path":"capture.pcap"}`))
+	req := httptest.NewRequest("POST", "/api/v1/jobs", strings.NewReader(`{"input_path":"data/capture.pcap"}`))
 	req.Header.Set("X-Request-ID", "req-1")
 	req.Header.Set("X-Trace-ID", "trace-1")
 	w := httptest.NewRecorder()

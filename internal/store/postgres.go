@@ -21,11 +21,16 @@ type PostgresStore struct {
 }
 
 // NewPostgresStore creates a new PostgreSQL store and runs migrations.
-func NewPostgresStore(cfg config.PostgresConfig) (*PostgresStore, error) {
-	dsn := fmt.Sprintf("host=%s user=%s password=%s dbname=%s port=%d sslmode=%s TimeZone=UTC",
-		cfg.Host, cfg.User, cfg.Password, cfg.DBName, cfg.Port, cfg.SSLMode)
+// postgresDSN quotes the password. An empty one would otherwise take the next setting as its
+// value, and one with a space would be cut short.
+func postgresDSN(cfg config.PostgresConfig) string {
+	password := strings.NewReplacer(`\`, `\\`, `'`, `\'`).Replace(cfg.Password)
+	return fmt.Sprintf("host=%s user=%s password='%s' dbname=%s port=%d sslmode=%s TimeZone=UTC",
+		cfg.Host, cfg.User, password, cfg.DBName, cfg.Port, cfg.SSLMode)
+}
 
-	db, err := gorm.Open(postgres.Open(dsn), &gorm.Config{
+func NewPostgresStore(cfg config.PostgresConfig) (*PostgresStore, error) {
+	db, err := gorm.Open(postgres.Open(postgresDSN(cfg)), &gorm.Config{
 		Logger:                                   logger.Default.LogMode(logger.Silent),
 		DisableForeignKeyConstraintWhenMigrating: true,
 	})

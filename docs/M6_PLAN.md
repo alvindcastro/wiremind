@@ -1,14 +1,12 @@
 # M6 Plan - API Keys
 
-Status on 2026-12-24: approved. Step 1 is done. **Paused before step 2**, which has not been
-started. Its notes are under [Step 2 In Detail](#step-2-in-detail).
-
-While it is paused:
+Status on 2026-12-24: steps 1 and 2 are done. Step 3, the UI, is next. Until step 4 is done:
 
 - Keys work but are optional, so a program that sends none can still read raw evidence.
-- Postgres and Grafana still use the password in this repository, and Redis has none.
 - So keep every port on one machine, and don't let a second person connect yet.
 - Leave `API_KEYS_REQUIRED` off, because the UI cannot send a key until step 3.
+- A database created before step 2 keeps its old public password until you
+  [change it](RUNBOOK.md#passwords).
 
 **Goal:** a second person can use Wiremind safely, and an AI client can be given access
 that never shows it a real address or name.
@@ -18,7 +16,7 @@ stay in [PHASE9.md](PHASE9.md).
 
 ## What Was Open Before Step 1
 
-Checked on 2026-12-24. Step 1 adds the keys for the first gap. The other two are step 2.
+Checked on 2026-12-24. Step 1 added the keys for the first gap, and step 2 closed the other two.
 
 | Gap | Why it matters |
 |---|---|
@@ -75,7 +73,7 @@ One branch and pull request each. Tests come first.
 1. **`feat/m6-api-keys`** (done) - keys, permissions, the `keys` command, and logging. The Python
    agents and `forensics mcp` read their key from `WIREMIND_API_KEY`. Token lookups work
    through the API and record the key's name.
-2. **`fix/side-doors`** - Postgres, Redis, and Grafana passwords come from `.env`, with no
+2. **`fix/side-doors`** (done) - Postgres, Redis, and Grafana passwords come from `.env`, with no
    default. Jobs may only read from and write to allowed folders (moved here from M7).
    Existing databases need their password changed by hand, so the runbook gets steps.
 3. **UI, in the `wiremind-ui` repository** - ask for the key, keep it until the tab closes,
@@ -89,38 +87,31 @@ A second person can start after step 4. Step 5 is a convenience: until then they
 
 ## Step 2 In Detail
 
-Nothing here is built or tested yet.
+**Passwords.** Compose reads `DB_PASSWORD`, `REDIS_PASSWORD`, and `GRAFANA_PASSWORD` from
+`.env` and stops when one is missing. `config/config.yaml` has no password either. The
+[runbook](RUNBOOK.md#passwords) has the steps for a database that already exists.
 
-**Passwords**
+**Folders for jobs.** A queued job may read from `data` and write to `output`, plus any
+folder in `job_input_dirs` and `job_output_dirs`. The rules are in `internal/queue/folders.go`:
 
-- The same password is in `docker-compose.yaml` four times: for the `forensics` and `worker`
-  services, for Postgres, and for Grafana. `config/config.yaml` has another default for
-  running without containers. The runbook repeats the Grafana one.
-- Replace them with `DB_PASSWORD`, `REDIS_PASSWORD`, and a new Grafana variable from
-  `.env`. Compose should stop with a clear message when one is missing: `${NAME:?message}`.
-- The program already reads `DB_PASSWORD` and `REDIS_PASSWORD`. Compose does not pass the
-  Redis one on, and the `redis` service needs `--requirepass`.
-- An existing database keeps its old password, because the Postgres image reads
-  `POSTGRES_PASSWORD` only when it creates the database. The runbook needs the steps to
-  change it: `ALTER USER`, then `.env`, then recreate the containers. The same goes for
-  Grafana.
-- The checks on GitHub run `docker compose config`, so they need placeholder values.
+- `..` and links are followed before the comparison. A link to something missing is refused,
+  because it could be created later.
+- The API answers `400`, and the worker checks again before it opens anything.
+- The message is the same whether or not the file exists, so it says nothing about other
+  folders.
+- `forensics parse` stays unrestricted. With `--async`, the paths are checked before the job
+  is queued. The worker can't tell who queued a job, so it treats them all alike.
 
-**Folders for jobs**
+**Tested** in a separate Podman stack that was created with the old password:
 
-- `POST /api/v1/jobs` accepts any `input_path` and `output_path`. The worker reads the first
-  and writes to the second without a check.
-- Allow input from `data` and output to `output` by default, with a setting for more.
-- Resolve `..` and symbolic links before comparing. Check in the API, to answer `400`, and
-  again in the worker, because anyone who can reach Redis can add a job.
-- `forensics parse` is run by a person on their own files, so it stays unrestricted. With
-  `--async` it uses the same queue, so decide what the worker does with those jobs.
-
-**Tests to write first**
-
-- No default password is left in the Compose files.
-- Paths outside the folders are refused: absolute, with `..`, and through a link.
-- The 2024 exercise capture still runs from start to finish.
+| Check | Result |
+|---|---|
+| After the runbook steps | Postgres and Grafana refuse the old password, and Redis refuses a client without one |
+| Data stored before the change | Still there |
+| Runbook step 2 skipped | The API starts without a database, and `/health` says `degraded` |
+| Paths outside the folders, sent to the API | `400` |
+| The same put straight into Redis, one through a link | Job failed, nothing written |
+| 2024 exercise capture | 11,562 packets and 194 flows, as before |
 
 ## Done When
 
@@ -130,7 +121,8 @@ Nothing here is built or tested yet.
       2024 exercise capture.
 - [x] A revoked or expired key stops working on the next request.
 - [x] No key appears in the logs. Traces and Sentry record no headers.
-- [ ] The default passwords no longer open Postgres, Redis, or Grafana.
+- [x] The default passwords no longer open Postgres, Redis, or Grafana. An older database
+      needs the runbook steps first.
 - [ ] The agents, MCP server, UI, and Prometheus work with keys required.
 
 ## Decisions

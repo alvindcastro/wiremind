@@ -168,7 +168,9 @@ paths:
     post:
       x-permission: write
       summary: Submit a forensics job
-      description: Enqueues a local PCAP or PCAPNG file path for processing and enrichment.
+      description: >-
+        Enqueues a local PCAP or PCAPNG file path for processing and enrichment. Both paths must
+        be inside the folders that jobs may use, by default `data` and `output`.
       requestBody:
         required: true
         content:
@@ -180,10 +182,12 @@ paths:
               properties:
                 input_path:
                   type: string
-                  description: Path to the input PCAP/PCAPNG file
+                  description: Path to the input PCAP/PCAPNG file, inside an allowed input folder
+                  example: /root/data/sample.pcap
                 output_path:
                   type: string
-                  description: Directory to write JSON results
+                  description: Directory to write JSON results, inside an allowed output folder
+                  example: /root/output
       responses:
         '401':
           $ref: '#/components/responses/KeyRequired'
@@ -203,7 +207,7 @@ paths:
                     type: string
                     enum: [pending]
         '400':
-          description: Invalid request body
+          description: Invalid request body, or a path outside the allowed folders
         '501':
           description: Async queue disabled
         '500':

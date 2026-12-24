@@ -1,4 +1,7 @@
 output_dir: "./output"
+# Folders that queued jobs may use. `forensics parse` without --async is not limited.
+job_input_dirs: ["./data"]
+job_output_dirs: [] # besides output_dir
 log_level: "info"
 tool_server_host: "127.0.0.1" # this machine only; the Docker image overrides this
 tool_server_port: 8765
@@ -29,14 +32,14 @@ postgres:
   host: "localhost"
   port: 5432
   user: "postgres"
-  password: "password"
+  password: "" # set DB_PASSWORD instead
   dbname: "wiremind"
   ssl_mode: "disable"
 redis:
   enabled: false
   host: "localhost"
   port: 6379
-  password: ""
+  password: "" # set REDIS_PASSWORD instead
   db: 0
 sentry:
   enabled: false

@@ -121,8 +121,9 @@ For coding-agent context, start with [AGENTS.md](AGENTS.md).
 git clone https://github.com/alvindcastro/wiremind
 cd wiremind
 
-# Settings and optional keys
-touch .env                    # no key is required to start; see docs/RUNBOOK.md
+# Passwords for Postgres, Redis, and Grafana. Compose does not start without them.
+for name in DB REDIS GRAFANA; do echo "${name}_PASSWORD=$(openssl rand -hex 24)"; done >> .env
+# No other key is required to start; see docs/RUNBOOK.md
 
 # Download a PCAP (e.g. from malware-traffic-analysis.net)
 mkdir -p data
@@ -159,9 +160,10 @@ curl http://localhost:8765/api/v1/stats       # summary statistics
 Add `?job_id=<job_id>` to see one capture. Without it, results cover every stored job.
 
 > **Security:** the API asks for a key only if you
-> [turn that on](docs/RUNBOOK.md#api-keys), and the databases use default passwords. So
+> [turn that on](docs/RUNBOOK.md#api-keys), and some services have no login. So
 > every port is open to this machine only. Don't change that until
-> [M6](docs/M6_PLAN.md) is done. The API also refuses requests from websites other than
+> [M6](docs/M6_PLAN.md) is done. If your containers are older than 2026-12-24, they still use
+> a password that was public. [Change it](docs/RUNBOOK.md#passwords). The API also refuses requests from websites other than
 > the Wiremind UI.
 
 **API docs:**

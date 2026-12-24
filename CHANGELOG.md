@@ -2,6 +2,25 @@
 
 ## Unreleased
 
+### 2026-12-24 - Passwords And Job Folders (M6, Step 2)
+
+**Before you update:** Compose now needs `DB_PASSWORD`, `REDIS_PASSWORD`, and
+`GRAFANA_PASSWORD` in `.env`, and an existing database needs its password changed once. The
+steps are in [docs/RUNBOOK.md](docs/RUNBOOK.md#passwords).
+
+What:
+- No password is left in the Compose file or `config/config.yaml`. Compose stops and names the one that is missing. Redis has a password for the first time.
+- Queued jobs may read only from `data` and write only to `output`, plus folders you add with `JOB_INPUT_DIRS` and `JOB_OUTPUT_DIRS`. The API answers `400` for anything else, and the worker refuses the job.
+- Database passwords can contain spaces, quotes, and backslashes. An empty one no longer breaks the connection settings.
+
+Why:
+- The Postgres and Grafana password was in this public repository, and Redis had none, so API keys alone protected nothing from other programs on the machine.
+- Anyone who could submit a job could make the worker read or write any file in its container.
+
+How:
+- `..` and links are followed before the folders are compared. The worker repeats the check, because a job can be put in Redis without the API.
+- `forensics parse` can still use any path. With `--async`, the job folders apply.
+
 ### 2026-12-24 - Current Queue Numbers
 
 What:

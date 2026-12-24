@@ -36,7 +36,13 @@ cd wiremind
 Create a `.env` file in the project root. Docker Compose reads it automatically.
 
 ```bash
-# .env — copy this block and fill in your keys
+# .env: copy this block and fill in your passwords and keys
+
+# --- Required: passwords ---
+# Compose does not start without these three. See "Passwords" below.
+DB_PASSWORD=
+REDIS_PASSWORD=
+GRAFANA_PASSWORD=
 
 # --- Required: Anthropic (for Python AI agents) ---
 ANTHROPIC_API_KEY=sk-ant-...
@@ -67,19 +73,17 @@ PROFILING_ENABLED=false
 PROFILING_ADMIN_TOKEN=
 PROFILING_LISTEN_ADDR=127.0.0.1:6060
 
-# --- PostgreSQL (defaults match docker-compose.yaml, no change needed) ---
+# --- PostgreSQL (no change needed) ---
 DB_ENABLED=true
 DB_HOST=postgres
 DB_PORT=5432
 DB_USER=postgres
-DB_PASSWORD=wiremind_pass
 DB_NAME=wiremind
 
 # --- Redis ---
 REDIS_ENABLED=true
 REDIS_HOST=redis
 REDIS_PORT=6379
-REDIS_PASSWORD=
 REDIS_DB=0
 
 # --- Go API server ---
@@ -87,6 +91,8 @@ TOOL_SERVER_PORT=8765
 # TOOL_SERVER_HOST=127.0.0.1   # default outside Docker; the image sets 0.0.0.0
 # WORKER_METRICS_ADDR=127.0.0.1:8766   # default outside Docker; the image sets 0.0.0.0:8766
 # CORS_ALLOWED_ORIGINS=http://localhost:3001,http://localhost:5173   # replaces the list in config.yaml
+# JOB_INPUT_DIRS=/root/data          # folders that queued jobs may read; replaces the list in config.yaml
+# JOB_OUTPUT_DIRS=/root/cases        # folders they may write to, besides the output folder
 
 # --- GeoIP paths inside container (default — no change needed) ---
 MAXMIND_DB_PATH=/root/data/GeoLite2-City.mmdb
@@ -97,7 +103,7 @@ WIREMIND_API_URL=http://forensics:8765
 ```
 
 > **Note:** `ANTHROPIC_API_KEY` is reserved for future model calls. The agents use fixed rules today and run without it.
-> All other keys are optional — the pipeline degrades gracefully without them.
+> Apart from the three passwords, everything here is optional.
 
 ---
 
@@ -181,7 +187,7 @@ This starts 15 services. First build takes ~3-5 minutes. Subsequent starts are f
 | `redis` | 6379 | Async job queue |
 | `wiremind-ui` | 3001 | React dashboard served by nginx |
 | `prometheus` | 9091 | Metrics scraper |
-| `grafana` | 3000 | Dashboards (login: `admin` / `wiremind_pass`) |
+| `grafana` | 3000 | Dashboards (login: `admin` and your `GRAFANA_PASSWORD`) |
 | `jaeger` | 16686 | Distributed tracing UI (v2) |
 | `pyroscope` | 4040 | Profiling backend |
 | `cadvisor` | 8080 | Container CPU/memory metrics |
@@ -224,6 +230,70 @@ ssh -L 8765:127.0.0.1:8765 user@wiremind-host
 `forensics serve` outside Docker follows the same rule. `TOOL_SERVER_HOST` or
 `tool_server_host` in `config/config.yaml` changes it, but unless keys
 are required, anyone who can connect can read all evidence.
+
+### Passwords
+
+`DB_PASSWORD`, `REDIS_PASSWORD`, and `GRAFANA_PASSWORD` come from `.env`, and there is no
+default. If one is missing, `docker compose up` stops and names it. `ps`, `logs`, and `down`
+still work.
+
+Use a different value for each, with letters and digits only, because Compose gives `$` and
+quotes a special meaning. This prints one:
+
+```bash
+openssl rand -hex 24
+[guid]::NewGuid().ToString("N")    # PowerShell
+```
+
+**If your containers are older than 2026-12-24,** the database still has the password that
+used to be in this public repository. Postgres and Grafana read these variables only when
+they create their data, so changing `.env` isn't enough:
+
+1. Put the three new values in `.env`, in place of any old ones.
+2. With the old containers still running, give Postgres the same `DB_PASSWORD`. It asks for
+   the password twice, and some terminals show it as you type.
+
+   ```bash
+   docker compose exec postgres psql -U postgres -c "\password postgres"
+   podman exec -it wiremind-postgres-1 psql -U postgres -c "\password postgres"    # Podman
+   ```
+
+3. If you have used Grafana, change its password too:
+
+   ```bash
+   docker compose exec grafana grafana cli admin reset-admin-password <GRAFANA_PASSWORD>
+   ```
+
+4. Rebuild and recreate the containers. Stored evidence is kept.
+
+   ```bash
+   docker compose up -d --build
+   curl http://localhost:8765/health    # postgres and redis must be "up"
+   ```
+
+Don't skip the check in step 4. If the database refuses the password, the API and the worker
+still start and take jobs, but nothing reaches the database. `/health` then shows
+`postgres: not_initialized`. Do step 2 and restart `forensics` and `worker`.
+
+Redis has no stored password, so it uses the new one as soon as it is recreated. Outside
+containers, set `DB_PASSWORD` and `REDIS_PASSWORD` in the shell that runs `forensics`.
+
+### Folders for queued jobs
+
+A job sent to `POST /api/v1/jobs` may read captures from `data` and write to `output`.
+Anything else gets `400`, also when `..` or a link leads out of the folder. The worker checks
+again, because a job can also be put in Redis directly, and marks such a job as failed.
+
+To allow more folders, mount them in both `forensics` and `worker`, then list them in `.env`
+as the containers see them, separated by commas:
+
+```bash
+JOB_INPUT_DIRS=/root/data,/captures    # replaces the default, so keep /root/data in the list
+JOB_OUTPUT_DIRS=/cases                 # besides the output folder
+```
+
+`forensics parse` can use any path, because you run it yourself on your own files. With
+`--async` the worker reads the file, so the same folders apply.
 
 ### API keys
 
@@ -507,7 +577,7 @@ live in [OBSERVABILITY_ROADMAP.md](OBSERVABILITY_ROADMAP.md).
 |---|---|---|
 | **Swagger UI (API docs)** | http://localhost:8765/docs | — |
 | **OpenAPI spec (raw YAML)** | http://localhost:8765/openapi.yaml | — |
-| Grafana | http://localhost:3000 | `admin` / `wiremind_pass` |
+| Grafana | http://localhost:3000 | `admin` and your `GRAFANA_PASSWORD` |
 | Jaeger tracing (v2) | http://localhost:16686 | — |
 | Pyroscope profiling | http://localhost:4040 | — |
 | Prometheus | http://localhost:9091 | — |
@@ -584,11 +654,11 @@ curl -s http://localhost:9091/api/v1/alerts
 docker compose exec prometheus promtool check config /etc/prometheus/prometheus.yml
 docker compose exec prometheus promtool check rules /etc/prometheus/rules/wiremind-alerts.yml
 
-# Grafana datasource and dashboard provisioning
-curl -s -u admin:wiremind_pass http://localhost:3000/api/datasources/name/Prometheus
-curl -s -u admin:wiremind_pass http://localhost:3000/api/datasources/name/Loki
-curl -s -u admin:wiremind_pass http://localhost:3000/api/datasources/name/Pyroscope
-curl -s -u admin:wiremind_pass "http://localhost:3000/api/search?type=dash-db"
+# Grafana datasource and dashboard provisioning. curl asks for the password.
+curl -s -u admin http://localhost:3000/api/datasources/name/Prometheus
+curl -s -u admin http://localhost:3000/api/datasources/name/Loki
+curl -s -u admin http://localhost:3000/api/datasources/name/Pyroscope
+curl -s -u admin "http://localhost:3000/api/search?type=dash-db"
 
 # cAdvisor container resource metrics
 curl -s http://localhost:8080/metrics | grep -E 'container_(cpu_usage_seconds_total|memory_working_set_bytes)' | head
@@ -880,7 +950,7 @@ go build -o wiremind ./cmd/forensics/
 # Start the API server only (no PCAP needed)
 ./wiremind serve --config config/config.yaml
 
-# Parse a PCAP and persist results (DB must be running)
+# Parse a PCAP and persist results (DB must be running, DB_ENABLED=true and DB_PASSWORD set)
 ./wiremind parse \
   --input file \
   --file data/2024-07-30-traffic-analysis-exercise.pcap \

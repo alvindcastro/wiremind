@@ -9,8 +9,8 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-// The API has no login and the databases use default passwords, so nothing may be
-// reachable from other machines.
+// API keys are optional and some services have no login, so nothing may be reachable from
+// other machines.
 func TestComposePublishesPortsOnThisMachineOnly(t *testing.T) {
 	published := 0
 	for _, name := range []string{"docker-compose.yaml", "docker-compose.override.yaml"} {
@@ -55,7 +55,8 @@ func TestComposePassesSettingsToTheContainers(t *testing.T) {
 	}
 	// Empty when not set, so the program keeps its default.
 	for service, names := range map[string][]string{
-		"forensics": {"CORS_ALLOWED_ORIGINS", "API_KEYS_REQUIRED"},
+		"forensics": {"CORS_ALLOWED_ORIGINS", "API_KEYS_REQUIRED", "JOB_INPUT_DIRS", "JOB_OUTPUT_DIRS"},
+		"worker":    {"JOB_INPUT_DIRS", "JOB_OUTPUT_DIRS"},
 		"agents":    {"WIREMIND_API_KEY"},
 	} {
 		for _, name := range names {

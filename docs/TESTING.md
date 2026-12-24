@@ -63,6 +63,7 @@ docker compose -p wmtest -f docker-compose.yaml -f <path>/noports.yaml down -v
 - `-p wmtest` belongs in every command. `down -v` deletes the database of the project it is
   given, and without the name that's your real one.
 - Nothing is published, so reach the services with `docker exec`.
+- It uses the passwords in your `.env`. To test with others, add `--env-file <path>`.
 - With Podman, use `podman` in place of `docker`.
 - Freezing one service with `docker pause` is a good way to see what the others do when it
   hangs. That is how a mistake in the 15-second dependency check was found: with Postgres

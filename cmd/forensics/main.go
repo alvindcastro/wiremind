@@ -208,6 +208,8 @@ func runParse(cmd *cobra.Command, args []string) error {
 	initSentry(cfg.Sentry)
 	defer sentry.Flush(2 * time.Second)
 
+	jobFolders := queue.JobFolders(cfg) // before --output changes the config
+
 	// honour --output flag over config value
 	if flagOutput != "" {
 		cfg.OutputDir = flagOutput
@@ -222,6 +224,10 @@ func runParse(cmd *cobra.Command, args []string) error {
 	if flagAsync {
 		if !cfg.Redis.Enabled {
 			return fmt.Errorf("redis must be enabled in config for --async mode")
+		}
+		// The worker would refuse the job later. Without --async, any path is fine.
+		if _, _, err := jobFolders.Resolve(flagFile, cfg.OutputDir); err != nil {
+			return fmt.Errorf("queue %s: %w", flagFile, err)
 		}
 
 		q, err := queue.NewRedisQueue(cfg.Redis)
@@ -429,6 +435,7 @@ func runWorker(cmd *cobra.Command, args []string) error {
 		}
 	}()
 
+	jobFolders := queue.JobFolders(cfg)
 	slog.Info("worker started, waiting for jobs...", "worker_id", workerID)
 
 	for {
@@ -474,9 +481,20 @@ func runWorker(cmd *cobra.Command, args []string) error {
 				}
 			}
 
+			// The API checked this too, but a job can also be put in Redis directly.
+			inputPath, outDir, err := jobFolders.Resolve(job.InputPath, job.OutputPath)
+			if err != nil {
+				observability.RecordSpanError(jobSpan, err)
+				jobSpan.End()
+				recordWorkerFailure(db, workerID, job, "check_folders", err, 0, 0)
+				heartbeatState.set(queue.WorkerStatusIdle, "")
+				registerHeartbeat()
+				continue
+			}
+
 			// Process job (simplified version of runParse logic)
 			src, err := input.NewPacketSource(input.SourceFile, input.SourceConfig{
-				FilePath: job.InputPath,
+				FilePath: inputPath,
 			})
 			if err != nil {
 				observability.RecordSpanError(jobSpan, err)
@@ -502,11 +520,6 @@ func runWorker(cmd *cobra.Command, args []string) error {
 			enriched := ep.EnrichContext(jobCtx, result)
 
 			// Write output
-			outDir := job.OutputPath
-			if outDir == "" {
-				outDir = cfg.OutputDir
-			}
-
 			jobFailed := false
 			var firstJobErr error
 			if err := output.WriteJSONContext(jobCtx, result, outDir); err != nil {
