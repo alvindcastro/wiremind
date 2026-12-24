@@ -305,8 +305,21 @@ func runParse(cmd *cobra.Command, args []string) error {
 
 	// Persist to Postgres if enabled
 	if db != nil {
-		if err := output.WriteToPostgresContext(context.Background(), enriched, db); err != nil {
-			slog.Warn("failed to persist to postgres", "err", err)
+		inputPath := flagFile
+		if inputPath == "" {
+			inputPath = flagInterface
+		}
+		job := models.Job{
+			ID:          uuid.New().String(),
+			InputPath:   inputPath,
+			OutputPath:  cfg.OutputDir,
+			PacketCount: result.Stats.TotalPackets,
+			FlowCount:   len(result.Flows),
+		}
+		if err := persistParseRun(context.Background(), db, job, enriched); err != nil {
+			slog.Warn("failed to persist to postgres", "job_id", job.ID, "err", err)
+		} else {
+			slog.Info("parse run stored as job", "job_id", job.ID)
 		}
 	}
 
@@ -454,9 +467,8 @@ func runWorker(cmd *cobra.Command, args []string) error {
 
 			// Update job status to processing
 			if db != nil {
-				if j, err := db.GetJob(job.ID); err == nil {
-					j.Status = models.JobProcessing
-					_ = db.SaveJob(j)
+				if err := markJobProcessing(db, job); err != nil {
+					slog.Warn("failed to mark job processing", "job_id", job.ID, "err", err)
 				}
 			}
 
@@ -508,7 +520,7 @@ func runWorker(cmd *cobra.Command, args []string) error {
 				}
 			}
 			if db != nil {
-				if err := output.WriteToPostgresContext(jobCtx, enriched, db); err != nil {
+				if err := output.WriteToPostgresContext(jobCtx, job.ID, enriched, db); err != nil {
 					recordWorkerFailure(db, workerID, job, "postgres_persist", err, result.Stats.TotalPackets, len(result.Flows))
 					jobFailed = true
 					if firstJobErr == nil {

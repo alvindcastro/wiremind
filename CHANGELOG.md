@@ -2,6 +2,99 @@
 
 ## Unreleased
 
+### 2026-12-24 - M4 Stored Findings
+
+What:
+- Added `GET` and `POST /api/v1/jobs/{id}/findings`. The agents save their results there when run with `--job-id`. Without it, results are only logged.
+- Every finding has the `flow_id` and capture time of its evidence. The report timeline used to say "Unknown Time" for every entry.
+- DNS response codes use the documented short names. The parser stored "Non-Existent Domain", so the `DNS_NXDOMAIN` rule never matched. The agents still accept the long name in older evidence.
+- Fixed attack chain nodes that had no source address and could point to the wrong finding.
+
+Where:
+- `internal/api/findings.go`, `internal/store/findings.go`, `internal/models/finding.go`, `internal/parser/dns.go`, `internal/masking/views.go`
+- `python/src/wiremind/agents/`, `python/src/wiremind/client.py`, `python/src/wiremind/main.py`
+- `docs/openapi.yaml`
+
+How:
+- Saving the same run again replaces it, so a retry is safe. Older runs are kept, and `GET` returns the newest.
+- The 2024 exercise capture now gives 54 findings: the 40 from M3 plus 14 failed lookups.
+
+### 2026-12-24 - Evidence Masking
+
+What:
+- Added `internal/masking`, which turns evidence into records that are safe to send to a cloud model. Nothing uses it yet; the MCP server will.
+- Added a masking key shared by every user of a database, in its own `masking_keys` table.
+
+Where:
+- `internal/masking/`, `internal/store/masking_key.go`, `internal/models/config.go`
+
+Why:
+- An MCP client sends tool results to its model provider. Captures hold addresses, hostnames, URLs, and credentials.
+
+How:
+- Values become keyed tokens that stay the same within a job, so a model can still follow a host. Different jobs give different tokens.
+- Checked on the 2024 exercise capture: none of its addresses, full hostnames, or URLs appeared in the masked output.
+
+### 2026-12-24 - M3 Agent Correctness
+
+What:
+- Fixed the agent graph multiplying its findings. Four distinct problems were reported as 240 findings, and the attack chain and summary were inflated too.
+- Added `--job-id` / `WIREMIND_JOB_ID` so the agents can analyze one capture.
+- The Python client requests up to 10,000 records per evidence type and logs `evidence_truncated` at the limit. It previously received the API default of 100 without noticing.
+
+Where:
+- `python/src/wiremind/agents/orchestrator.py`, `python/src/wiremind/agents/specialists.py`
+- `python/src/wiremind/client.py`, `python/src/wiremind/main.py`
+- `python/tests/test_orchestrator.py`, `python/tests/test_client.py`
+
+Why:
+- Every graph node returned the full findings list, and the additive LangGraph reducer appended it again, doubling the total at each of the 7 nodes. The published figure of 2,816 findings came from this. The same capture now gives 40.
+
+### 2026-12-24 - M2 Query Correctness
+
+What:
+- `/dns?query=` works. It filtered on a column that does not exist and always failed.
+- `/threats` returns flows tied to a known-bad IP or domain, or flagged as beacons, each with `threat_reasons`. It accepts `job_id`.
+- High entropy alone no longer makes a flow a threat. In the 2024 exercise capture that rule flagged 109 of 194 flows, all TLS, Kerberos, LDAP, SMB, or RPC.
+- `/stats` counts stored evidence and accepts `job_id`. Under `forensics serve` it always returned zeros.
+- HTTP events carry their capture time instead of `0001-01-01`.
+- NUL or invalid UTF-8 bytes in captured TLS and HTTP text are replaced with U+FFFD. One such byte used to make Postgres reject the whole job's evidence.
+
+Where:
+- `internal/store/threats.go`, `internal/store/postgres.go`, `internal/models/enriched.go`
+- `internal/api/server.go`, `internal/parser/http.go`, `docs/openapi.yaml`
+
+### 2026-12-24 - M1 Job Scoping
+
+What:
+- Added `job_id` to all stored evidence. The `job_id` filters were documented as working but failed on every endpoint.
+- Flows are unique per job and flow ID. A later capture used to lose every flow that shared a 5-tuple with an earlier one.
+- `forensics parse` stores its run as a job, and the worker creates the missing row for `parse --async` jobs.
+- Added Postgres integration tests behind the `integration` build tag.
+- Anchored the `forensics` and `output/` ignore rules. They also matched `cmd/forensics` and `internal/output`, so `cmd/forensics/profiling.go` was never committed and a clean checkout did not compile.
+
+Where:
+- `internal/models/enriched.go`, `internal/models/flow.go`, `internal/store/postgres.go`
+- `cmd/forensics/jobs.go`, `cmd/forensics/main.go`, `internal/output/writer.go`, `.gitignore`
+
+How:
+- The migration runs at startup and was checked against a database created by the previous code. Older evidence keeps an empty `job_id`.
+
+### 2026-12-24 - M0 Toolchain And Dependencies
+
+What:
+- Go 1.24 to 1.26 in `go.mod`, and the Docker build image to Go 1.27.
+- Updated direct Go dependencies: OpenTelemetry 1.48, Sentry 0.50, Prometheus client 1.25, go-redis 9.24, Cobra 1.10, GORM 1.31.2.
+- Python floor raised to 3.12, matching the docs and Docker image. LangGraph 0.0.30 to 1.3, Sentry SDK 2 to 3, structlog 24 to 26, httpx 0.27 to 0.29, pytest 8 to 9.
+- Replaced `langchain` with `langchain-core`, the only part in use, and removed the unused `fastapi` and `uvicorn`.
+- Added `docs/MCP_ROADMAP.md` and `docs/MCP_NETWORK_GUIDE.md`.
+
+Why:
+- Go 1.24 no longer receives upstream fixes, and the MCP Go SDK needs 1.25 or newer. The old Python pins conflicted with the MCP packages and failed `test_orchestrator_run`.
+
+Not verified:
+- The Docker images were not rebuilt, because Docker was not available.
+
 ### 2026-05-08 - O8 Smoke, Operations, And Failure Drills
 
 What:

@@ -4,7 +4,7 @@ Short recipes for common Wiremind tasks. For full runtime setup, use
 [RUNBOOK.md](RUNBOOK.md). For code changes, apply [TDD_RULES.md](TDD_RULES.md)
 before editing implementation files.
 
-## Submit A PCAP Job
+## Submit a PCAP Job
 
 1. Place the PCAP under `data/`.
 2. Start the stack:
@@ -27,7 +27,7 @@ curl -X POST http://localhost:8765/api/v1/jobs \
 curl http://localhost:8765/api/v1/jobs/<job_id>
 ```
 
-## Follow A Job Stream
+## Follow a Job Stream
 
 ```bash
 curl -N http://localhost:8765/api/v1/jobs/<job_id>/stream
@@ -48,7 +48,7 @@ curl http://localhost:8765/api/v1/icmp
 curl http://localhost:8765/api/v1/threats
 ```
 
-Use `?job_id=<job_id>` where implemented to scope results to one job.
+Add `?job_id=<job_id>` to any of these to scope results to one job.
 
 ## Run Python Agents Locally
 
@@ -56,13 +56,20 @@ Start the Go API first, then from `python/`:
 
 ```bash
 poetry install
-python -m wiremind.main --url http://localhost:8765
+python -m wiremind.main --url http://localhost:8765 --job-id <job_id>
+```
+
+Without `--job-id`, the agents mix evidence from every stored job and don't store
+their findings. Read stored findings with:
+
+```bash
+curl http://localhost:8765/api/v1/jobs/<job_id>/findings
 ```
 
 The agents read nested Go API shapes. If findings unexpectedly drop to zero,
 check field paths before changing detection logic.
 
-## Add Or Change An API Endpoint
+## Add or Change an API Endpoint
 
 1. Add failing `internal/api` coverage first.
 2. Update `docs/openapi.yaml` for request/response shape changes.
@@ -77,7 +84,7 @@ go test ./...
 
 6. Update `API_PLAN.md`, `ARCHITECTURE.md`, or `RUNBOOK.md` if behavior changed.
 
-## Add Parser Or Enrichment Behavior
+## Add Parser or Enrichment Behavior
 
 1. Add a focused parser/enrichment test or fixture first.
 2. Prefer small, scrubbed fixtures under `testdata/`.
@@ -92,7 +99,7 @@ go test ./...
 
 5. Sync `ARCHITECTURE.md`, `PHASE1.md`, or `PHASE2.md`.
 
-## Add A Python Specialist Rule
+## Add a Python Specialist Rule
 
 1. Add failing pytest coverage with fake API data.
 2. Preserve severity, confidence, evidence, and MITRE fields.

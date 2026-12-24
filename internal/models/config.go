@@ -9,6 +9,14 @@ type Config struct {
 	Value string `json:"value"`
 }
 
+// MaskingKey is the one key that masks evidence for every user of this database.
+// It is separate from Config because the API can write Config, and a caller must
+// not be able to choose the key.
+type MaskingKey struct {
+	ID  uint   `gorm:"primaryKey" json:"-"`
+	Key []byte `gorm:"not null" json:"-"`
+}
+
 // IOCEntry represents a persistent indicator of compromise.
 type IOCEntry struct {
 	gorm.Model

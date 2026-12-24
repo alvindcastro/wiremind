@@ -10,6 +10,17 @@ def _finish_findings(agent: str, state: ForensicsState, findings: List[Dict[str,
     recorder.decision("emit_findings", {"finding_count": len(findings)})
     return normalize_findings(findings, state=state, agent=agent, recorder=recorder)
 
+
+def _seen_in(event: Dict[str, Any]) -> Dict[str, Any]:
+    """Where and when a protocol event was captured."""
+    return {"flow_id": event.get("flow_id"), "timestamp": event.get("timestamp")}
+
+
+def _seen_in_flow(enriched: Dict[str, Any]) -> Dict[str, Any]:
+    flow = enriched.get("flow", {})
+    return {"flow_id": enriched.get("flow_id"), "timestamp": flow.get("start_time")}
+
+
 class DNSAgent:
     def __init__(self, client: WiremindClient, consultant: Optional[SecurityConsultant] = None):
         self.client = client
@@ -23,7 +34,7 @@ class DNSAgent:
         attach_sentry_ai_context(run_id=state.get("run_id"), job_id=state.get("job_id"), trace_id=state.get("trace_id"), agent="DNSAgent")
         recorder.reason("analyze_dns_records")
         with tracing.start_span("specialist_agent", {"agent": "DNSAgent"}) as span:
-            dns_logs = await self.client.get_dns()
+            dns_logs = await self.client.get_dns(job_id=state.get("job_id"))
             recorder.observation("dns_records_loaded", {"count": len(dns_logs)})
             findings = []
 
@@ -40,6 +51,7 @@ class DNSAgent:
                     if len(query) > 30 and "." in query:
                         finding = {
                             "agent": "DNSAgent",
+                            **_seen_in(event),
                             "type": "DNS_DGA_SUSPICION",
                             "query": query,
                             "confidence": 0.7,
@@ -52,10 +64,12 @@ class DNSAgent:
                         findings.append(finding)
 
                 # Check for NXDOMAIN
-                if rcode == "NXDOMAIN":
+                # Evidence stored before 2026-12-24 uses the long name.
+                if rcode in ("NXDOMAIN", "Non-Existent Domain"):
                     first_query = questions[0].get("name", "") if questions else ""
                     findings.append({
                         "agent": "DNSAgent",
+                        **_seen_in(event),
                         "type": "DNS_NXDOMAIN",
                         "query": first_query,
                         "confidence": 0.5,
@@ -81,7 +95,7 @@ class TLSAgent:
         attach_sentry_ai_context(run_id=state.get("run_id"), job_id=state.get("job_id"), trace_id=state.get("trace_id"), agent="TLSAgent")
         recorder.reason("analyze_tls_handshakes")
         with tracing.start_span("specialist_agent", {"agent": "TLSAgent"}) as span:
-            tls_logs = await self.client.get_tls()
+            tls_logs = await self.client.get_tls(job_id=state.get("job_id"))
             recorder.observation("tls_records_loaded", {"count": len(tls_logs)})
             findings = []
 
@@ -95,6 +109,7 @@ class TLSAgent:
                     if "RC4" in cipher:
                         findings.append({
                             "agent": "TLSAgent",
+                            **_seen_in(event),
                             "type": "TLS_WEAK_CIPHER",
                             "sni": sni,
                             "cipher": cipher,
@@ -109,6 +124,7 @@ class TLSAgent:
                 if sni_threat.get("is_malicious"):
                     findings.append({
                         "agent": "TLSAgent",
+                        **_seen_in(event),
                         "type": "TLS_MALICIOUS_SNI",
                         "sni": sni,
                         "confidence": 0.95,
@@ -134,7 +150,7 @@ class HTTPAgent:
         attach_sentry_ai_context(run_id=state.get("run_id"), job_id=state.get("job_id"), trace_id=state.get("trace_id"), agent="HTTPAgent")
         recorder.reason("analyze_http_requests")
         with tracing.start_span("specialist_agent", {"agent": "HTTPAgent"}) as span:
-            http_logs = await self.client.get_http()
+            http_logs = await self.client.get_http(job_id=state.get("job_id"))
             recorder.observation("http_records_loaded", {"count": len(http_logs)})
             findings = []
 
@@ -148,6 +164,7 @@ class HTTPAgent:
                 if ua and ("python-requests" in ua.lower() or "curl" in ua.lower()):
                     findings.append({
                         "agent": "HTTPAgent",
+                        **_seen_in(event),
                         "type": "HTTP_CLI_AGENT",
                         "user_agent": ua,
                         "confidence": 0.4,
@@ -161,6 +178,7 @@ class HTTPAgent:
                 if host_threat.get("is_malicious"):
                     findings.append({
                         "agent": "HTTPAgent",
+                        **_seen_in(event),
                         "type": "HTTP_MALICIOUS_HOST",
                         "host": host,
                         "confidence": 0.95,
@@ -186,7 +204,7 @@ class LateralMovementAgent:
         attach_sentry_ai_context(run_id=state.get("run_id"), job_id=state.get("job_id"), trace_id=state.get("trace_id"), agent="LateralMovementAgent")
         recorder.reason("analyze_lateral_movement_flows")
         with tracing.start_span("specialist_agent", {"agent": "LateralMovementAgent"}) as span:
-            flows = await self.client.get_flows()
+            flows = await self.client.get_flows(job_id=state.get("job_id"))
             recorder.observation("flow_records_loaded", {"count": len(flows)})
             findings = []
 
@@ -203,6 +221,7 @@ class LateralMovementAgent:
                         if dst_port in [445, 135, 139]:  # SMB/RPC
                             findings.append({
                                 "agent": "LateralMovementAgent",
+                                **_seen_in_flow(enriched),
                                 "type": "LATERAL_MOVEMENT_SMB",
                                 "src_ip": src_ip,
                                 "dest_ip": dst_ip,
@@ -217,6 +236,7 @@ class LateralMovementAgent:
                 if dst_threat.get("is_malicious"):
                     findings.append({
                         "agent": "LateralMovementAgent",
+                        **_seen_in_flow(enriched),
                         "type": "FLOW_MALICIOUS_DESTINATION",
                         "src_ip": src_ip,
                         "dest_ip": dst_ip,
@@ -243,7 +263,7 @@ class BeaconingAgent:
         attach_sentry_ai_context(run_id=state.get("run_id"), job_id=state.get("job_id"), trace_id=state.get("trace_id"), agent="BeaconingAgent")
         recorder.reason("analyze_beaconing_scores")
         with tracing.start_span("specialist_agent", {"agent": "BeaconingAgent"}) as span:
-            flows = await self.client.get_flows()
+            flows = await self.client.get_flows(job_id=state.get("job_id"))
             recorder.observation("flow_records_loaded", {"count": len(flows)})
             findings = []
 
@@ -260,6 +280,7 @@ class BeaconingAgent:
                     confidence = max(0.5, 1.0 - jitter) if jitter else 0.8
                     findings.append({
                         "agent": "BeaconingAgent",
+                        **_seen_in_flow(enriched),
                         "type": "C2_BEACONING",
                         "src_ip": src_ip,
                         "dest_ip": dst_ip,

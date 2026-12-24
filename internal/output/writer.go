@@ -111,11 +111,11 @@ func WriteEnrichedJSONContext(ctx context.Context, res models.EnrichedResult, di
 }
 
 // WriteToPostgres persists the enriched results to the database.
-func WriteToPostgres(res models.EnrichedResult, s *store.PostgresStore) error {
-	return WriteToPostgresContext(context.Background(), res, s)
+func WriteToPostgres(jobID string, res models.EnrichedResult, s *store.PostgresStore) error {
+	return WriteToPostgresContext(context.Background(), jobID, res, s)
 }
 
-func WriteToPostgresContext(ctx context.Context, res models.EnrichedResult, s *store.PostgresStore) error {
+func WriteToPostgresContext(ctx context.Context, jobID string, res models.EnrichedResult, s *store.PostgresStore) error {
 	_, span := observability.StartSpan(ctx, "postgres_persist",
 		attribute.Int("flow.count", len(res.Flows)),
 		attribute.Int("dns.count", len(res.DNS)),
@@ -128,7 +128,7 @@ func WriteToPostgresContext(ctx context.Context, res models.EnrichedResult, s *s
 	if s == nil {
 		return nil
 	}
-	if err := s.SaveEnrichedResult(res); err != nil {
+	if err := s.SaveEnrichedResult(jobID, res); err != nil {
 		observability.RecordSpanError(span, err)
 		return fmt.Errorf("output: postgres: %w", err)
 	}

@@ -36,8 +36,7 @@ For code work, this repository is strict TDD:
 5. Run focused tests, then broader tests when the surface is shared.
 6. Update docs after behavior is implemented and tested.
 
-Docs-only and read-only analysis are exceptions. This guide is one of those
-exceptions.
+Docs-only and read-only analysis are exceptions.
 
 ## Local Setup
 
@@ -57,7 +56,7 @@ cd python
 python -m pytest tests/ -v
 ```
 
-Go requires version 1.24 or newer. Python agent work expects Python 3.12 or
+Go requires version 1.26 or newer. Python agent work expects Python 3.12 or
 newer. Live capture requires `libpcap`/Npcap; offline PCAP parsing is pure Go.
 
 ## API Contract Rules

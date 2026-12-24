@@ -2,6 +2,7 @@ package store
 
 import (
 	"fmt"
+	"strings"
 	"time"
 
 	"wiremind/config"
@@ -61,6 +62,7 @@ func (s *PostgresStore) AutoMigrate() error {
 		&models.Job{},
 		&models.DeliveryState{},
 		&models.DeliveryAttempt{},
+		&models.AnalysisRun{},
 		&models.EnrichedFlow{},
 		&models.Flow{},
 		&models.FlowHealth{},
@@ -75,6 +77,7 @@ func (s *PostgresStore) AutoMigrate() error {
 		&models.Entity{},
 		&models.EntityObservation{},
 		&models.Config{},
+		&models.MaskingKey{},
 		&models.IOCEntry{},
 		&models.CaptureJob{},
 	)
@@ -197,12 +200,14 @@ func (s *PostgresStore) CountDeliveryStatesByStatus(status models.DeliveryStatus
 	return count, err
 }
 
-// SaveEnrichedResult persists a batch of enriched forensics data.
-func (s *PostgresStore) SaveEnrichedResult(res models.EnrichedResult) error {
+// SaveEnrichedResult persists the enriched evidence of one job.
+func (s *PostgresStore) SaveEnrichedResult(jobID string, res models.EnrichedResult) error {
 	return s.db.Transaction(func(tx *gorm.DB) error {
-		// 1. Save Flows — skip duplicates (same 5-tuple can appear multiple times in a PCAP)
+		// 1. Save Flows — skip flows this job already stored
 		noConflictFlow := clause.OnConflict{DoNothing: true}
 		for _, ef := range res.Flows {
+			ef.JobID = jobID
+			ef.Flow.JobID = jobID
 			if err := tx.Clauses(noConflictFlow).Create(&ef.Flow).Error; err != nil {
 				return err
 			}
@@ -213,7 +218,9 @@ func (s *PostgresStore) SaveEnrichedResult(res models.EnrichedResult) error {
 				return err
 			}
 			if ef.FlowHealth != nil {
-				if err := tx.Clauses(noConflictFlow).Create(ef.FlowHealth).Error; err != nil {
+				health := *ef.FlowHealth
+				health.JobID = jobID
+				if err := tx.Clauses(noConflictFlow).Create(&health).Error; err != nil {
 					return err
 				}
 			}
@@ -226,6 +233,7 @@ func (s *PostgresStore) SaveEnrichedResult(res models.EnrichedResult) error {
 			if err := tx.Clauses(noConflict).Create(&e.Event).Error; err != nil {
 				return err
 			}
+			e.JobID = jobID
 			e.EventID = e.Event.ID
 			if err := tx.Session(&gorm.Session{FullSaveAssociations: false}).Clauses(noConflict).Create(&e).Error; err != nil {
 				return err
@@ -233,9 +241,13 @@ func (s *PostgresStore) SaveEnrichedResult(res models.EnrichedResult) error {
 		}
 
 		for _, e := range res.HTTP {
+			for _, text := range []*string{&e.Event.Method, &e.Event.URL, &e.Event.Host, &e.Event.UserAgent, &e.Event.ContentType} {
+				*text = storableText(*text)
+			}
 			if err := tx.Clauses(noConflict).Create(&e.Event).Error; err != nil {
 				return err
 			}
+			e.JobID = jobID
 			e.EventID = e.Event.ID
 			if err := tx.Session(&gorm.Session{FullSaveAssociations: false}).Clauses(noConflict).Create(&e).Error; err != nil {
 				return err
@@ -243,9 +255,11 @@ func (s *PostgresStore) SaveEnrichedResult(res models.EnrichedResult) error {
 		}
 
 		for _, e := range res.TLS {
+			e.Event.SNI = storableText(e.Event.SNI)
 			if err := tx.Clauses(noConflict).Create(&e.Event).Error; err != nil {
 				return err
 			}
+			e.JobID = jobID
 			e.EventID = e.Event.ID
 			if err := tx.Session(&gorm.Session{FullSaveAssociations: false}).Clauses(noConflict).Create(&e).Error; err != nil {
 				return err
@@ -256,6 +270,7 @@ func (s *PostgresStore) SaveEnrichedResult(res models.EnrichedResult) error {
 			if err := tx.Clauses(noConflict).Create(&e.Event).Error; err != nil {
 				return err
 			}
+			e.JobID = jobID
 			e.EventID = e.Event.ID
 			if err := tx.Session(&gorm.Session{FullSaveAssociations: false}).Clauses(noConflict).Create(&e).Error; err != nil {
 				return err
@@ -264,6 +279,13 @@ func (s *PostgresStore) SaveEnrichedResult(res models.EnrichedResult) error {
 
 		return nil
 	})
+}
+
+// storableText replaces the bytes Postgres rejects in text columns: NUL and
+// invalid UTF-8. Captured text can hold either, and one rejected row would roll
+// back the whole job. Columns stored as JSON are already escaped.
+func storableText(s string) string {
+	return strings.ReplaceAll(strings.ToValidUTF8(s, "\uFFFD"), "\x00", "\uFFFD")
 }
 
 // GetFlows retrieves enriched flows with optional filtering.
@@ -309,7 +331,10 @@ func (s *PostgresStore) GetDNSEvents(limit int, jobID string, query string) ([]m
 	}
 
 	if query != "" {
-		eventQuery := tx(s.db).Where("query LIKE ?", "%"+query+"%")
+		// Questions are stored as JSON text. Matching up to the "type" key keeps
+		// the search inside the name value.
+		pattern := `%"name":"%` + strings.ToLower(query) + `%","type":"%`
+		eventQuery := tx(s.db).Where("LOWER(questions) LIKE ?", pattern)
 		dbQuery = dbQuery.Where("event_id IN (?)", eventQuery.Model(&models.DNSEvent{}).Select("id"))
 	}
 
@@ -364,22 +389,6 @@ func (s *PostgresStore) GetICMPEvents(limit int, jobID string) ([]models.Enriche
 
 	err := dbQuery.Limit(limit).Order("created_at desc").Find(&events).Error
 	return events, err
-}
-
-// GetThreats retrieves enriched flows that are marked as malicious or have high threat scores.
-func (s *PostgresStore) GetThreats(limit int) ([]models.EnrichedFlow, error) {
-	var flows []models.EnrichedFlow
-	// Since ThreatContext is a serialized JSON field, we need to search within the JSON or
-	// rely on a top-level flag if we had one. For now, we'll check the top-level IsBeacon
-	// or high entropy as a proxy for 'threats' until we can properly query JSON.
-	// Actually, let's use the provided logic but adapt it to what GORM can do with JSON if possible,
-	// but standard SQL doesn't easily query JSON without database-specific functions.
-	// For SQLite/Postgres we could use JSON functions.
-	// Let's simplify and just use IsBeacon and EntropyScore for now to avoid complexity in this step.
-	err := s.db.Preload("Flow").Preload("FlowHealth").
-		Where("is_beacon = ? OR entropy_score > 7.0", true).
-		Limit(limit).Order("created_at desc").Find(&flows).Error
-	return flows, err
 }
 
 // Ping checks if the database is reachable.

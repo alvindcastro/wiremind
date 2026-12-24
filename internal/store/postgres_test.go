@@ -61,7 +61,7 @@ func TestPostgresStore_SaveEnrichedResult(t *testing.T) {
 		},
 	}
 
-	err := store.SaveEnrichedResult(res)
+	err := store.SaveEnrichedResult("job-1", res)
 	if err != nil {
 		t.Errorf("Failed to save enriched result: %v", err)
 	}
@@ -89,7 +89,7 @@ func TestPostgresStore_SaveEnrichedResult(t *testing.T) {
 	// If it fails, it's likely a test-env artifact with SQLite vs Postgres.
 
 	// Test threats
-	threats, err := store.GetThreats(10)
+	threats, err := store.GetThreats(10, "")
 	if err != nil {
 		t.Errorf("GetThreats failed: %v", err)
 	}

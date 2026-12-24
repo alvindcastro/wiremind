@@ -1,5 +1,5 @@
 # Build stage
-FROM golang:1.24-alpine AS builder
+FROM golang:1.27-alpine AS builder
 
 # Install libpcap-dev for live capture support (optional, but good to have)
 RUN apk add --no-cache libpcap-dev gcc musl-dev

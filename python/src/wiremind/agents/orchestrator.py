@@ -50,55 +50,53 @@ class Orchestrator:
         
         return "end"
 
-    async def call_dns(self, state: ForensicsState) -> ForensicsState:
+    def _specialist_update(self, state: ForensicsState, result: Dict[str, Any]) -> Dict[str, Any]:
+        # Return only the new findings: ForensicsState.findings has an additive
+        # reducer, so returning the accumulated list doubles it at every node.
+        return {"findings": result["findings"], "agent_trace": state["agent_trace"]}
+
+    async def call_dns(self, state: ForensicsState) -> Dict[str, Any]:
         with tracing.start_span("dns_agent", {"agent": "DNSAgent"}) as span:
             result = await self.dns_agent.run(state)
-            state["findings"].extend(result["findings"])
             span.set_attribute("finding.count", len(result["findings"]))
-        return state
+        return self._specialist_update(state, result)
 
-    async def call_tls(self, state: ForensicsState) -> ForensicsState:
+    async def call_tls(self, state: ForensicsState) -> Dict[str, Any]:
         with tracing.start_span("tls_agent", {"agent": "TLSAgent"}) as span:
             result = await self.tls_agent.run(state)
-            state["findings"].extend(result["findings"])
             span.set_attribute("finding.count", len(result["findings"]))
-        return state
+        return self._specialist_update(state, result)
 
-    async def call_http(self, state: ForensicsState) -> ForensicsState:
+    async def call_http(self, state: ForensicsState) -> Dict[str, Any]:
         with tracing.start_span("http_agent", {"agent": "HTTPAgent"}) as span:
             result = await self.http_agent.run(state)
-            state["findings"].extend(result["findings"])
             span.set_attribute("finding.count", len(result["findings"]))
-        return state
+        return self._specialist_update(state, result)
 
-    async def call_lateral(self, state: ForensicsState) -> ForensicsState:
+    async def call_lateral(self, state: ForensicsState) -> Dict[str, Any]:
         with tracing.start_span("lateral_agent", {"agent": "LateralMovementAgent"}) as span:
             result = await self.lateral_agent.run(state)
-            state["findings"].extend(result["findings"])
             span.set_attribute("finding.count", len(result["findings"]))
-        return state
+        return self._specialist_update(state, result)
 
-    async def call_beacon(self, state: ForensicsState) -> ForensicsState:
+    async def call_beacon(self, state: ForensicsState) -> Dict[str, Any]:
         with tracing.start_span("beacon_agent", {"agent": "BeaconingAgent"}) as span:
             result = await self.beacon_agent.run(state)
-            state["findings"].extend(result["findings"])
             span.set_attribute("finding.count", len(result["findings"]))
-        return state
+        return self._specialist_update(state, result)
 
-    async def call_correlation(self, state: ForensicsState) -> ForensicsState:
+    async def call_correlation(self, state: ForensicsState) -> Dict[str, Any]:
         with tracing.start_span("correlation", {"finding.count": len(state["findings"])}) as span:
             chain = self.correlation_agent.construct(state["findings"])
-            state["evidence"]["attack_chain"] = chain.model_dump()
             span.set_attribute("chain.nodes", len(chain.nodes))
             span.set_attribute("chain.edges", len(chain.edges))
-        return state
+        return {"evidence": {**state["evidence"], "attack_chain": chain.model_dump()}}
 
-    async def call_reporting(self, state: ForensicsState) -> ForensicsState:
+    async def call_reporting(self, state: ForensicsState) -> Dict[str, Any]:
         # Re-construct chain from evidence if needed, or we could pass it in state
         from wiremind.agents.correlation import AttackChain
         chain = AttackChain(**state["evidence"]["attack_chain"])
-        state["summary"] = self.reporting_agent.generate_summary(chain)
-        return state
+        return {"summary": self.reporting_agent.generate_summary(chain)}
 
     def create_graph(self):
         """Creates the LangGraph workflow."""
@@ -155,7 +153,9 @@ class Orchestrator:
             # Initial data fetch
             if not initial_state.get("flows"):
                 try:
-                    initial_state["flows"] = await self.client.get_flows()
+                    initial_state["flows"] = await self.client.get_flows(
+                        job_id=initial_state.get("job_id")
+                    )
                 except Exception:
                     pass
 

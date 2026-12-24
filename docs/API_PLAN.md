@@ -8,13 +8,13 @@ This document outlines the expansion of the Wiremind API to support advanced for
 
 ### Recommendation: REST (Primary) + gRPC (Internal)
 
-- **REST (Current & Primary)**: 
-  - **Why**: Best compatibility with Python-based AI agents (LangGraph, LangChain), standard tooling (cURL, Postman), and easy debugging. 
+- **REST (Current & Primary)**:
+  - **Why**: Best compatibility with Python-based AI agents (LangGraph, LangChain), standard tooling (cURL, Postman), and easy debugging.
   - **Use Case**: Agent tool calls, Job management, Configuration, and standard data retrieval.
-- **gRPC (Future Internal)**: 
+- **gRPC (Future Internal)**:
   - **Why**: High performance, low latency, and strict schema enforcement.
   - **Use Case**: Communication between the Go API server and distributed Go Workers for real-time packet streaming or heavy data transfers if REST becomes a bottleneck.
-- **GraphQL (Not Recommended)**: 
+- **GraphQL (Not Recommended)**:
   - **Why**: Adds complexity that isn't yet justified by the data relationships. Standard REST with query parameters for filtering is sufficient for the current forensics model.
 
 ---
@@ -32,7 +32,7 @@ This document outlines the expansion of the Wiremind API to support advanced for
   - `GET /api/v1/jobs` — Limited newest-first list of forensics tasks (`limit`, default 50).
 - [x] **Step A4: Job Result Scoping**
   - Update existing endpoints (`/api/v1/flows`, etc.) to support a `?job_id={id}` filter.
-  - *Note: Basic implementation exists via database-backed retrieval.*
+  - Works on `/flows`, `/flows/search`, `/dns`, `/tls`, `/http`, `/icmp`, `/threats`, and `/stats` since M1/M2 (2026-12-24). Earlier versions accepted the parameter but failed.
 - [x] **Step A5: Delivery/HITL Observability Contract**
   - `GET /api/v1/jobs/{id}/delivery` — Return delivery state and recent attempts for a parse job.
   - `PATCH /api/v1/jobs/{id}/delivery` — Record n8n workflow run ID, delivery/HITL status, retry count, last error class, and artifact paths.
@@ -47,7 +47,9 @@ This document outlines the expansion of the Wiremind API to support advanced for
   - `GET /api/v1/dns?query={domain}` — Find all flows associated with a domain.
   - `GET /api/v1/tls?sni={sni}` — Find all TLS handshakes for a specific SNI.
 - [x] **Step B3: Malicious Findings API**
-  - `GET /api/v1/threats` — Aggregate view of all IOC matches, DGA hits, and high-entropy flows.
+  - `GET` and `POST /api/v1/jobs/{id}/findings` — The latest agent findings for a job, and saving a new run. Added 2026-12-24.
+  - `GET /api/v1/threats` — Flows tied to a known-bad IP or domain, or flagged as beacons, each with `threat_reasons`.
+  - High entropy alone was dropped on 2026-12-24 because it matched ordinary encrypted traffic. DGA hits are agent findings, not flow threats.
 
 ### ⚙️ Phase C: Configuration & Control (Priority 3)
 - [x] **Step C1: IOC Management API**

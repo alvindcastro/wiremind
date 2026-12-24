@@ -83,6 +83,8 @@ func (s *Server) routes() http.Handler {
 	mux.HandleFunc("GET /api/v1/jobs/{id}/delivery", s.instrument("get_job_delivery", s.handleGetJobDelivery))
 	mux.HandleFunc("PATCH /api/v1/jobs/{id}/delivery", s.instrument("update_job_delivery", s.handleUpdateJobDelivery))
 	mux.HandleFunc("POST /api/v1/jobs/{id}/delivery/attempts", s.instrument("record_delivery_attempt", s.handleRecordDeliveryAttempt))
+	mux.HandleFunc("GET /api/v1/jobs/{id}/findings", s.instrument("get_job_findings", s.handleGetJobFindings))
+	mux.HandleFunc("POST /api/v1/jobs/{id}/findings", s.instrument("save_job_findings", s.handleSaveJobFindings))
 	mux.HandleFunc("GET /api/v1/jobs/{id}/stream", s.handleJobStream)
 	mux.HandleFunc("GET /api/v1/dns", s.instrument("dns", s.handleDNS))
 	mux.HandleFunc("GET /api/v1/tls", s.instrument("tls", s.handleTLS))
@@ -226,7 +228,7 @@ func (s *Server) handleThreats(w http.ResponseWriter, r *http.Request) {
 		limit = l
 	}
 
-	threats, err := s.store.GetThreats(limit)
+	threats, err := s.store.GetThreats(limit, r.URL.Query().Get("job_id"))
 	if err != nil {
 		http.Error(w, "database error", http.StatusInternalServerError)
 		return
@@ -326,17 +328,26 @@ func (s *Server) handleICMP(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleStats(w http.ResponseWriter, r *http.Request) {
+	if s.store != nil {
+		counts, err := s.store.CountEvidence(r.URL.Query().Get("job_id"))
+		if err != nil {
+			http.Error(w, "database error", http.StatusInternalServerError)
+			return
+		}
+		s.writeJSON(w, counts)
+		return
+	}
+
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 
-	stats := map[string]int{
-		"flows": len(s.results.Flows),
-		"dns":   len(s.results.DNS),
-		"tls":   len(s.results.TLS),
-		"http":  len(s.results.HTTP),
-		"icmp":  len(s.results.ICMP),
-	}
-	s.writeJSON(w, stats)
+	s.writeJSON(w, models.EvidenceCounts{
+		Flows: int64(len(s.results.Flows)),
+		DNS:   int64(len(s.results.DNS)),
+		TLS:   int64(len(s.results.TLS)),
+		HTTP:  int64(len(s.results.HTTP)),
+		ICMP:  int64(len(s.results.ICMP)),
+	})
 }
 
 func (s *Server) handleListJobs(w http.ResponseWriter, r *http.Request) {

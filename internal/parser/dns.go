@@ -27,7 +27,7 @@ func extractDNS(pkt gopacket.Packet) *models.DNSEvent {
 		QueryID:    dns.ID,
 		IsResponse: dns.QR,
 		Opcode:     uint8(dns.OpCode),
-		RCode:      dns.ResponseCode.String(),
+		RCode:      dnsResponseCodeName(dns.ResponseCode),
 	}
 
 	for _, q := range dns.Questions {
@@ -47,6 +47,15 @@ func extractDNS(pkt gopacket.Packet) *models.DNSEvent {
 	}
 
 	return evt
+}
+
+// dnsResponseCodeName returns the standard short name for a response code.
+func dnsResponseCodeName(code layers.DNSResponseCode) string {
+	names := []string{"NOERROR", "FORMERR", "SERVFAIL", "NXDOMAIN", "NOTIMP", "REFUSED", "YXDOMAIN", "YXRRSET", "NXRRSET", "NOTAUTH", "NOTZONE"}
+	if int(code) < len(names) {
+		return names[code]
+	}
+	return fmt.Sprintf("RCODE%d", code)
 }
 
 // dnsRecordData formats the data field of a DNS resource record into a

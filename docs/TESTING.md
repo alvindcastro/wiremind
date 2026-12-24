@@ -35,9 +35,14 @@ Docs-only edits and read-only audits are normal exceptions.
 - `go test ./...` should be the default final check for backend changes.
 - Offline PCAP tests do not need `libpcap`; live capture paths can require
   `pcap.h` headers depending on the local environment.
-- Store tests currently use SQLite for speed and CGO-friendly coverage. Add
-  Postgres-tagged integration tests for behavior that depends on Postgres JSON,
-  migrations, advisory locks, or SQL semantics.
+- Store tests use SQLite for speed and CGO-friendly coverage. Behavior that
+  depends on Postgres (migrations, text encoding, SQL semantics) also has tests
+  behind the `integration` build tag. Each test uses its own schema and drops it:
+
+  ```bash
+  WIREMIND_TEST_POSTGRES_DSN="host=localhost user=postgres password=<password> dbname=wiremind port=5432 sslmode=disable" \
+    go test -tags integration ./internal/store
+  ```
 - API tests use `httptest`. Contract changes should also update
   `docs/openapi.yaml`.
 - Observability tests should use fake transports, in-memory exporters, and

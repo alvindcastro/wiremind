@@ -15,7 +15,7 @@ Owner profiles: Agent 3 API Contract and UI Integration, Agent 5 Documentation.
 - [x] Decide whether delivery/HITL state belongs in `Job.status` or a separate delivery model. O7 uses separate `DeliveryState`/`DeliveryAttempt` records.
 - [ ] Add a contract for agent/report execution if n8n must trigger LangGraph after parsing.
 - [ ] Add report artifact discovery contract for `findings.json`, `report.md`, PDF, and IOC export.
-- [ ] Add or explicitly defer `job_id` filtering for `/api/v1/threats`.
+- [x] Add or explicitly defer `job_id` filtering for `/api/v1/threats`.
 - [ ] Regenerate Go and UI client types after contract changes.
 
 Exit criteria:
@@ -276,6 +276,11 @@ Docs to update:
 - [ ] `docs/RUNBOOK.md`
 - [ ] `docs/ARCHITECTURE.md`
 - [ ] `docs/openapi.yaml` only when cost state is exposed through API/UI contracts.
+
+## Phase 8C - MCP Integration
+
+Tracked in [MCP_ROADMAP.md](MCP_ROADMAP.md). M0 to M4 are done; M5 (the MCP
+server) is next.
 
 ## Phase 9 - Documentation Consistency
 

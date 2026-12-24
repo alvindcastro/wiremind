@@ -16,7 +16,7 @@ Related docs:
 | Tool | Version | Notes |
 |---|---|---|
 | Docker Desktop | 4.x+ | With Compose v2 (`docker compose`) |
-| Go | 1.24+ | Only needed for local (non-Docker) builds; matches `go.mod` |
+| Go | 1.26+ | Only needed for local (non-Docker) builds; matches `go.mod` |
 | Python | 3.12+ | Only needed for local (non-Docker) agent runs |
 | `libpcap` | any | Linux: `apt install libpcap-dev` · Mac: `brew install libpcap` · Windows: Npcap |
 
@@ -276,11 +276,14 @@ curl http://localhost:8765/api/v1/tls
 curl http://localhost:8765/api/v1/http
 curl http://localhost:8765/api/v1/icmp
 
-# Threat findings only
-curl http://localhost:8765/api/v1/threats
+# One capture only (works on every evidence endpoint)
+curl "http://localhost:8765/api/v1/flows?job_id=<job_id>"
+
+# Flows tied to known-bad IPs or domains, or beaconing, with threat_reasons
+curl "http://localhost:8765/api/v1/threats?job_id=<job_id>"
 
 # Summary stats
-curl http://localhost:8765/api/v1/stats
+curl "http://localhost:8765/api/v1/stats?job_id=<job_id>"
 
 # Prometheus metrics
 curl http://localhost:8765/metrics
@@ -293,8 +296,12 @@ curl http://localhost:8765/metrics
 The `agents` container runs automatically on `docker compose up` and connects to the Go API. To run manually or re-trigger:
 
 ```bash
-docker compose exec agents python -m wiremind.main --url http://forensics:8765
+docker compose exec agents python -m wiremind.main --url http://forensics:8765 --job-id <job_id>
+curl http://localhost:8765/api/v1/jobs/<job_id>/findings
 ```
+
+Results are stored only with `--job-id`. The run that `docker compose up` starts
+covers all jobs and only logs what it finds.
 
 Or from your local machine (with Python env set up):
 
@@ -891,7 +898,7 @@ curl http://localhost:8765/health
 **agents — analysis running and producing findings:**
 ```json
 {"api_url": "http://forensics:8765", "event": "starting_ai_analysis", "level": "info"}
-{"findings_count": 2816, "event": "analysis_complete", "level": "info"}
+{"findings_count": 54, "event": "analysis_complete", "level": "info"}
 {"severity": "HIGH", "agent": "DNSAgent", "description": "Long query string detected: _ldap._tcp...", "event": "finding_detected", "level": "info"}
 {"severity": "CRITICAL", "agent": "TLSAgent", "description": "SNI matched threat intel: ...", "event": "finding_detected", "level": "info"}
 ```

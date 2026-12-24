@@ -88,10 +88,15 @@ paths:
 
   /threats:
     get:
-      summary: List malicious findings
-      description: Returns an aggregate view of all malicious flows and high-threat score findings.
+      summary: List flows tied to threats
+      description: >-
+        Returns flows tied to a known-bad IP or domain, or flagged as beacons.
+        Known-bad matches come first, and threat_reasons says why each flow is
+        listed. High entropy alone does not qualify, because encrypted traffic
+        always has it.
       parameters:
         - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/JobID'
       responses:
         '200':
           description: Successful response
@@ -217,6 +222,58 @@ paths:
         '501':
           description: Persistence disabled
 
+  /jobs/{id}/findings:
+    get:
+      summary: Get the latest agent findings for a job
+      description: Returns the newest analysis run. latest is null when no agent has analyzed the job, which differs from a run with an empty findings list.
+      parameters:
+        - $ref: '#/components/parameters/JobPathID'
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JobFindings'
+        '404':
+          description: Job not found
+        '501':
+          description: Persistence disabled
+    post:
+      summary: Save the findings of one analysis run
+      description: Called by the Python agents when a run ends. Saving the same run_id again replaces that run.
+      parameters:
+        - $ref: '#/components/parameters/JobPathID'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AnalysisRunCreate'
+      responses:
+        '201':
+          description: Findings saved
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  job_id:
+                    type: string
+                    format: uuid
+                  run_id:
+                    type: string
+                  findings_count:
+                    type: integer
+        '400':
+          description: Invalid request body or finding
+        '404':
+          description: Job not found
+        '413':
+          description: Request is larger than 64 MiB
+        '501':
+          description: Persistence disabled
+
   /jobs/{id}/delivery:
     get:
       summary: Get job delivery observability
@@ -314,7 +371,7 @@ paths:
         - $ref: '#/components/parameters/JobID'
         - name: query
           in: query
-          description: Search for domain names
+          description: Case-insensitive search within queried domain names
           required: false
           schema:
             type: string
@@ -394,7 +451,9 @@ paths:
   /stats:
     get:
       summary: Get forensics statistics
-      description: Returns counts of flows and protocol events currently in memory.
+      description: Returns counts of stored flows and protocol events, or of the in-memory results when persistence is disabled.
+      parameters:
+        - $ref: '#/components/parameters/JobID'
       responses:
         '200':
           description: Successful response
@@ -693,6 +752,104 @@ components:
           type: string
           format: date-time
 
+    JobFindings:
+      type: object
+      required: [job_id, latest]
+      properties:
+        job_id:
+          type: string
+          format: uuid
+        latest:
+          nullable: true
+          allOf:
+            - $ref: '#/components/schemas/AnalysisRun'
+
+    AnalysisRunCreate:
+      type: object
+      required: [run_id, findings]
+      properties:
+        run_id:
+          type: string
+        summary:
+          type: string
+          description: Markdown report. Contains real addresses and names.
+        attack_chain:
+          type: object
+          additionalProperties: true
+          description: Nodes, edges, and ATT&CK techniques from the correlation agent.
+        findings:
+          type: array
+          items:
+            $ref: '#/components/schemas/Finding'
+
+    AnalysisRun:
+      allOf:
+        - $ref: '#/components/schemas/AnalysisRunCreate'
+        - type: object
+          properties:
+            created_at:
+              type: string
+              format: date-time
+
+    Finding:
+      type: object
+      required: [finding_id, agent, type, severity, confidence]
+      properties:
+        finding_id:
+          type: string
+        agent:
+          type: string
+          pattern: '^[A-Za-z0-9_]{1,64}$'
+          example: TLSAgent
+        type:
+          type: string
+          pattern: '^[A-Z0-9_]{1,64}$'
+          example: TLS_WEAK_CIPHER
+        severity:
+          type: string
+          enum: [LOW, MEDIUM, HIGH, CRITICAL]
+        confidence:
+          type: number
+          minimum: 0
+          maximum: 1
+        description:
+          type: string
+        details:
+          type: string
+        timestamp:
+          type: string
+          format: date-time
+          description: Capture time of the evidence
+        flow_id:
+          type: string
+        src_ip:
+          type: string
+        dest_ip:
+          type: string
+        query:
+          type: string
+        sni:
+          type: string
+        host:
+          type: string
+        user_agent:
+          type: string
+        cipher:
+          type: string
+        mitre_refs:
+          type: array
+          items:
+            type: object
+            required: [technique_id]
+            properties:
+              technique_id:
+                type: string
+                pattern: '^T\d{4}(\.\d{3})?$'
+              tactic:
+                type: string
+              name:
+                type: string
+
     DeliveryState:
       type: object
       properties:
@@ -815,6 +972,8 @@ components:
     EnrichedFlow:
       type: object
       properties:
+        job_id:
+          $ref: '#/components/schemas/EvidenceJobID'
         flow_id:
           type: string
         flow:
@@ -831,6 +990,16 @@ components:
           type: number
         beacon_jitter:
           type: number
+        threat_reasons:
+          type: array
+          description: Why the flow is a threat. Only set by /threats.
+          items:
+            type: string
+            enum: [src_ip, dst_ip, dns_query, tls_sni, http_host, beacon]
+
+    EvidenceJobID:
+      type: string
+      description: Job that produced this record. Absent on evidence stored before job scoping.
 
     Flow:
       type: object
@@ -940,6 +1109,8 @@ components:
     EnrichedDNSEvent:
       type: object
       properties:
+        job_id:
+          $ref: '#/components/schemas/EvidenceJobID'
         event:
           $ref: '#/components/schemas/DNSEvent'
         domain_threats:
@@ -965,6 +1136,8 @@ components:
     EnrichedTLSEvent:
       type: object
       properties:
+        job_id:
+          $ref: '#/components/schemas/EvidenceJobID'
         event:
           $ref: '#/components/schemas/TLSEvent'
         sni_threat:
@@ -986,6 +1159,8 @@ components:
     EnrichedHTTPEvent:
       type: object
       properties:
+        job_id:
+          $ref: '#/components/schemas/EvidenceJobID'
         event:
           $ref: '#/components/schemas/HTTPEvent'
         host_threat:
@@ -1009,6 +1184,8 @@ components:
     EnrichedICMPEvent:
       type: object
       properties:
+        job_id:
+          $ref: '#/components/schemas/EvidenceJobID'
         event:
           $ref: '#/components/schemas/ICMPEvent'
         src_threat:
@@ -1071,6 +1248,14 @@ components:
           type: string
 
   parameters:
+    JobPathID:
+      name: id
+      in: path
+      required: true
+      description: Job UUID
+      schema:
+        type: string
+        format: uuid
     Limit:
       name: limit
       in: query

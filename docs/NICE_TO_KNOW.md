@@ -30,6 +30,11 @@ and docs together.
 ## Persistence Facts
 
 - Postgres is the audit store; Redis is job queue state; ChromaDB is AI memory.
+- `flow_id` is not unique across captures. Join flows and events on `job_id` plus
+  `flow_id`.
+- Evidence stored before 2026-12-24 has an empty `job_id`.
+- The `masking_keys` table holds the key behind masked tokens. Replacing it
+  changes every token issued before, so keep it with database backups.
 - GORM migration uses an advisory lock to avoid API/worker migration races.
 - FK constraints are disabled during migration because an earlier GORM relation
   direction produced blocking constraints.

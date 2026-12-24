@@ -57,7 +57,7 @@ PCAP / live capture / pipe
 | TLS handshakes | 65 |
 | HTTP events | 4 |
 | ICMP events | 3 |
-| AI findings generated | **2,816** |
+| AI findings generated | **54** |
 | Analysis time (agents) | ~124 ms |
 
 ---
@@ -92,12 +92,14 @@ PCAP / live capture / pipe
 | **Phase 8** | 🚧 | Productionization, observability, auth |
 | **Phase 11** | 🚧 | [Frontend dashboard](docs/UI_PLAN_WS.md) — separate `wiremind-ui` repo; U1/U2 done, job management next |
 
-For coding-agent context, start with [AGENTS.md](AGENTS.md), [DEVELOPER_GUIDE.md](docs/DEVELOPER_GUIDE.md), [TESTING.md](docs/TESTING.md), [CODEX_AGENTS.md](docs/CODEX_AGENTS.md), [TDD_RULES.md](docs/TDD_RULES.md), [CODEX_PHASE_CHECKLISTS.md](docs/CODEX_PHASE_CHECKLISTS.md), [CODEX_TASK_PROMPTS.md](docs/CODEX_TASK_PROMPTS.md), [OBSERVABILITY_ROADMAP.md](docs/OBSERVABILITY_ROADMAP.md), and [AI_COSTING.md](docs/AI_COSTING.md).
+For the full documentation index, start with [docs/README.md](docs/README.md).
+For coding-agent context, start with [AGENTS.md](AGENTS.md).
 
 ## Documentation map
 
 | Need | Start here |
 |---|---|
+| Full docs index | [docs/README.md](docs/README.md) |
 | New contributor workflow | [docs/DEVELOPER_GUIDE.md](docs/DEVELOPER_GUIDE.md) |
 | Common task recipes | [docs/HOWTOS.md](docs/HOWTOS.md) |
 | Test commands and blockers | [docs/TESTING.md](docs/TESTING.md) |
@@ -105,6 +107,7 @@ For coding-agent context, start with [AGENTS.md](AGENTS.md), [DEVELOPER_GUIDE.md
 | Non-obvious project invariants | [docs/NICE_TO_KNOW.md](docs/NICE_TO_KNOW.md) |
 | Code smells and cleanup backlog | [docs/REPO_HOUSEKEEPING.md](docs/REPO_HOUSEKEEPING.md) |
 | Feature backlog | [docs/NICE_TO_HAVE.md](docs/NICE_TO_HAVE.md) |
+| MCP plan and status | [docs/MCP_ROADMAP.md](docs/MCP_ROADMAP.md) |
 
 ---
 

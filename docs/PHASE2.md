@@ -140,7 +140,7 @@ GET  /dns            → []DNSEvent
 GET  /tls            → []TLSEvent
 GET  /http           → []HTTPEvent
 GET  /icmp           → []ICMPEvent
-GET  /threats        → []ThreatContext  (IOC + threat intel hits)
+GET  /threats        → []EnrichedFlow   (IOC, threat intel, and beacon hits, with threat_reasons)
 GET  /beacons        → []BeaconCandidate
 GET  /stats          → RawStats
 ```

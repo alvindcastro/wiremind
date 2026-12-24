@@ -7,7 +7,7 @@ This phase focuses on the integration of Large Language Models (LLMs) and LangGr
 #### 🏗️ Phase 3.1: Python Infrastructure & Base Setup
 - [x] **Step 1: Project Skeleton**
   - Initialize `python/` directory with `pyproject.toml` (Poetry/UV).
-  - Install core dependencies: `langchain`, `langgraph`, `pydantic`, `httpx`, `fastapi`.
+  - Install core dependencies: `langchain-core`, `langgraph`, `pydantic`, `httpx`.
 - [x] **Step 2: API Client Layer**
   - Implement a Python client to interact with the Wiremind Go API (`/api/v1/flows`, `/dns`, etc.).
   - Add robust error handling and retry logic for network stability.

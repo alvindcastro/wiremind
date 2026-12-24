@@ -9,6 +9,7 @@ source-controlled on purpose; local Claude and Junie state under `.claude/` and
 Start with these files before making changes:
 
 - `README.md` for the product overview and phase status.
+- `docs/README.md` for the documentation index.
 - `docs/DEVELOPER_GUIDE.md` for contributor workflow, repo layout, and invariants.
 - `docs/ARCHITECTURE.md` for package boundaries, data flow, and the API response shapes used by Python agents.
 - `docs/RUNBOOK.md` for Docker, local development, logging, and troubleshooting.
@@ -23,6 +24,7 @@ Start with these files before making changes:
 - `docs/CODEX_TASK_PROMPTS.md` for reusable future-agent prompts.
 - `docs/OBSERVABILITY_ROADMAP.md` before changing health, metrics, logs, tracing, Sentry, profiling, dashboards, alerts, or AI telemetry.
 - `docs/AI_COSTING.md` before changing AI provider pricing, token accounting, budgets, fallback, or cost telemetry.
+- `docs/MCP_ROADMAP.md` before MCP work.
 - `docs/openapi.yaml` before changing API handlers, clients, or UI integration.
 
 ## Project Shape
@@ -36,7 +38,7 @@ Wiremind is a Go + Python network forensics system.
 
 ## Working Rules
 
-- Use Go 1.24 or newer. `go.mod` declares `go 1.24.0`.
+- Use Go 1.26 or newer. `go.mod` declares `go 1.26.0`.
 - For code tasks, write or update a failing test before changing production code. Docs-only and read-only brainstorming are the normal exceptions.
 - Run targeted Go tests for touched packages, and prefer `go test ./...` before handing off backend changes.
 - From `python/`, run `python -m pytest tests/ -v` for Python agent changes.

@@ -173,6 +173,7 @@ Primary files:
 
 - `README.md`
 - `AGENTS.md`
+- `docs/README.md`
 - `docs/ARCHITECTURE.md`
 - `docs/DEVELOPER_GUIDE.md`
 - `docs/HOWTOS.md`

@@ -114,6 +114,17 @@ Code generation: run `oapi-codegen -config oapi-codegen.yaml docs/openapi.yaml` 
 ### `internal/store`
 PostgreSQL persistence layer using GORM. Handles automatic migrations and transaction-safe storage of all forensics findings.
 
+Every evidence record belongs to a job. A flow ID is built from the 5-tuple, so two captures can share one; `job_id` and `flow_id` together identify a flow. Evidence stored before job scoping has an empty `job_id`.
+
+`threats.go` selects flows tied to a known-bad IP or domain, or flagged as beacons, and lists the reasons. Entropy is reported but is not a threat by itself.
+
+Text taken from packets can contain NUL or invalid UTF-8, which Postgres rejects. The store replaces those bytes with U+FFFD, so one packet cannot roll back a job.
+
+Agent results are stored as analysis runs, one row per job and run ID. `latest: null` from `GET /api/v1/jobs/{id}/findings` means nobody analyzed the job; an empty findings list means the agents found nothing.
+
+### `internal/masking`
+Turns evidence into records that may be sent to a cloud model. A `Masker` belongs to one job and replaces packet text with keyed tokens; the types in `views.go` list everything that may leave. The key is shared by all users of a database (`store.MaskingKey`). Nothing calls this package yet: the MCP server will. See [MCP_ROADMAP.md](MCP_ROADMAP.md).
+
 ### `internal/queue`
 Redis-based job queue (`internal/queue/redis.go`) for asynchronous processing of PCAP files between the CLI and worker.
 O1 health helpers expose Redis ping latency, pending queue depth from `wiremind:jobs`, reserved in-flight/retry/dead-letter counts from `wiremind:jobs:inflight`, `wiremind:jobs:retry`, and `wiremind:jobs:dead`, oldest queued job age, and worker heartbeat snapshots from `wiremind:workers:*`.
@@ -149,7 +160,7 @@ traces instead of Prometheus labels.
 
 ### `cmd/forensics`
 Cobra CLI:
-- `parse`: Run synchronous or asynchronous (`--async`) processing. Use `--serve` to also start the API after parsing.
+- `parse`: Run synchronous or asynchronous (`--async`) processing. Use `--serve` to also start the API after parsing. With Postgres enabled, each run is stored as a job.
 - `worker`: Background worker listening to Redis for new jobs.
 - `serve`: Start the API server standalone — no PCAP required. Used by Docker Compose.
 
@@ -166,8 +177,8 @@ O6 starts an optional pprof listener in `worker` mode when profiling is enabled.
 
 Located in `python/src/wiremind/`:
 
-- **`client.py`**: Async Python client for the Go REST API.
-- **`state.py`**: `ForensicsState` definition for LangGraph orchestration.
+- **`client.py`**: Async Python client for the Go REST API. Evidence calls accept `job_id` and `limit`, and log `evidence_truncated` when the limit is reached.
+- **`state.py`**: `ForensicsState` definition for LangGraph orchestration. `findings` has an additive reducer, so graph nodes must return only their new findings.
 - **`agents/specialists.py`**: Each agent reads from its dedicated API endpoint. The Go API returns enriched wrapper structs — protocol events are nested under an `event` key, and flow details are nested under `flow`. Specialists must read these nested paths:
 
 O4 Python tracing lives in `python/src/wiremind/tracing.py`. The Python client

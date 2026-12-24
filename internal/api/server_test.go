@@ -907,6 +907,10 @@ func TestObservabilityBaselineOpenAPIContract(t *testing.T) {
 		}
 	}
 
+	if item, ok := spec.Paths["/jobs/{id}/findings"]; !ok || item.Get == nil || item.Post == nil {
+		t.Fatal("Expected GET and POST operations for /jobs/{id}/findings")
+	}
+
 	for _, path := range []string{"/health", "/metrics"} {
 		item, ok := spec.Paths[path]
 		if !ok {
