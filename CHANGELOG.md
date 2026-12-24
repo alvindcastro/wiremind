@@ -2,6 +2,22 @@
 
 ## Unreleased
 
+### 2026-12-24 - Docker Image Builds Again
+
+What:
+- The Go image builds. `.dockerignore` left out `docs/`, which holds the OpenAPI file the API embeds. `main` has the same fault.
+- `.env`, captures, output, and logs no longer enter the build. They were copied into a temporary layer, not the finished image.
+- `CORS_ALLOWED_ORIGINS` in `.env` now reaches the API container.
+
+Where:
+- `.dockerignore`, `docker-compose.yaml`, `deploy/docker_context_test.go`, `deploy/network_exposure_test.go`
+
+Why:
+- Earlier checks built the program outside a container, so nothing noticed.
+
+How:
+- A test compares every source file the program needs with `.dockerignore`.
+
 ### 2026-12-24 - Postgres Port Setting And Podman
 
 What:
@@ -16,7 +32,7 @@ Why:
 
 How:
 - The address is still fixed to `127.0.0.1`, so the setting cannot open the database to other machines.
-- Compose reads the files through Podman. Running the stack on Podman is not tested yet.
+- The core services and the agents ran the 2024 exercise capture on Podman, with Postgres 15. The monitoring services were not tested.
 
 ### 2026-12-24 - One Branch Per Task
 

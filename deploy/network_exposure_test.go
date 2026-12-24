@@ -2,6 +2,7 @@ package deploy
 
 import (
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -39,5 +40,22 @@ func TestComposePublishesPortsOnThisMachineOnly(t *testing.T) {
 func TestImageListensForOtherContainers(t *testing.T) {
 	if !strings.Contains(string(readFile(t, filepath.Join("..", "Dockerfile"))), "ENV TOOL_SERVER_HOST=0.0.0.0") {
 		t.Fatal("expected the image to set TOOL_SERVER_HOST=0.0.0.0")
+	}
+}
+
+// Compose reads .env, but a container sees only the variables listed for it.
+func TestComposePassesTheAllowedWebsitesToTheAPI(t *testing.T) {
+	var compose struct {
+		Services map[string]struct {
+			Environment []string `yaml:"environment"`
+		} `yaml:"services"`
+	}
+	if err := yaml.Unmarshal(readFile(t, filepath.Join("..", "docker-compose.yaml")), &compose); err != nil {
+		t.Fatal(err)
+	}
+	// Empty when not set, so the API keeps the list from its config file.
+	const want = "CORS_ALLOWED_ORIGINS=${CORS_ALLOWED_ORIGINS:-}"
+	if !slices.Contains(compose.Services["forensics"].Environment, want) {
+		t.Fatalf("expected the forensics service to set %s", want)
 	}
 }

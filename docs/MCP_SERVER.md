@@ -20,12 +20,20 @@ Claude Code starts the command itself, so there is nothing to keep running. It n
 no config file, database access, or key. If your API is not on
 `http://127.0.0.1:8765`, add `--api-url` or set `WIREMIND_API_URL`.
 
-Without Go, the command inside the running container should work too. This has not
-been tested:
+Without Go, use the command inside the running container:
 
 ```bash
 claude mcp add wiremind -- docker compose -f "$PWD/docker-compose.yaml" exec -T forensics ./wiremind mcp
 ```
+
+With Podman (type `podman.exe` in a WSL shell):
+
+```bash
+claude mcp add wiremind -- podman exec -i wiremind-forensics-1 ./wiremind mcp
+```
+
+Under Podman, both forms answer and list the seven tools. Neither was tried from Claude
+Code itself, or with Docker.
 
 Then ask, for example:
 
@@ -83,7 +91,8 @@ Run this in your own terminal, with the job ID and tokens from Claude's answer:
 docker compose exec forensics ./wiremind unmask --job <job_id> <token>...
 ```
 
-Without Docker, use `./forensics unmask` and set the `DB_*` variables from
+With Podman, use `podman exec -it wiremind-forensics-1` in place of
+`docker compose exec forensics`. Without containers, use `./forensics unmask` and set the `DB_*` variables from
 [RUNBOOK.md](RUNBOOK.md) if your database is not the default one.
 
 - Don't run it with `!` inside Claude Code or paste the result into the chat. Either one

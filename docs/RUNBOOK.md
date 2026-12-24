@@ -43,10 +43,12 @@ ANTHROPIC_API_KEY=sk-ant-...
 
 # --- Optional: Threat Intel enrichment ---
 # Leave blank to skip VirusTotal/AbuseIPDB lookups
+# Works outside containers only: Compose does not pass these two on yet
 VIRUSTOTAL_API_KEY=
 ABUSEIPDB_API_KEY=
 
 # --- Optional: Sentry error tracking ---
+# Works outside containers only: Compose does not pass these on yet
 SENTRY_ENABLED=false
 SENTRY_DSN=
 SENTRY_ENVIRONMENT=development
@@ -265,8 +267,18 @@ podman compose up -d --build postgres redis forensics worker wiremind-ui
 - Expect `cadvisor` not to start. It reads `/var/lib/docker`, which Podman does not have.
   You lose only the CPU and memory metrics per container.
 
-Checked on 2026-12-24 with Podman 5.8.3 and Docker Compose 5.2.0 on Windows: Compose reads
-both files and applies the port setting. Running the stack this way is not tested yet.
+- Without `jaeger`, the agents print trace errors such as "Failed to resolve 'jaeger'".
+  They still finish and save their findings.
+- `podman compose exec` did not pass on the terminal, and `unmask` needs one. Use
+  `podman exec -it` with the container name:
+
+```bash
+podman exec -it wiremind-forensics-1 ./wiremind unmask --job <job_id> <token>
+```
+
+Tested on 2026-12-24 with rootless Podman 5.8.3 and Docker Compose 5.2.0 on Windows, called
+from WSL. The five services and the `agents` container ran the 2024 exercise capture from
+start to finish. The other services, and the UI in a browser, were not tested.
 
 ## 4a. Managing individual services
 
