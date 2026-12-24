@@ -21,8 +21,8 @@ The Python agents become MCP clients only once a model chooses their tools.
 | M7 | Write tools and MCP clients | Not started |
 
 **Decided 2026-12-24:** one person uses Wiremind at first, so M5 comes before the
-authentication in M6. Until then, keep port 8765 off shared networks: the API has
-no login.
+authentication in M6. Until then, keep ports 8765 (API, no login) and 5432
+(Postgres, default password) off shared networks.
 
 Code phases follow [TDD_RULES.md](TDD_RULES.md). What changed in each finished
 phase is in [CHANGELOG.md](../CHANGELOG.md).
@@ -67,7 +67,7 @@ phase is in [CHANGELOG.md](../CHANGELOG.md).
 ## Masking
 
 **Decided 2026-12-24:** capture evidence is masked before it reaches a cloud
-model.
+model. How it works and how to extend it: [MASKING.md](MASKING.md).
 
 - [x] `internal/masking` replaces addresses, names, URLs, and other packet text
       with stable tokens, such as `ip-private-12928bea6ece`.

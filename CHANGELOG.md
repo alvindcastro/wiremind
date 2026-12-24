@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+### 2026-12-24 - Documentation Audit
+
+What:
+- Checked every guide against the code after M0 to M4.
+- Added `docs/MASKING.md`, database upgrade steps, a findings workflow, seven troubleshooting entries, and a list of backend changes for the UI.
+- Corrected claims that were not true: the agents don't need `ANTHROPIC_API_KEY`, call no AI model, and don't check DNS names against threat feeds.
+
+Where:
+- `README.md`, `AGENTS.md`, and most guides under `docs/`
+
 ### 2026-12-24 - M4 Stored Findings
 
 What:

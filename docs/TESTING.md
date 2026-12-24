@@ -41,8 +41,11 @@ Docs-only edits and read-only audits are normal exceptions.
 
   ```bash
   WIREMIND_TEST_POSTGRES_DSN="host=localhost user=postgres password=<password> dbname=wiremind port=5432 sslmode=disable" \
-    go test -tags integration ./internal/store
+    go test -tags integration ./internal/store -v
   ```
+
+  Without the variable these tests are skipped and still report `ok`, so check the
+  `-v` output for `--- PASS: TestPostgres...`.
 - API tests use `httptest`. Contract changes should also update
   `docs/openapi.yaml`.
 - Observability tests should use fake transports, in-memory exporters, and

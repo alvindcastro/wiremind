@@ -13,9 +13,10 @@ This is the short contributor guide for day-to-day Wiremind work. Use it with
 | `internal/input` | Go parser | Packet source adapters: PCAP file, PCAPNG, live capture, and pipe. |
 | `internal/parser` | Go parser | Flow tracking plus DNS, TLS, HTTP, ICMP extraction. |
 | `internal/enrichment` | Go enrichment | GeoIP, IOC, entropy, beacon, and threat-intel enrichment. |
-| `internal/store` | Go persistence | GORM/Postgres persistence. SQLite is used by current store tests. |
+| `internal/store` | Go persistence | GORM/Postgres persistence of evidence, jobs, and findings. Tests use SQLite, plus Postgres behind the `integration` tag. |
 | `internal/queue` | Go jobs | Redis job queue and health helpers. Durable ack/retry remains future work. |
 | `internal/api` | Go API | REST handlers, middleware, health, metrics, OpenAPI serving, and pprof gates. |
+| `internal/masking` | Go privacy | Turns evidence into records that may be sent to a cloud model. See [MASKING.md](MASKING.md). |
 | `internal/observability` | Go observability | Metrics, logging, Sentry, and OpenTelemetry helpers. |
 | `python/src/wiremind` | Python AI | API client, LangGraph agents, RAG helpers, tools, correlation, and reports. |
 | `python/tests` | Python tests | Pytest coverage with fake clients/providers and `respx` HTTP mocks. |

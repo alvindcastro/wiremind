@@ -108,7 +108,7 @@ wiremind-ui/
 |---|---|---|
 | `/` | Dashboard | Stats cards, protocol breakdown doughnut, top-5 threat IPs, recent jobs widget |
 | `/flows` | Flows | Table: src_ip/dst_ip/port/protocol/entropy/beacon/threat score. Filters: src_ip, dst_ip, protocol, job_id |
-| `/threats` | Threats | Malicious flows only, sorted by threat_score desc, IOC match details |
+| `/threats` | Threats | Known-bad flows first, then beacons, with a badge per `threat_reasons` value. Filter: job_id |
 | `/dns` | DNS Events | Table + domain search. Expandable row shows full question/answer records |
 | `/tls` | TLS Events | Table + SNI search. Highlight weak ciphers |
 | `/http` | HTTP Events | Table + host search. Flag CLI user-agents |
@@ -117,6 +117,23 @@ wiremind-ui/
 | `/jobs/:id` | Job Detail | Live SSE progress feed, packet/flow count, error display |
 | `/graph` | Network Graph | Cytoscape canvas: nodes=IPs, edges=flows, red=malicious |
 | `/config` | Config | IOC CRUD table, pipeline key/value editor, live capture start/stop |
+
+---
+
+## Backend Changes For The UI (2026-12-24)
+
+The UI lives in `wiremind-ui` and has not been updated or tested against these.
+Regenerate its types from `docs/openapi.yaml`.
+
+| Change | Effect on the UI |
+|---|---|
+| `job_id` filters work on every evidence endpoint, `/threats`, and `/stats` | The job filter can be used everywhere. It used to return an error. |
+| `job_id` on every evidence record | Use `job_id` plus `flow_id` as the row key. `flow_id` alone can repeat. |
+| `/threats` no longer lists flows for high entropy alone | Far fewer rows. An empty list is normal. |
+| `threat_reasons` on `/threats` rows | Values: `src_ip`, `dst_ip`, `dns_query`, `tls_sni`, `http_host`, `beacon`. |
+| `/stats` counts stored evidence | Dashboard cards show real totals instead of zeros. |
+| `rcode` uses short names, such as `NXDOMAIN` | Older records keep the long names, such as `Non-Existent Domain`. |
+| `GET /jobs/{id}/findings` | New data for the job page. Show "not analyzed" when `latest` is `null`, and "nothing found" when `findings` is empty. |
 
 ---
 

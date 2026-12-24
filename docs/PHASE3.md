@@ -54,6 +54,12 @@ This phase focuses on the integration of Large Language Models (LLMs) and LangGr
   - Added local deterministic quality, RAG, cost/budget, fallback metadata, and confidence calibration evaluators without live LLM, Sentry, ChromaDB cloud, or network calls.
   - Added AI Sentry context helpers for run, job, agent, trace, provider, budget state, tool name, and redacted evidence counts.
 
+- [x] **Step 20: Correct, Job-Scoped, Stored Findings** (2026-12-24)
+  - Graph nodes return only their own findings. Returning the whole list doubled the total at every node.
+  - `--job-id` limits a run to one job and saves the result to `/api/v1/jobs/{id}/findings`.
+  - Findings carry the flow ID and capture time of their evidence.
+  - `DNS_NXDOMAIN` works. The parser stored a different name for that response code.
+
 #### 🏁 Phase 3.5: AI Integration Verification & End-to-End Tests
 - [x] **Step 12: AI Forensics Entry Point**
   - Implement `python/src/wiremind/main.py` as the main CLI for AI analysis.

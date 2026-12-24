@@ -71,7 +71,7 @@ PCAP / live capture / pipe
 | Persistence | PostgreSQL · GORM | Structured audit trail, queryable via REST |
 | Job queue | Redis | Async PCAP processing, horizontal scale |
 | Agent framework | LangGraph · Python | Stateful graphs, parallel nodes, HITL support |
-| LLM | Anthropic Claude | Best reasoning for security context |
+| LLM | Anthropic Claude (planned) | The agents use fixed rules today and call no model |
 | Observability | Prometheus · Grafana · Jaeger · Loki | Full metrics/tracing/log stack |
 | Workflow automation | n8n | Trigger, deliver, archive |
 | Vector memory | ChromaDB | Past investigation context for agents |
@@ -108,6 +108,7 @@ For coding-agent context, start with [AGENTS.md](AGENTS.md).
 | Code smells and cleanup backlog | [docs/REPO_HOUSEKEEPING.md](docs/REPO_HOUSEKEEPING.md) |
 | Feature backlog | [docs/NICE_TO_HAVE.md](docs/NICE_TO_HAVE.md) |
 | MCP plan and status | [docs/MCP_ROADMAP.md](docs/MCP_ROADMAP.md) |
+| What an AI model may see | [docs/MASKING.md](docs/MASKING.md) |
 
 ---
 
@@ -119,7 +120,7 @@ git clone https://github.com/alvindcastro/wiremind
 cd wiremind
 
 # Copy and fill in your keys
-cp .env.example .env          # set ANTHROPIC_API_KEY at minimum
+cp .env.example .env          # no key is required to start
 
 # Download a PCAP (e.g. from malware-traffic-analysis.net)
 mkdir -p data
@@ -138,6 +139,10 @@ curl -X POST http://localhost:8765/api/v1/jobs \
 
 # Watch progress
 curl http://localhost:8765/api/v1/jobs/<job_id>
+
+# When it completes, run the agents on it and read their findings
+docker compose run --rm agents python -m wiremind.main --job-id <job_id>
+curl http://localhost:8765/api/v1/jobs/<job_id>/findings
 ```
 
 **Query results:**
@@ -145,9 +150,16 @@ curl http://localhost:8765/api/v1/jobs/<job_id>
 curl http://localhost:8765/api/v1/flows       # enriched flows with GeoIP/IOC/beacon data
 curl http://localhost:8765/api/v1/dns         # DNS events
 curl http://localhost:8765/api/v1/tls         # TLS handshakes
-curl http://localhost:8765/api/v1/threats     # flows flagged malicious
+curl http://localhost:8765/api/v1/threats     # known-bad IPs and domains, and beacons
 curl http://localhost:8765/api/v1/stats       # summary statistics
 ```
+
+Add `?job_id=<job_id>` to see one capture. Without it, results cover every stored job.
+
+> **Security:** the API has no login, and Postgres uses the default password in
+> `docker-compose.yaml`. Compose publishes both, on ports 8765 and 5432, to your
+> whole network. Keep them behind a firewall until authentication exists
+> ([M6](docs/MCP_ROADMAP.md)).
 
 **API docs:**
 ```bash
@@ -179,10 +191,9 @@ Each specialist agent is a LangGraph node that fetches its data slice from the G
 
 ```
 DNS agent    →  DGA detection (long subdomain heuristic)
-                NXDOMAIN response spikes
-                IOC-matched domain threats
+                Failed lookups (NXDOMAIN)
 
-TLS agent    →  Weak / deprecated cipher suites (RC4, export-grade)
+TLS agent    →  Weak cipher suites (RC4)
                 SNI hostnames matched against threat intel
 
 HTTP agent   →  CLI user-agents (curl, python-requests)
@@ -195,7 +206,7 @@ Beaconing    →  Flows flagged is_beacon=true by Go jitter analysis
                 Confidence inversely proportional to jitter coefficient
 ```
 
-The Go enrichment engine does the heavy lifting — entropy calculation, beacon detection, IOC matching — before data ever reaches the Python agents. Agents focus on reasoning and correlation, not raw computation.
+The Go enrichment engine does the heavy lifting — entropy calculation, beacon detection, IOC matching — before data ever reaches the Python agents. Agents apply rules and correlate the results. They call no AI model today.
 
 ---
 

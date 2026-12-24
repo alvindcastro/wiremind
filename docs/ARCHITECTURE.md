@@ -51,7 +51,7 @@ Takes raw network traffic (a `.pcap` file, a live interface, a pipe, etc.) and p
 ## Package map (Go Core)
 
 ### `internal/models`
-Pure data — structs only, no logic.
+Pure data — structs only, no logic. Evidence, jobs, delivery state, and agent findings (`finding.go`).
 Every other package depends on this; nothing here depends on anything else. Includes GORM models and JSON tags for API/DB serialization.
 
 ### `internal/input`
@@ -64,7 +64,7 @@ Source adapters. Each one implements `PacketSource`.
 Stateless (mostly) functions that turn packets into typed events.
 - `pcap.go`: Main dispatch loop.
 - `flow.go`: Bidirectional 5-tuple tracking plus health counters for retransmissions, RSTs, zero-window events, and duplicate ACKs.
-- `dns.go`, `tls.go`, `http.go`, `icmp.go`: Protocol extractors.
+- `dns.go`, `tls.go`, `http.go`, `icmp.go`: Protocol extractors. Every event carries its capture time. DNS response codes use the short names, such as `NXDOMAIN`.
 
 ### `internal/enrichment`
 Multi-source enrichment pipeline.
@@ -179,7 +179,8 @@ Located in `python/src/wiremind/`:
 
 - **`client.py`**: Async Python client for the Go REST API. Evidence calls accept `job_id` and `limit`, and log `evidence_truncated` when the limit is reached.
 - **`state.py`**: `ForensicsState` definition for LangGraph orchestration. `findings` has an additive reducer, so graph nodes must return only their new findings.
-- **`agents/specialists.py`**: Each agent reads from its dedicated API endpoint. The Go API returns enriched wrapper structs — protocol events are nested under an `event` key, and flow details are nested under `flow`. Specialists must read these nested paths:
+- **`main.py`**: Runs the agents. With `--job-id`, it analyzes one job and saves the result to `/api/v1/jobs/{id}/findings`.
+- **`agents/specialists.py`**: Fixed rules; no AI model is called today. Each finding carries the `flow_id` and capture time of its evidence. Each agent reads from its dedicated API endpoint. The Go API returns enriched wrapper structs — protocol events are nested under an `event` key, and flow details are nested under `flow`. Specialists must read these nested paths:
 
 O4 Python tracing lives in `python/src/wiremind/tracing.py`. The Python client
 injects W3C trace headers into Go API calls, the orchestrator records
@@ -263,7 +264,8 @@ For the current command matrix and known local blockers, see
 |---|---|---|
 | `internal/parser` | Packet-to-Event accuracy | `chargen-tcp.pcap` |
 | `internal/enrichment` | IOC, Threat Intel, Stats logic | Mocks (httptest) |
-| `internal/store` | GORM/PostgreSQL persistence | SQLite (CGO-free) |
+| `internal/store` | GORM/PostgreSQL persistence | SQLite (CGO-free), plus Postgres with `-tags integration` |
+| `internal/masking` | Nothing identifying leaves unmasked | Markers planted in every model field |
 | `internal/api` | REST endpoint validation | httptest.ResponseRecorder |
 | `python/tests` | Agent reasoning & API client | pytest + respx |
 

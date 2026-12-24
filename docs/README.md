@@ -47,6 +47,7 @@ system.
 | Security, reliability, delivery, UI roadmap | [PHASE9.md](PHASE9.md) |
 | AI cost governance | [AI_COSTING.md](AI_COSTING.md) and [AI_ROADMAP.md](AI_ROADMAP.md) |
 | MCP integration plan and status | [MCP_ROADMAP.md](MCP_ROADMAP.md) |
+| What an AI model may see, and how evidence is masked | [MASKING.md](MASKING.md) |
 | How MCP and network technology fit together | [MCP_NETWORK_GUIDE.md](MCP_NETWORK_GUIDE.md) |
 | Future feature backlog | [NICE_TO_HAVE.md](NICE_TO_HAVE.md) |
 

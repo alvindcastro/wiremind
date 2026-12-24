@@ -14,6 +14,10 @@ housekeeping, and onboarding. This is not the feature backlog; use
   contract, compose, or documentation work.
 - `docs/openapi.yaml` is the API contract, even when handlers are handwritten.
 
+- The Python agents are fixed rules. No AI model is called, and nothing reads
+  `ANTHROPIC_API_KEY`.
+- Agent findings are stored only when a run has `--job-id`.
+
 ## API Shape Facts
 
 Python specialists depend on nested response shapes:

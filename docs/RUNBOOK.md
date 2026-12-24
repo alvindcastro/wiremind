@@ -91,7 +91,7 @@ MAXMIND_ASN_DB_PATH=/root/data/GeoLite2-ASN.mmdb
 WIREMIND_API_URL=http://forensics:8765
 ```
 
-> **Note:** `ANTHROPIC_API_KEY` is the only key that will break the agents container if missing.
+> **Note:** `ANTHROPIC_API_KEY` is reserved for future model calls. The agents use fixed rules today and run without it.
 > All other keys are optional — the pipeline degrades gracefully without them.
 
 ---
@@ -296,19 +296,20 @@ curl http://localhost:8765/metrics
 The `agents` container runs automatically on `docker compose up` and connects to the Go API. To run manually or re-trigger:
 
 ```bash
-docker compose exec agents python -m wiremind.main --url http://forensics:8765 --job-id <job_id>
+docker compose run --rm agents python -m wiremind.main --job-id <job_id>
 curl http://localhost:8765/api/v1/jobs/<job_id>/findings
 ```
 
 Results are stored only with `--job-id`. The run that `docker compose up` starts
-covers all jobs and only logs what it finds.
+covers all jobs and only logs what it finds. The container then exits, so use
+`docker compose run`, not `exec`.
 
 Or from your local machine (with Python env set up):
 
 ```bash
 cd python
 pip install poetry && poetry install
-python -m wiremind.main --url http://localhost:8765
+python -m wiremind.main --url http://localhost:8765 --job-id <job_id>
 ```
 
 The orchestrator dispatches to DNS, TLS, HTTP, Lateral Movement, and Beaconing specialists, then produces a correlated report.
@@ -775,6 +776,34 @@ python -m pytest tests/ -v
 
 ---
 
+## 9a. Upgrade an existing database
+
+The tables update themselves the first time the new `forensics` or `worker` starts.
+For the 2026-12-24 release:
+
+1. Back up first. Going back to the older version has not been tested.
+
+   ```bash
+   docker compose exec postgres pg_dump -U postgres wiremind > wiremind-backup.sql
+   ```
+
+2. Rebuild and restart, because old and new versions should not share a database:
+
+   ```bash
+   docker compose down
+   docker compose up --build
+   ```
+
+What changes:
+
+- Every evidence table gains `job_id`. Evidence already stored keeps an empty one, so
+  `?job_id=` doesn't return it. Parse a capture again to give it a job.
+- `flow_id` is unique within a job instead of across the whole database.
+- `analysis_runs` and `masking_keys` are new.
+
+The backup contains raw evidence and the masking key. Store it as carefully as the
+captures themselves.
+
 ## 10. Tear down
 
 ```bash
@@ -842,7 +871,7 @@ docker stats --no-stream   # single snapshot
 ### Open an interactive shell inside a container
 ```bash
 docker compose exec forensics sh   # Go API / worker container (Alpine)
-docker compose exec agents bash    # Python agents container
+docker compose run --rm agents bash # Python agents container (it exits after each run)
 docker compose exec postgres bash  # Postgres
 
 # Useful once inside forensics:
@@ -939,7 +968,7 @@ docker compose exec redis redis-cli --scan --pattern 'wiremind:workers:*'
 | Symptom | Likely cause | Fix |
 |---|---|---|
 | `forensics` exits immediately | No config file found | Ensure `config/config.yaml` exists; it's copied into the image at build time |
-| `agents` crashes on startup | Missing `ANTHROPIC_API_KEY` | Add to `.env` and restart: `docker compose up agents` |
+| `agents` exits soon after startup | Normal: it runs once and stops. Exit code 1 means it could not read the API | Check `docker compose logs agents` for `analysis_failed`. No AI key is needed |
 | `health` shows `postgres: not_initialized` or `redis: not_initialized` | Enabled dependency was not wired into the API process | Check `DB_ENABLED`, `REDIS_ENABLED`, compose service startup, and `docker compose logs --tail=100 forensics` |
 | `health` shows `active_worker_count: 0` | Worker is not running or has not emitted a heartbeat yet | Run `docker compose up -d worker` and check `docker compose logs --tail=100 worker` |
 | `health` shows `stale_worker_count > 0` | A worker stopped updating heartbeat metadata | Restart the worker and inspect worker logs for crashes or blocked job processing |

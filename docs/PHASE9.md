@@ -10,6 +10,10 @@ roadmap items for after the core system is production-hardened.
 
 Goal: lock down the API so it is safe to expose beyond localhost.
 
+This must be done before a second person uses a shared server, and before the MCP
+server accepts HTTP (M6 in [MCP_ROADMAP.md](MCP_ROADMAP.md)). Turning masked tokens
+back into real values needs its own permission here.
+
 ### Tasks
 
 - [x] **CORS middleware** — configurable `allowed_origins` in `config.yaml` + `CORS_ALLOWED_ORIGINS` env var; handles OPTIONS preflight (`internal/api/server.go`)

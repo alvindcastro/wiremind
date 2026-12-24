@@ -715,6 +715,7 @@ Codex execution checklists and future task prompts live in
 - [ ] [Phase 10 (Extended Input Sources)](PHASE9.md#phase-10--extended-input-sources) — SSH, S3, VPC Flows, Zeek, Kafka
 - [ ] [Phase 11 (Frontend Dashboard)](PHASE9.md#phase-11--frontend-dashboard) — React + Vite UI (see [UI_PLAN_WS.md](UI_PLAN_WS.md))
 - [ ] [Phase 12 (Advanced AI)](PHASE9.md#phase-12--advanced-ai--learning) — cost controls ([AI_COSTING.md](AI_COSTING.md)), feedback loop, multi-LLM
+- [ ] [MCP server](MCP_ROADMAP.md) — M0 to M4 done; M5 (read-only server) next
 - [ ] [Nice to Have](NICE_TO_HAVE.md) — Feature Backlog
 
 ---

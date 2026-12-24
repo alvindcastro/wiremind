@@ -36,6 +36,8 @@ Perform these checks in your browser:
 ### Data Rendering
 - **Page:** Navigate to **Flows** (`/flows`).
 - **Expected:** The table renders with data fetched from the `forensics` API (proxied via Nginx).
+- **Page:** Navigate to **Threats** (`/threats`).
+- **Expected:** Only known-bad or beaconing flows. An empty table is normal for a clean capture. See "Backend Changes For The UI" in [UI_PLAN_WS.md](UI_PLAN_WS.md).
 
 ### Console Check
 - **Action:** Open Browser DevTools (`F12`) -> **Console**.

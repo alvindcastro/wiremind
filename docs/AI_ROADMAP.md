@@ -5,6 +5,10 @@ architecture. Codex-ready TDD task prompts for these themes live in
 [CODEX_TASK_PROMPTS.md](CODEX_TASK_PROMPTS.md), and active execution checklists
 live in [CODEX_PHASE_CHECKLISTS.md](CODEX_PHASE_CHECKLISTS.md).
 
+> **Rule for every item below:** the agents call no model today. Before any of them
+> sends capture evidence to a cloud model, that evidence goes through
+> [masking](MASKING.md).
+
 ## 1. Agentic Engineering & GenAI Workflows
 *   **Reasoning Loops (ReAct/CoT):** Upgrade the current LangGraph agents (DNS, TLS, HTTP, Lateral, Beacon) to use explicit reasoning loops. Instead of simple parallel nodes, implement a loop where agents can request more "packet context" from the Go API until they reach a definitive conclusion.
 *   **Multi-Model Orchestration:** Introduce **Gemini 1.5 Pro (Vertex AI)** for long-context analysis (e.g., correlating thousands of flows across an entire PCAP) while keeping Claude for quick, focused tactical analysis.

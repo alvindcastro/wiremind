@@ -27,6 +27,16 @@ curl -X POST http://localhost:8765/api/v1/jobs \
 curl http://localhost:8765/api/v1/jobs/<job_id>
 ```
 
+5. When the status is `completed`, run the agents on it and read their findings:
+
+```bash
+docker compose run --rm agents python -m wiremind.main --job-id <job_id>
+curl http://localhost:8765/api/v1/jobs/<job_id>/findings
+```
+
+`"latest": null` means nobody has analyzed the job. An empty `findings` list means
+the agents ran and found nothing.
+
 ## Follow a Job Stream
 
 ```bash
@@ -104,7 +114,15 @@ go test ./...
 1. Add failing pytest coverage with fake API data.
 2. Preserve severity, confidence, evidence, and MITRE fields.
 3. Preserve O5 normalized finding envelope fields.
-4. Run:
+4. Add `**_seen_in(event)` or `**_seen_in_flow(enriched)`, so the finding says where
+   and when.
+5. Put each address or name in its own field (`src_ip`, `dest_ip`, `query`, `sni`,
+   `host`, `user_agent`), not only in the description. Masked output drops the
+   description.
+6. Use an identifier for `type`, such as `DNS_NXDOMAIN`. The API rejects free text.
+   A new evidence field also needs `internal/models/finding.go`, `openapi.yaml`, and
+   `internal/masking`; the API ignores fields it doesn't know.
+7. Run:
 
 ```bash
 cd python
@@ -112,7 +130,26 @@ python -m pytest tests/test_specialists.py tests/test_orchestrator.py -v
 python -m pytest tests/ -v
 ```
 
-5. Update `PHASE3.md`, `AI_ROADMAP.md`, or `ARCHITECTURE.md`.
+8. Update `PHASE3.md`, `AI_ROADMAP.md`, or `ARCHITECTURE.md`.
+
+## Change What A Model May See
+
+Follow [MASKING.md](MASKING.md#changing-what-gets-out). A field that isn't listed in
+`internal/masking/views.go` never leaves.
+
+## Run The Postgres Tests
+
+SQLite accepts things Postgres rejects, so run these after changing `internal/store`
+or a stored model. Compose runs Postgres 15; these tests last ran on 16. Each test
+creates its own schema and drops it.
+
+```bash
+WIREMIND_TEST_POSTGRES_DSN="host=localhost user=postgres password=<password> dbname=wiremind port=5432 sslmode=disable" \
+  go test -tags integration ./internal/store -v
+```
+
+Without the variable the tests are skipped and still report `ok`. Check for
+`--- PASS: TestPostgres...` in the output.
 
 ## Regenerate Go Types From OpenAPI
 

@@ -26,7 +26,7 @@ docker compose up -d forensics
 | Symptom | Likely cause | Fix |
 |---|---|---|
 | `forensics` exits immediately | Config missing or invalid | Confirm `config/config.yaml` exists and run `docker compose logs --tail=100 forensics`. |
-| `agents` crashes on startup | Missing `ANTHROPIC_API_KEY` | Add it to `.env` and restart `agents`. |
+| `agents` exits soon after startup | Normal: it runs once and stops. Exit code 1 means it could not read the API. | Check `docker compose logs --tail=100 agents` for `analysis_failed`. No AI key is needed. |
 | `health` shows `postgres: not_initialized` | DB config was not wired into API runtime | Check `DB_ENABLED`, compose dependencies, and `postgres` health. |
 | `health` shows `redis: not_initialized` | Redis config was not wired into API runtime | Check `REDIS_ENABLED` and `docker compose logs --tail=100 redis`. |
 | `active_worker_count: 0` | Worker is down or heartbeat has not appeared | `docker compose up -d worker`, then inspect worker logs. |
@@ -34,6 +34,13 @@ docker compose up -d forensics
 | Empty `/api/v1/flows` | No successful parse persisted yet | Submit a PCAP job and check job status. |
 | GeoIP fields empty | MaxMind DBs missing | Place `GeoLite2-City.mmdb` and `GeoLite2-ASN.mmdb` under `data/`. |
 | IOC matches always zero | IOC feeds missing | Populate `data/ioc/` using the runbook feed commands. |
+| Older results vanish when filtering by `job_id` | Evidence stored before 2026-12-24 has no job | Parse the capture again, or query without `job_id`. |
+| `/findings` returns `"latest": null` | No agent run was saved for that job | Run the agents with `--job-id <job_id>`. |
+| Agents log `findings_not_stored` | They ran without `--job-id` | Expected for a run across all jobs. |
+| Agents log `findings_not_saved` and exit 1 | Unknown job ID, or the API is down or has no database | Read the logged error: 404 is an unknown job, 501 is a disabled database. |
+| Agents log `evidence_truncated` | The job has 10,000 or more records of one type | Later records were not analyzed. Raise `DEFAULT_LIMIT` in `client.py`. |
+| `/threats` is empty | No known-bad match and no beacon | High entropy alone stopped counting on 2026-12-24. Check that `data/ioc/` is populated. |
+| An IOC added through the API never matches | The worker loads feed files at startup and doesn't read the stored IOCs | Add it to a file in `data/ioc/` and restart the worker. |
 | Findings count is zero with no agent errors | Python fixture or field-path drift | Confirm specialists read nested `event` and `flow` wrappers. |
 
 ## Database And Queue Checks
